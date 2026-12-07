@@ -1,0 +1,228 @@
+<ng-template #cuerpoAsistente>
+  <div class="asistente">
+    @if (esEdicion) {
+      <section class="aviso-edicion" aria-labelledby="edicion-titulo">
+        <span class="aviso-edicion__icono" aria-hidden="true">
+          <mat-icon>{{ modoEdicion === "restringida" ? "lock_open" : "edit_note" }}</mat-icon>
+        </span>
+        <div class="aviso-edicion__textos">
+          <h2 id="edicion-titulo" class="aviso-edicion__titulo">
+            {{ tituloModoEdicion }}
+          </h2>
+          <p class="aviso-edicion__descripcion">{{ descripcionModoEdicion }}</p>
+        </div>
+        <div class="aviso-edicion__chips">
+          <span class="chip chip--recto">
+            <mat-icon aria-hidden="true">description</mat-icon>
+            <span>{{ contextoEdicion?.solicitud?.id }}</span>
+          </span>
+          <span class="chip chip--neutro">
+            <mat-icon aria-hidden="true">history</mat-icon>
+            <span>{{ versionEdicion }}</span>
+          </span>
+          <span class="chip chip--info">
+            <mat-icon aria-hidden="true">difference</mat-icon>
+            <span>{{ diferencias().total }} cambios</span>
+          </span>
+        </div>
+      </section>
+    }
+
+    @if (borradorRestaurado()) {
+      <section class="aviso-borrador" role="status" aria-live="polite">
+        <div class="aviso-borrador__texto">
+          <strong>
+            {{
+              esEdicion
+                ? "Se restauró el avance de esta edición."
+                : "Se restauró un borrador anterior."
+            }}
+          </strong>
+          <span>
+            @if (esEdicion) {
+              Se recuperan los cambios diligenciados en este equipo. La
+              solicitud se actualiza solo cuando guarde los cambios desde el
+              paso 7.
+            } @else {
+              Se recuperan los datos diligenciados; el cruce con SICAPITAL se
+              vuelve a ejecutar con la necesidad seleccionada.
+            }
+          </span>
+        </div>
+        <button
+          class="aviso-borrador__descartar"
+          type="button"
+          (click)="esEdicion ? abrirDescartar() : descartarBorrador()"
+        >
+          {{ esEdicion ? "Descartar cambios" : "Descartar borrador" }}
+        </button>
+      </section>
+    }
+
+    <p class="asistente__descripcion">
+      @if (esEdicion) {
+        Revise y ajuste la información del expediente. Los cambios se comparan
+        contra la versión guardada antes de confirmar.
+      } @else {
+        Diligencie los requisitos técnicos, presupuestales y contractuales para
+        iniciar el proceso de cotización institucional.
+      }
+    </p>
+
+    <div class="asistente__progreso">
+      <asistente-pasos
+        [pasos]="pasos"
+        [pasoActual]="pasoActual"
+        [pasoAlcanzado]="pasos.length"
+        [pasoConError]="pasoConError"
+        (pasoActualChange)="irAlPaso($event)"
+      ></asistente-pasos>
+    </div>
+
+    <form class="asistente__formulario" [formGroup]="asistenteForm" novalidate>
+      @if (pasoActual === 1) {
+        <paso-necesidad
+          [form]="necesidadForm"
+          [soloLectura]="esEdicion"
+          [resultadoInicial]="resultadoCruce()"
+          (cambioEstado)="alCambiarEstadoCruce($event)"
+          (cambioAcuerdo)="alCambiarAcuerdo($event)"
+          (cambioResultado)="alCambiarResultadoCruce($event)"
+        ></paso-necesidad>
+      } @else if (pasoActual === 2) {
+        <paso-datos-generales
+          [form]="datosGeneralesForm"
+          [resultado]="resultadoCruce()"
+          [dependencias]="dependencias()"
+          [modoEdicion]="modoEdicion"
+        ></paso-datos-generales>
+      } @else if (pasoActual === 3) {
+        <paso-items
+          [form]="itemsForm"
+          (itemsCambiados)="alCambiarItems()"
+        ></paso-items>
+      } @else if (pasoActual === 4) {
+        @if (pasoBloqueado(4)) {
+          <p class="aviso-solo-lectura" role="note">
+            <mat-icon aria-hidden="true">lock</mat-icon>
+            <span>
+              La contratación y la forma de pago no se modifican en una
+              modificación restringida.
+            </span>
+          </p>
+        }
+        <div [attr.inert]="pasoBloqueado(4) ? '' : null">
+          <paso-contratacion [form]="contratacionForm"></paso-contratacion>
+        </div>
+      } @else if (pasoActual === 5) {
+        @if (pasoBloqueado(5)) {
+          <p class="aviso-solo-lectura" role="note">
+            <mat-icon aria-hidden="true">lock</mat-icon>
+            <span>
+              Los proveedores objetivo no se modifican en una modificación
+              restringida.
+            </span>
+          </p>
+        }
+        <div [attr.inert]="pasoBloqueado(5) ? '' : null">
+          <paso-proveedores
+            [form]="proveedoresForm"
+            [resumen]="resumenProveedores"
+          ></paso-proveedores>
+        </div>
+      } @else if (pasoActual === 6) {
+        @if (pasoBloqueado(6)) {
+          <p class="aviso-solo-lectura" role="note">
+            <mat-icon aria-hidden="true">lock</mat-icon>
+            <span>
+              Los documentos y anexos no se modifican en una modificación
+              restringida.
+            </span>
+          </p>
+        }
+        <div [attr.inert]="pasoBloqueado(6) ? '' : null">
+          <paso-documentos [form]="documentosForm"></paso-documentos>
+        </div>
+      } @else if (pasoActual === 7) {
+        <paso-revision
+          [resumen]="resumenProveedores"
+          [items]="itemsRegistrados"
+          [resumenItems]="resumenItems"
+          [parametrosPago]="parametrosPago"
+          [actividades]="actividadesVinculadas"
+          [anexos]="anexosCargados"
+          [documentos]="documentosRequeridos"
+          [datosRevision]="datosRevision"
+          [verificacionFinal]="validacionFinal"
+          [yaRadicada]="vistaExitosa()"
+          [modoEdicion]="modoEdicion"
+          [diferencias]="diferencias()"
+          [pasosEditables]="pasosEditables"
+          [guardando]="guardando()"
+          [errorGuardado]="errorGuardado()"
+          [sinCambios]="sinCambios"
+          [puedeGuardar]="puedeGuardarEdicion"
+          [ayudaGuardar]="ayudaGuardarEdicion"
+          [solicitudId]="contextoEdicion?.solicitud?.id ?? ''"
+          [versionActual]="versionEdicion"
+          (editarPaso)="irAlPaso($event)"
+          (radicada)="alRadicar($event)"
+          (vistaExitosa)="alCambiarVistaExitosa($event)"
+          (irAMisSolicitudes)="irAMisSolicitudes()"
+          (guardarEdicion)="guardarCambios($event)"
+          (descartarEdicion)="abrirDescartar()"
+        ></paso-revision>
+      }
+    </form>
+
+    @if (esEdicion) {
+      @if (pasoActual < 7) {
+        <barra-acciones-formulario
+          [mostrarRegreso]="true"
+          [tituloRegresar]="pasoActual > 1 ? 'Regresar' : 'Descartar cambios'"
+          [mostrarGuardar]="true"
+          [tituloGuardar]="'Guardar avance'"
+          [mostrarDescartar]="true"
+          [estadoMensaje]="estadoMensaje"
+          [estadoDetalle]="estadoDetalle"
+          [deshabilitarContinuar]="!pasoValido"
+          [ayudaContinuar]="ayudaContinuar"
+          (regreso)="regresar()"
+          (guardar)="guardarBorrador()"
+          (descartar)="abrirDescartar()"
+          (continuar)="continuar()"
+        ></barra-acciones-formulario>
+      }
+    } @else if (!(pasoActual === 7 && vistaExitosa())) {
+      <barra-acciones-formulario
+        [mostrarRegreso]="pasoActual > 1"
+        [esUltimoPaso]="pasoActual === 7"
+        [tituloRegresar]="pasoActual === 7 ? 'Regresar al Paso 6' : 'Regresar'"
+        [tituloFinal]="pasoActual === 7 ? 'Procesar solicitud' : 'Finalizar'"
+        [subtituloFinal]="pasoActual === 7 ? subtituloProcesar : ''"
+        [iconoFinal]="pasoActual === 7 ? 'send' : 'check_circle'"
+        [estadoMensaje]="estadoMensaje"
+        [estadoDetalle]="estadoDetalle"
+        [deshabilitarContinuar]="pasoActual === 7 && !pasoValido"
+        [ayudaContinuar]="ayudaContinuar"
+        (regreso)="regresar()"
+        (guardar)="guardarBorrador()"
+        (continuar)="continuar()"
+        (finalizar)="finalizarPaso()"
+      ></barra-acciones-formulario>
+    }
+  </div>
+</ng-template>
+
+@if (esEdicion) {
+  <ng-container [ngTemplateOutlet]="cuerpoAsistente"></ng-container>
+} @else {
+  <plantilla-pagina-contenedora
+    [breadcrumb]="breadcrumb"
+    title="Nueva solicitud de cotización"
+    [mostrarBotonRegresar]="true"
+    (regresar)="regresar()"
+  >
+    <ng-container [ngTemplateOutlet]="cuerpoAsistente"></ng-container>
+  </plantilla-pagina-contenedora>
+}

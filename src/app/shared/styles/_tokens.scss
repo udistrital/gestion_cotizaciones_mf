@@ -1,0 +1,129 @@
+/* ── Paleta ─────────────────────────────────────────────────────────────── */
+$primario: #731514;
+$primario-oscuro: #47000b;
+$primario-claro: #e7e5e6; /* halo/selección suave (antes rosado saturado) */
+$on-primario: #ffffff;
+
+$fondo: #fff8f7; /* único tinte rosado permitido */
+$superficie: #ffffff;
+$superficie-suave: #f7f6f6;
+$superficie-resalte: #edebec;
+
+$borde: #e8e6e6;
+$borde-fuerte: #c7c3c4;
+
+$texto: #251819;
+$texto-suave: #5f5d5e;
+
+/* Danger — main para bordes/texto, superficie derivada de base */
+$error: #B22222;
+$error-dark: #961313;
+$error-superficie: #faf0f0;
+$error-borde: #ecc8c8;
+
+/* Success — main como tono visible */
+$exito: #147314;
+$exito-superficie: #eff7ea;
+$exito-borde: #c9e0c1;
+
+/* Warning — accent como tono visible (main es muy claro sobre superficies
+   claras); texto derivado en tono oscuro para contraste AA */
+$advertencia: #faa500;
+$advertencia-texto: #a35400;
+$advertencia-superficie: #fff7ed;
+$advertencia-borde: #ffe3c2;
+
+/* Info (others) */
+$info: #143873;
+$info-superficie: #f1f4f9;
+$info-borde: #d2daeb;
+
+$borde-tarjeta: #e8e2e2;
+$superficie-neutra: #f7f4f4;
+$resalte-neutro: #efe9e9;
+$borde-control: #d9d0d0;
+$texto-neutro: #665252;
+$texto-deshabilitado: #897171;
+
+/* ── Radios ─────────────────────────────────────────────────────────────── */
+$radio-sm: 0.375rem;
+$radio-md: 0.5rem;
+$radio-lg: 0.75rem;
+$radio-xl: 1rem;
+
+/* ── Sombras ────────────────────────────────────────────────────────────── */
+$sombra-xs: 0 1px 3px rgb(18 16 17 / 8%);
+$sombra-sm: 0 1px 3px rgb(0 0 0 / 8%);
+$sombra-md: 0 4px 6px -1px rgb(0 0 0 / 10%), 0 2px 4px -1px rgb(0 0 0 / 10%);
+$sombra-tarjeta: 0 0.125rem 0.5rem rgb(18 16 17 / 8%);
+$sombra-alta: 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -4px rgb(0 0 0 / 10%);
+
+/* ── Breakpoints (mobile-first, únicos en toda la app) ──────────────────── */
+$bp-xs: 36rem; /* 576px  — apilado de botones */
+$bp-sm: 40rem; /* 640px  — ajustes finos, apilado de acciones */
+$bp-md: 48rem; /* 768px  — tablet */
+$bp-lg: 56rem; /* 896px  — formularios a 2/3 columnas */
+$bp-xl: 64rem; /* 1024px — escritorio, grids completos */
+
+$fuente-xs: 0.6875rem; /* 11px — etiquetas, antetítulos */
+$fuente-sm: 0.75rem; /* 12px — texto secundario */
+$fuente-md: 0.8125rem; /* 13px — botones, ayudas */
+$fuente-lg: 0.875rem; /* 14px — cuerpo */
+$fuente-xl: 1rem; /* 16px — títulos de tarjeta */
+
+/* ── Variables CSS canónicas ────────────────────────────────────────────── */
+@mixin tokens {
+  :root {
+    --agora-primary: #{$primario};
+    --agora-primary-dark: #{$primario-oscuro};
+    --agora-primary-light: #{$primario-claro};
+    --agora-on-primary: #{$on-primario};
+
+    --agora-background: #{$fondo};
+    --agora-surface: #{$superficie};
+    --agora-surface-soft: #{$superficie-suave};
+    --agora-surface-highlight: #{$superficie-resalte};
+
+    --agora-border: #{$borde};
+    --agora-border-strong: #{$borde-fuerte};
+
+    --agora-text: #{$texto};
+    --agora-text-muted: #{$texto-suave};
+
+    --agora-error: #{$error};
+    --agora-error-dark: #{$error-dark};
+    --agora-error-surface: #{$error-superficie};
+    --agora-error-border: #{$error-borde};
+
+    --agora-success: #{$exito};
+    --agora-success-surface: #{$exito-superficie};
+    --agora-success-border: #{$exito-borde};
+
+    --agora-warning: #{$advertencia};
+    --agora-warning-text: #{$advertencia-texto};
+    --agora-warning-surface: #{$advertencia-superficie};
+    --agora-warning-border: #{$advertencia-borde};
+
+    --agora-info: #{$info};
+    --agora-info-surface: #{$info-superficie};
+    --agora-info-border: #{$info-borde};
+
+    --agora-borde-tarjeta: #{$borde-tarjeta};
+    --agora-superficie-neutra: #{$superficie-neutra};
+    --agora-resalte-neutro: #{$resalte-neutro};
+    --agora-borde-control: #{$borde-control};
+    --agora-texto-neutro: #{$texto-neutro};
+    --agora-texto-deshabilitado: #{$texto-deshabilitado};
+
+    --agora-font-xs: #{$fuente-xs};
+    --agora-font-sm: #{$fuente-sm};
+    --agora-font-md: #{$fuente-md};
+    --agora-font-lg: #{$fuente-lg};
+    --agora-font-xl: #{$fuente-xl};
+
+    --agora-sombra-xs: #{$sombra-xs};
+    --agora-sombra-tarjeta: #{$sombra-tarjeta};
+    --agora-radio-md: #{$radio-md};
+    --agora-radio-lg: #{$radio-lg};
+  }
+}

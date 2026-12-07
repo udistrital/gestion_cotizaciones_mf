@@ -1,0 +1,175 @@
+@use 'src/app/shared/styles/tokens' as t;
+
+:host {
+  display: block;
+}
+
+.barra-acciones {
+  position: fixed;
+  left: 1rem;
+  right: 1rem;
+  bottom: calc(var(--footer-height, 4rem) + 1rem + env(safe-area-inset-bottom));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: auto;
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--agora-primary) 8%, transparent);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--agora-surface) 95%, transparent);
+  box-shadow: 0 0.5rem 1.5rem rgb(37 24 25 / 14%);
+  backdrop-filter: blur(0.75rem);
+}
+
+.estado-autoguardado,
+.acciones,
+.boton-borrador,
+.boton-acento {
+  display: flex;
+  align-items: center;
+}
+
+.estado-autoguardado {
+  gap: 0.5rem;
+  min-width: 0;
+  color: var(--agora-text-muted);
+}
+
+.estado-autoguardado__icono {
+  flex: 0 0 auto;
+  color: var(--agora-success);
+}
+
+.estado-autoguardado__texto {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.estado-autoguardado__texto :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.estado-autoguardado__texto strong {
+  color: var(--agora-text);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.estado-autoguardado__texto span {
+  font-size: 0.625rem;
+  line-height: 0.875rem;
+}
+
+.acciones {
+  flex: 0 0 auto;
+  gap: 0.5rem;
+}
+
+.boton-borrador,
+.boton-acento {
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.625rem 1rem;
+  border: 2px solid;
+  border-color: transparent;
+  border-radius: 0.5rem;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: .3s ease all !important;
+}
+
+.boton-borrador {
+  color: var(--agora-primary-dark);
+  background-color: var(--agora-surface);
+  border: 2px solid color-mix(in srgb, var(--agora-border-strong) 40%, var(--agora-surface));
+}
+
+.boton-borrador:hover,
+.boton-borrador:focus-visible {
+  background-color: color-mix(in srgb, var(--agora-text-muted) 5%, var(--agora-surface));
+  border-color: color-mix(in srgb, var(--agora-primary) 60%, transparent);
+}
+
+.boton-borrador--peligro {
+  color: var(--agora-error);
+  border-color: var(--agora-error-border);
+}
+
+.boton-borrador--peligro:hover,
+.boton-borrador--peligro:focus-visible {
+  background-color: var(--agora-error-surface);
+  border-color: var(--agora-error);
+}
+
+.boton-acento {
+  color: var(--agora-on-primary);
+  background: var(--agora-primary);
+  box-shadow: 0 0.25rem 0.5rem color-mix(in srgb, var(--agora-primary-dark) 20%, transparent);
+}
+
+.boton-acento__textos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.0625rem;
+  line-height: 1.1;
+}
+
+.boton-acento__subtitulo {
+  font-size: 0.75rem;
+  font-weight: 400;
+  opacity: 0.9;
+}
+
+.boton-acento:hover,
+.boton-acento:focus-visible {
+  background: var(--agora-primary-dark);
+}
+
+:is(.boton-borrador, .boton-acento):focus-visible {
+  outline: 0.1875rem solid color-mix(in srgb, var(--agora-primary) 35%, transparent);
+  outline-offset: 0.125rem;
+}
+
+/* Estado deshabilitado (paso sin validar / bloqueado por error de cruce). */
+:is(.boton-borrador, .boton-acento):disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boton-borrador,
+  .boton-acento {
+    transition: none;
+  }
+}
+
+@media (max-width: t.$bp-sm) {
+  .barra-acciones {
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: calc(var(--footer-height, 4rem) + 0.75rem + env(safe-area-inset-bottom));
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .acciones {
+    width: 100%;
+  }
+
+  .boton-borrador,
+  .boton-acento {
+    flex: 1;
+  }
+}

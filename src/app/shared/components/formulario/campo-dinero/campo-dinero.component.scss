@@ -1,0 +1,42 @@
+:host {
+  display: block;
+}
+
+.campo-dinero {
+  width: 100%;
+}
+
+/* El prefijo y el sufijo viven dentro de los icon-prefix/suffix de Material.
+   Se les da aire propio para que no queden pegados al borde del contorno. */
+.campo-dinero .mat-mdc-form-field-icon-prefix,
+.campo-dinero .mat-mdc-form-field-icon-suffix {
+  padding: 0 0.375rem;
+}
+
+.prefijo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-right: 0.25rem;
+  border-radius: 50%;
+  background: var(--agora-superficie-neutra);
+  color: var(--agora-primary);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.sufijo {
+  margin-left: 0.5rem;
+  margin-right: 0.25rem;
+  color: var(--agora-texto-neutro);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.campo-dinero input.mat-mdc-input-element {
+  padding-right: 0.25rem;
+  text-align: right;
+}

@@ -1,0 +1,94 @@
+/* Estilos globales de agora-gestion-cotizaciones-mf */
+@use '@angular/material' as mat;
+@use 'src/app/shared/styles/tokens' as tokens;
+@use 'src/app/shared/styles/sweetalert';
+@use 'src/app/shared/styles/material-formulario' as material-formulario;
+
+/* El MF se monta dentro del Root: no usa el <link> de su index.html. Cargamos
+   la fuente de iconos desde aquí para que mat-icon no dependa del shell. */
+@import url("https://fonts.googleapis.com/icon?family=Material+Icons");
+
+/* ---------------------------------------------------------------------------
+   Bootstrap 5.3 — solo variables, mixins y utilities.
+   Se omiten a propósito `root`, `reboot`, `type`, `containers`, `grid` y todos
+   los componentes: así las clases utilitarias (d-flex, gap-3, p-3, rounded-3,
+   fw-bold, flex-sm-row, …) están disponibles en los templates sin introducir
+   ningún reset ni estilo global que altere el aspecto actual de la app.
+   --------------------------------------------------------------------------- */
+@import "bootstrap/scss/functions";
+@import "bootstrap/scss/variables";
+@import "bootstrap/scss/variables-dark";
+@import "bootstrap/scss/maps";
+@import "bootstrap/scss/mixins";
+@import "bootstrap/scss/utilities";
+@import "bootstrap/scss/utilities/api";
+
+/* Estilos base de Quill (editor enriquecido). Solo el tema `snow`: el editor
+   re-tematiza la barra y el área editable con los tokens de Ágora. */
+@import "quill/dist/quill.snow.css";
+
+/* Tokens de diseño compartidos (colores, tipografía, radios, sombras). */
+@include tokens.tokens;
+
+/* Skin de Angular Material para los formularios de registro. */
+@include material-formulario.estilos;
+
+:root {
+  /* Ajustes mínimos para asegurar que las utilities de radio funcionen sin root/reboot */
+  --bs-border-radius-sm: 0.25rem;
+  --bs-border-radius: 0.375rem;
+  --bs-border-radius-lg: 0.5rem;
+  --bs-border-radius-xl: 1rem;
+  --bs-border-radius-xxl: 2rem;
+  --bs-border-radius-pill: 50rem;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--agora-background);
+}
+
+body {
+  margin: 0;
+}
+
+agora-gestion-cotizaciones-mf {
+  display: block;
+  min-height: 100vh;
+  background: var(--agora-background);
+  color: var(--agora-text);
+}
+
+/*
+ * Botones secundarios de los estudios de mercado (S-13).
+ *
+ * Conservan el hover suave del skin (fondo vino claro y texto vino) y evitan
+ * que el estado presionado de Material pinte el fondo vino sólido con el texto
+ * del mismo color. Se usa una clase explícita para no alterar otros formularios.
+ */
+.boton-secundario-estudio.mat-mdc-outlined-button {
+  --mat-button-outlined-label-text-color: var(--agora-primary);
+  --mat-button-outlined-outline-color: var(--agora-borde-control);
+  --mat-button-outlined-hover-state-layer-opacity: 0;
+  --mat-button-outlined-focus-state-layer-opacity: 0;
+  --mat-button-outlined-pressed-state-layer-opacity: 0;
+  background-color: var(--agora-surface);
+  color: var(--agora-primary);
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.boton-secundario-estudio.mat-mdc-outlined-button:is(:hover, :focus-visible, :active) {
+  --mat-button-outlined-label-text-color: var(--agora-primary);
+  --mat-button-outlined-outline-color: var(--agora-primary);
+  background-color: var(--agora-primary-light);
+  color: var(--agora-primary);
+}
+
+.boton-secundario-estudio.mat-mdc-outlined-button .mdc-button__label,
+.boton-secundario-estudio.mat-mdc-outlined-button mat-icon {
+  color: inherit;
+}

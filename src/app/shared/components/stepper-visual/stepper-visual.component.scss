@@ -1,0 +1,209 @@
+@use 'src/app/shared/styles/tokens' as t;
+
+:host {
+	--stepper-primary: var(--agora-primary);
+	--stepper-primary-light: var(--agora-primary-light);
+	--stepper-success: var(--agora-success);
+	--stepper-surface: var(--agora-surface);
+	--stepper-muted: var(--agora-text-muted);
+	--stepper-border: var(--agora-border);
+	display: block;
+}
+
+.stepper-visual {
+  width: 100%;
+  margin: 0 0 1.5rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 2rem 1.5rem 1.5rem;
+  border: 1px solid color-mix(in srgb, var(--agora-border-strong) 55%, transparent);
+  border-radius: 1rem;
+  background: var(--stepper-surface);
+  box-shadow: var(--agora-sombra-tarjeta);
+}
+
+/* Asistentes de más de 4 pasos: columnas extra en escritorio (ver media queries abajo). */
+.stepper-visual[data-columnas="5"] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.stepper-visual[data-columnas="6"] {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.stepper-visual[data-columnas="7"] {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.paso {
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--stepper-muted);
+	text-align: left;
+	cursor: pointer;
+}
+
+.paso__etiqueta {
+  display: block;
+  margin-bottom: 0.375rem;
+  text-align: center;
+  color: var(--stepper-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1rem;
+  text-transform: uppercase;
+}
+
+.paso__fila {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.25rem;
+}
+
+.paso__indicador {
+  display: flex;
+  flex: 0 0 2.25rem;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--stepper-surface);
+  box-shadow: inset 0 0 0 1px var(--stepper-border);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.paso__indicador mat-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  font-size: 1.25rem;
+}
+
+.paso__conector {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + 1.125rem);
+  right: calc(-50% - 1rem + 1.125rem);
+  height: 0.25rem;
+  border-radius: 999px;
+  background: var(--stepper-border);
+  transform: translateY(-50%);
+}
+
+.paso__nombre {
+  display: block;
+  width: min(100%, 13rem);
+  min-height: 2.2rem;
+  margin: 0.5rem auto 0;
+  color: var(--agora-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.1rem;
+  text-align: center;
+  white-space: normal;
+}
+
+.paso__subtitulo {
+  display: block;
+  width: min(100%, 13rem);
+  margin: 0.25rem auto 0;
+  color: var(--stepper-muted);
+  font-size: 0.6875rem;
+  line-height: 1.1rem;
+  text-align: center;
+}
+
+/* Pasos no alcanzados: visibles para lectores de pantalla, no navegables. */
+.paso[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.paso[aria-disabled="true"] .paso__indicador {
+  opacity: 0.7;
+}
+
+.paso--activo .paso__indicador {
+	background: var(--stepper-primary);
+	box-shadow: 0 0 0 0.25rem var(--stepper-primary-light);
+	color: var(--agora-on-primary);
+}
+
+.paso--activo .paso__etiqueta,
+.paso--activo .paso__nombre {
+	color: var(--stepper-primary);
+}
+
+.paso--completado .paso__indicador {
+	background: var(--stepper-success);
+	box-shadow: none;
+	color: var(--agora-on-primary);
+}
+
+.paso--completado .paso__conector {
+	background: var(--stepper-success);
+}
+
+/* Estado de error del paso (cruce con SICAPITAL, por ejemplo). */
+.paso--error .paso__indicador {
+	background: var(--agora-error);
+	box-shadow: 0 0 0 0.25rem var(--agora-error-surface);
+	color: var(--agora-on-primary);
+}
+
+.paso--error .paso__etiqueta,
+.paso--error .paso__nombre,
+.paso--error .paso__subtitulo {
+	color: var(--agora-error);
+}
+
+.paso:focus-visible {
+	outline: 0.1875rem solid var(--stepper-primary-light);
+	outline-offset: 0.25rem;
+}
+
+.contenido-pasos {
+	display: grid;
+	gap: 1rem;
+}
+
+@media (max-width: t.$bp-xl) {
+	.stepper-visual[data-columnas="5"],
+	.stepper-visual[data-columnas="6"],
+	.stepper-visual[data-columnas="7"] {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: t.$bp-md) {
+	.stepper-visual,
+	.stepper-visual[data-columnas="5"],
+	.stepper-visual[data-columnas="6"],
+	.stepper-visual[data-columnas="7"] {
+		grid-template-columns: 1fr;
+		gap: 0.75rem;
+		padding: 1.25rem;
+	}
+
+	.paso__fila {
+		align-items: center;
+	}
+
+	.paso__conector {
+		display: none;
+	}
+
+	.paso__texto {
+		margin-top: 0;
+	}
+
+	.paso__nombre {
+		white-space: normal;
+	}
+}
