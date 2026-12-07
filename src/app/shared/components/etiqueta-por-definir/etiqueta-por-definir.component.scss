@@ -1,0 +1,41 @@
+@use 'src/app/shared/styles/tokens' as t;
+
+.etiqueta-por-definir {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0.125rem 0.5rem;
+  border: 1px dashed var(--agora-warning-border);
+  border-radius: t.$radio-sm;
+  background: var(--agora-warning-surface);
+  color: var(--agora-warning-text);
+  font-size: var(--agora-font-xs);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.etiqueta-por-definir__cabecera {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+
+.etiqueta-por-definir__icono {
+  width: 0.875rem;
+  height: 0.875rem;
+  font-size: 0.875rem;
+}
+
+.etiqueta-por-definir__detalle {
+  max-width: 100%;
+  font-size: var(--agora-font-xs);
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

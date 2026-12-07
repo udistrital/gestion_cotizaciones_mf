@@ -1,0 +1,111 @@
+<form class="filtros" (ngSubmit)="aplicar()">
+  <header class="filtros__cabecera">
+    <div class="filtros__titulo">
+      <mat-icon aria-hidden="true">filter_list</mat-icon>
+      <span>Filtros de búsqueda</span>
+    </div>
+    <span class="filtros__antonimo">Criterios de consulta</span>
+  </header>
+
+  <div class="filtros__grilla">
+    @for (campo of campos; track campo.clave) {
+      @if (campo.tipo === "select") {
+        <div class="campo-filtro">
+          <label class="campo-filtro__etiqueta" [for]="idCampo(campo.clave)">
+            {{ campo.etiqueta }}
+            @if (campo.requerido) {
+              <span class="campo-filtro__requerido" aria-hidden="true">*</span>
+            }
+          </label>
+          <mat-form-field appearance="outline">
+            <mat-select
+              [id]="idCampo(campo.clave)"
+              [name]="campo.clave"
+              [attr.required]="campo.requerido ? true : null"
+              [(ngModel)]="valores[campo.clave]"
+            >
+              @for (opcion of campo.opciones; track opcion.valor) {
+                <mat-option [value]="opcion.valor">{{ opcion.etiqueta }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+      } @else if (campo.tipo === "fecha") {
+        <div class="campo-filtro">
+          <campo-fecha
+            [name]="campo.clave"
+            [etiqueta]="campo.etiqueta"
+            [requerido]="campo.requerido === true"
+            [placeholder]="campo.placeholder ?? 'dd/mm/aaaa'"
+            [(ngModel)]="valores[campo.clave]"
+          />
+        </div>
+      }
+    }
+  </div>
+
+  <div class="filtros__fila-busqueda">
+    @for (campo of campos; track campo.clave) {
+      @if (campo.tipo === "texto") {
+        <div class="campo-filtro campo-filtro--buscar">
+          <label class="campo-filtro__etiqueta" [for]="idCampo(campo.clave)">
+            {{ campo.etiqueta }}
+          </label>
+          <mat-form-field appearance="outline">
+            <mat-icon matPrefix aria-hidden="true">search</mat-icon>
+            <input
+              matInput
+              type="search"
+              [id]="idCampo(campo.clave)"
+              [name]="campo.clave"
+              [placeholder]="campo.placeholder ?? ''"
+              [(ngModel)]="valores[campo.clave]"
+              [attr.aria-label]="campo.etiqueta"
+            />
+          </mat-form-field>
+        </div>
+      }
+    }
+
+    <div class="filtros__acciones">
+      <button
+        class="filtros__boton filtros__boton--secundario"
+        type="button"
+        (click)="reiniciar()"
+      >
+        <mat-icon aria-hidden="true">restart_alt</mat-icon>
+        <span>Limpiar filtros</span>
+      </button>
+      <button class="filtros__boton filtros__boton--primario" type="submit">
+        <mat-icon aria-hidden="true">search</mat-icon>
+        <span>Filtrar</span>
+      </button>
+    </div>
+  </div>
+
+  @if (filtrosRapidos.length > 0) {
+    <div class="filtros__rapidos" role="group" aria-label="Filtros rápidos">
+      @for (filtro of filtrosRapidos; track filtro.valor) {
+        <button
+          class="filtros__rapido"
+          [class.filtros__rapido--activo]="filtro.valor === filtroRapidoActivo"
+          type="button"
+          [attr.aria-pressed]="filtro.valor === filtroRapidoActivo"
+          (click)="filtroRapido.emit(filtro.valor)"
+        >
+          <span>{{ filtro.etiqueta }}</span>
+          @if (filtro.conteo !== undefined) {
+            <span class="filtros__rapido-conteo">{{ filtro.conteo }}</span>
+          }
+        </button>
+      }
+    </div>
+  }
+
+  @if (nota) {
+    <p class="filtros__nota">
+      <mat-icon aria-hidden="true">info</mat-icon>
+      <span>{{ nota }}</span>
+    </p>
+  }
+</form>

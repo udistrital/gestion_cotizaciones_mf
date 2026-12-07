@@ -1,0 +1,308 @@
+<plantilla-pagina-contenedora
+  [breadcrumb]="breadcrumb"
+  title="Detalle de la solicitud"
+  [mostrarBotonRegresar]="true"
+  (regresar)="volver()"
+>
+  <div class="detalle">
+    @if (solicitud(); as s) {
+      <!-- ───────────────── Encabezado de página ───────────────── -->
+      <header class="cabecera" aria-labelledby="objeto-solicitud">
+        <div class="cabecera__principal">
+          <div class="cabecera__textos">
+            <div class="cabecera__antetitulo">
+              <span class="cabecera__modulo">Módulo de Contratación</span>
+              <span class="cabecera__sistema">SISTEMA INTEGRADO ÁGORA</span>
+            </div>
+
+            <h2 id="objeto-solicitud" class="cabecera__titulo">
+              {{ s.titulo }}
+            </h2>
+
+            <div class="cabecera__chips">
+              <span class="chip chip--recto">
+                <span class="cabecera__chip-etiqueta">N.° Solicitud:</span>
+                <span class="cabecera__chip-valor">{{ s.id }}</span>
+              </span>
+              <span class="chip chip--recto">
+                <span class="cabecera__chip-etiqueta">Vigencia:</span>
+                <span class="cabecera__chip-valor">{{ s.vigencia }}</span>
+              </span>
+              <span class="chip chip--recto">
+                <span class="cabecera__chip-etiqueta">Unidad Ejecutora:</span>
+                <span class="cabecera__chip-valor">{{ etiquetaUnidad() }}</span>
+              </span>
+              <span class="chip chip--recto">
+                <span class="cabecera__chip-etiqueta">Tipo:</span>
+                <span class="cabecera__chip-valor">{{ etiquetaTipo() }}</span>
+              </span>
+              @if (versionActual(); as version) {
+                <span class="chip chip--recto">
+                  <span class="cabecera__chip-etiqueta">Versión:</span>
+                  <span class="cabecera__chip-valor">
+                    {{ version }} · Rev. {{ revisionActual() }}
+                  </span>
+                </span>
+              }
+              <chip-estado [estado]="s.estado"></chip-estado>
+            </div>
+          </div>
+
+          <div class="cabecera__lateral">
+            <div class="metrica">
+              <span class="metrica__icono" aria-hidden="true">
+                <mat-icon>groups</mat-icon>
+              </span>
+              <div>
+                <div class="metrica__valor">{{ s.cotizacionesRecibidas }}</div>
+                <div class="metrica__texto">cotizaciones recibidas</div>
+              </div>
+            </div>
+
+            <div class="cabecera__acciones">
+              @if (puedeVerObservaciones()) {
+                <button
+                  class="boton-recto boton-recto--vino"
+                  type="button"
+                  (click)="ejecutarAccion('foro')"
+                >
+                  <mat-icon aria-hidden="true">visibility</mat-icon>
+                  <span>Ver observaciones</span>
+                </button>
+              }
+
+              @if (puedeVerOferentes()) {
+                <button
+                  class="boton-recto"
+                  type="button"
+                  (click)="ejecutarAccion('oferentes')"
+                >
+                  <mat-icon aria-hidden="true">group</mat-icon>
+                  <span>Tablero de oferentes</span>
+                </button>
+              }
+
+              @if (puedeVerComparador()) {
+                <button
+                  class="boton-recto"
+                  type="button"
+                  (click)="abrirComparador()"
+                >
+                  <mat-icon aria-hidden="true">balance</mat-icon>
+                  <span>Comparador de cotizaciones</span>
+                </button>
+              }
+
+              <button
+                class="boton-recto"
+                type="button"
+                [matMenuTriggerFor]="menuAcciones"
+                aria-haspopup="true"
+              >
+                <span>Más acciones</span>
+                <mat-icon aria-hidden="true">arrow_drop_down</mat-icon>
+              </button>
+
+              <mat-menu #menuAcciones="matMenu" xPosition="before">
+                @for (accion of acciones(); track accion) {
+                  <button
+                    mat-menu-item
+                    type="button"
+                    [class.detalle__menu-item--peligro]="esPeligro(accion)"
+                    (click)="ejecutarAccion(accion)"
+                  >
+                    <mat-icon aria-hidden="true" color="primary">
+                      {{ ACCIONES[accion].icono }}
+                    </mat-icon>
+                    <span>{{ etiquetaAccion(accion) }}</span>
+                  </button>
+                }
+                <button mat-menu-item type="button" (click)="descargarPdf()">
+                  <mat-icon aria-hidden="true" color="primary">
+                    picture_as_pdf
+                  </mat-icon>
+                  <span>Descargar solicitud (PDF)</span>
+                </button>
+              </mat-menu>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      @if (s.modificacionPendiente; as pendiente) {
+        <!--
+          Modificación restringida enviada y aún no resuelta (S-04/S-08).
+          El expediente conserva la versión publicada; esta tarjeta informa la
+          propuesta en curso para que el usuario sepa que hay un cambio en cola.
+        -->
+        <section
+          class="pendiente"
+          role="status"
+          aria-labelledby="pendiente-titulo"
+        >
+          <span class="pendiente__icono" aria-hidden="true">
+            <mat-icon>hourglass_top</mat-icon>
+          </span>
+          <div class="pendiente__textos">
+            <h3 id="pendiente-titulo" class="pendiente__titulo">
+              Modificación pendiente de aprobación
+            </h3>
+            <p class="pendiente__texto">
+              El {{ pendiente.solicitadaEl }} se radicó una propuesta de
+              modificación con
+              <strong>{{ pendiente.cambios }}</strong>
+              {{ pendiente.cambios === 1 ? "cambio" : "cambios" }}.
+              El expediente mantiene la versión publicada hasta que el
+              Ordenador del Gasto la resuelva.
+            </p>
+            @if (pendiente.justificacion) {
+              <p class="pendiente__texto pendiente__justificacion">
+                <strong>Justificación:</strong>
+                {{ pendiente.justificacion }}
+              </p>
+            }
+            <div class="pendiente__chips">
+              <span class="chip chip--recto">
+                <mat-icon aria-hidden="true">history</mat-icon>
+                <span>Propuesta {{ pendiente.version }}</span>
+              </span>
+              <span class="chip chip--recto">
+                <mat-icon aria-hidden="true">badge</mat-icon>
+                <span>{{ pendiente.solicitadaPor }}</span>
+              </span>
+              @if (pendiente.radicado) {
+                <span class="chip chip--recto">
+                  <mat-icon aria-hidden="true">drafts</mat-icon>
+                  <span>{{ pendiente.radicado }}</span>
+                </span>
+              }
+              <span class="chip chip--advertencia">
+                <mat-icon aria-hidden="true">pending_actions</mat-icon>
+                <span>En decisión</span>
+              </span>
+            </div>
+          </div>
+        </section>
+      }
+
+      @for (resuelta of s.modificacionesResueltas ?? []; track resuelta.radicado ?? resuelta.version) {
+        <!-- Resultado de la modificación resuelta por el Ordenador (O-04). -->
+        <section
+          class="pendiente"
+          [class.pendiente--aprobada]="resuelta.estado === 'aprobada'"
+          [class.pendiente--rechazada]="resuelta.estado === 'rechazada'"
+          role="status"
+          aria-labelledby="resuelta-titulo-{{ resuelta.radicado }}"
+        >
+          <span class="pendiente__icono" aria-hidden="true">
+            <mat-icon>{{ resuelta.estado === "aprobada" ? "verified" : "cancel" }}</mat-icon>
+          </span>
+          <div class="pendiente__textos">
+            <h3
+              id="resuelta-titulo-{{ resuelta.radicado }}"
+              class="pendiente__titulo"
+            >
+              {{
+                resuelta.estado === "aprobada"
+                  ? "Modificación aprobada"
+                  : "Modificación rechazada"
+              }}
+            </h3>
+            <p class="pendiente__texto">
+              El {{ resuelta.resueltaEl }} el Ordenador del Gasto
+              {{ resuelta.estado === "aprobada" ? "aprobó" : "rechazó" }} la
+              modificación radicada el {{ resuelta.solicitadaEl }}.
+              @if (resuelta.estado === "aprobada") {
+                La solicitud pasó a la versión {{ resuelta.decision.versionVigente }}
+                y el cierre vigente es {{ resuelta.decision.cierreVigente || "el anterior" }}.
+              } @else {
+                El expediente conserva la versión
+                {{ resuelta.decision.versionAnterior }} y sus condiciones originales.
+              }
+            </p>
+            <p class="pendiente__texto pendiente__justificacion">
+              <strong>Decisión:</strong>
+              {{ resuelta.decision.justificacion || "Sin observaciones adicionales." }}
+            </p>
+            <div class="pendiente__chips">
+              <span class="chip chip--recto">
+                <mat-icon aria-hidden="true">badge</mat-icon>
+                <span>{{ resuelta.decision.autor }}</span>
+              </span>
+              <span class="chip chip--recto">
+                <mat-icon aria-hidden="true">schedule</mat-icon>
+                <span>{{ resuelta.decision.fecha }}</span>
+              </span>
+              <span class="chip chip--recto">
+                <mat-icon aria-hidden="true">drafts</mat-icon>
+                <span>{{ resuelta.radicado }}</span>
+              </span>
+            </div>
+          </div>
+        </section>
+      }
+
+      <!-- ───────────────── Barra de pestañas ───────────────── -->
+      <nav class="pestanas" aria-label="Secciones del detalle de la solicitud">
+        <ul class="pestanas__lista">
+          @for (pestana of pestanas; track pestana.id) {
+            <li class="pestanas__li">
+              <a
+                class="pestanas__item"
+                [routerLink]="[pestana.id]"
+                routerLinkActive="pestanas__item--activa"
+                #enlace="routerLinkActive"
+                [attr.aria-current]="enlace.isActive ? 'page' : null"
+              >
+                <mat-icon aria-hidden="true">{{ pestana.icono }}</mat-icon>
+                <span>{{ pestana.etiqueta }}</span>
+                @if (contadorDe(pestana); as contador) {
+                  <span class="pestanas__contador" aria-hidden="true">
+                    {{ contador }}
+                  </span>
+                }
+              </a>
+            </li>
+          }
+        </ul>
+      </nav>
+
+      <!-- ───────────────── Contenido de la pestaña ───────────────── -->
+      <div class="detalle__contenido">
+        <router-outlet></router-outlet>
+      </div>
+    } @else if (vista() === "error") {
+      <!-- ───────────────── Estado: error de carga ───────────────── -->
+      <div class="estado" role="alert">
+        <mat-icon class="estado__icono estado__icono--error" aria-hidden="true">
+          error_outline
+        </mat-icon>
+        <h2 class="estado__titulo">No pudimos cargar el detalle</h2>
+        <p class="estado__texto">
+          {{
+            mensajeError() ||
+              "Ocurrió un problema al consultar la solicitud. Intente nuevamente."
+          }}
+        </p>
+        <button class="boton-recto" type="button" (click)="reintentar()">
+          <mat-icon aria-hidden="true">refresh</mat-icon>
+          <span>Reintentar</span>
+        </button>
+      </div>
+    } @else {
+      <!-- ───────────────── Estado: solicitud no encontrada ───────── -->
+      <div class="estado">
+        <mat-icon class="estado__icono" aria-hidden="true">search_off</mat-icon>
+        <h2 class="estado__titulo">Solicitud no encontrada</h2>
+        <p class="estado__texto">
+          La solicitud que busca no existe o ya no está disponible. Verifique el
+          enlace o vuelva al listado.
+        </p>
+        <button class="boton-recto" type="button" (click)="volver()">
+          <mat-icon aria-hidden="true">arrow_back</mat-icon>
+          <span>Volver al listado</span>
+        </button>
+      </div>
+    }
+  </div>
+</plantilla-pagina-contenedora>
