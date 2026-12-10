@@ -6,6 +6,7 @@ import {
   HttpRequest,
 } from "@angular/common/http";
 import { Observable } from "rxjs";
+import { environment } from "src/environments/environment";
 
 @Injectable()
 export class AuthTokenInterceptor implements HttpInterceptor {
@@ -18,8 +19,11 @@ export class AuthTokenInterceptor implements HttpInterceptor {
     const esApiInstitucional = request.url.startsWith(
       "https://autenticacion.portaloas.udistrital.edu.co/apioas/",
     );
+    const esMidCotizaciones = request.url.startsWith(
+      environment.COTIZACIONES_MID_SERVICE,
+    );
 
-    if (!token || !esApiInstitucional) {
+    if (!token || (!esApiInstitucional && !esMidCotizaciones)) {
       return next.handle(request);
     }
 

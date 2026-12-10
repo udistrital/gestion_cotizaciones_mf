@@ -39,7 +39,9 @@ export class FilaAnexoComponent {
 
   /** Peso legible del archivo ("2.4 MB"). */
   get peso(): string {
-    return formatoTamano(this.anexo.pesoBytes);
+    return this.anexo.pesoBytes > 0
+      ? formatoTamano(this.anexo.pesoBytes)
+      : "Tamaño no informado";
   }
 
   /** true cuando el anexo terminó de cargarse con éxito. */

@@ -14,11 +14,9 @@ import { AbstractControl, FormGroup } from "@angular/forms";
 import { map } from "rxjs";
 import { AlertService } from "src/app/shared/services/alert.service";
 import {
-  ANEXOS_SEMILLA,
   AnexoSolicitud,
   DOCUMENTOS_OFERENTE_SEMILLA,
   DocumentoOferente,
-  ERRORES_ANEXO_SEMILLA,
   ClasificacionDocumento,
   ETIQUETA_FORMATOS,
   TAMANO_MAX_MB,
@@ -30,12 +28,8 @@ import {
 } from "../../../../models/documentos.model";
 import { formatoTamano } from "../../../../models/items.model";
 import { RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
-
-/** Intervalo de simulación del progreso de subida (ms). */
-const LATIDO_SUBIDA = 400;
-
-/** Incremento del progreso por latido (%). */
-const PASO_PROGRESO = 8;
+import { DocumentosSolicitudService } from "src/app/modules/cotizaciones/services/documentos-solicitud.service";
+import { HttpErrorResponse } from "@angular/common/http";
 
 /** Icono por defecto de un requisito nuevo de la matriz. */
 const ICONO_REQUISITO = "note_add";
@@ -93,24 +87,32 @@ export class PasoDocumentosComponent implements OnInit {
   /** Subgrupo `documentos` del `FormGroup` raíz del asistente. */
   @Input({ required: true }) form!: FormGroup;
 
+  /** Número real de negocio disponible al modificar una solicitud existente. */
+  @Input() numeroSolicitud: string | null = null;
+
   @ViewChild("entradaArchivos")
   private entradaArchivos?: ElementRef<HTMLInputElement>;
 
   private readonly destroyRef = inject(DestroyRef);
   private readonly alerta = inject(AlertService);
   private readonly catalogos = inject(RegistroPersonaJuridicaCatalogosService);
+  private readonly servicioDocumentos = inject(DocumentosSolicitudService);
+  private readonly archivosLocales = new Map<string, File>();
+  private secuenciaConsultaAnexos = 0;
 
   /** Anexos vinculados al proceso (tarjeta 1). */
   readonly anexos = signal<readonly AnexoSolicitud[]>([]);
+  readonly cargandoAnexos = signal(false);
+  readonly errorAnexos = signal("");
 
   /** Matriz de documentos exigidos al oferente (tarjeta 2). */
   readonly documentos = signal<readonly DocumentoOferente[]>([]);
 
-  /** Timers de la subida simulada, por id de anexo. */
-  private readonly timers = new Map<string, ReturnType<typeof setInterval>>();
-
   ngOnInit(): void {
     this.restaurarOSembrar();
+    if (this.numeroSolicitud) {
+      this.cargarAnexosExistentes();
+    }
     this.catalogos
       .obtenerCatalogoParametro("CLAS_REQ_DOC_COT", "COTIZACIONES")
       .pipe(
@@ -138,8 +140,6 @@ export class PasoDocumentosComponent implements OnInit {
           );
         },
       });
-
-    this.destroyRef.onDestroy(() => this.detenerTimers());
   }
 
   // ── Estado derivado ──────────────────────────────────────────────────────
@@ -181,8 +181,20 @@ export class PasoDocumentosComponent implements OnInit {
       if (resultado.error) {
         errores.push(archivo.name);
         vinculados.push(this.anexoConError(archivo, resultado));
+      } else if (!this.numeroSolicitud) {
+        errores.push(archivo.name);
+        vinculados.push({
+          ...this.anexoConError(archivo, {
+            error: "solicitud",
+            detalle:
+              "La solicitud aún no tiene un número real. El archivo no se cargó; adjúntelo cuando el sistema haya radicado la solicitud.",
+          }),
+          operacionId: crypto.randomUUID(),
+        });
       } else {
-        vinculados.push(this.anexoEnSubida(archivo));
+        const anexo = this.anexoEnSubida(archivo);
+        this.archivosLocales.set(anexo.id, archivo);
+        vinculados.push(anexo);
       }
     }
 
@@ -192,48 +204,118 @@ export class PasoDocumentosComponent implements OnInit {
 
     for (const anexo of vinculados) {
       if (anexo.estado === "subiendo") {
-        this.iniciarSubida(anexo.id);
+        this.enviarArchivo(
+          anexo.id,
+          this.archivosLocales.get(anexo.id) ?? null,
+          false,
+        );
       }
     }
 
     if (errores.length > 0) {
       this.alerta.showAlert(
         "Archivos no vinculados",
-        `No fue posible cargar ${errores.length} archivo(s) por formato o tamaño. Revise los detalles en la lista.`,
+        `${errores.length} archivo(s) no se cargaron. Revise el motivo en la lista; las solicitudes nuevas requieren un número real antes de enviar anexos.`,
       );
     }
   }
 
   /** Quita un anexo cargado de la lista. */
   eliminarAnexo(id: string): void {
-    this.detenerTimer(id);
-    this.anexos.update((lista) => lista.filter((anexo) => anexo.id !== id));
-    this.sincronizar();
+    const anexo = this.anexos().find((item) => item.id === id);
+    if (!anexo) {
+      return;
+    }
+    if (!anexo.documentoId || !this.numeroSolicitud) {
+      this.quitarAnexoLocal(id);
+      return;
+    }
+    this.servicioDocumentos
+      .retirar(this.numeroSolicitud, anexo.documentoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.quitarAnexoLocal(id),
+        error: (error: Error) =>
+          this.alerta.showAlert(
+            "No fue posible retirar el anexo",
+            error.message || "La asociación documental no se modificó.",
+          ),
+      });
   }
 
-  /** Descarta un anexo con error o cancela una subida en curso. */
+  /** Descarta un error local; una carga incierta debe conciliarse primero. */
   descartarAnexo(id: string): void {
-    this.eliminarAnexo(id);
+    const anexo = this.anexos().find((item) => item.id === id);
+    if (anexo?.reconciliar) {
+      this.alerta.showAlert(
+        "Anexo pendiente de conciliación",
+        "No se puede descartar mientras el gestor documental no confirme si recibió el archivo.",
+      );
+      return;
+    }
+    this.quitarAnexoLocal(id);
   }
 
-  /** Reabre el selector para reintentar un archivo rechazado. */
+  /** Reanuda una carga con el mismo identificador idempotente. */
   reintentarAnexo(id: string): void {
-    this.eliminarAnexo(id);
-    this.seleccionarArchivos();
+    const anexo = this.anexos().find((item) => item.id === id);
+    if (anexo?.error === "carga" && !anexo.reconciliar) {
+      this.quitarAnexoLocal(id);
+      this.seleccionarArchivos();
+      return;
+    }
+    if (anexo && !anexo.operacionId) {
+      this.quitarAnexoLocal(id);
+      this.seleccionarArchivos();
+      return;
+    }
+    if (!anexo || !this.numeroSolicitud || !anexo.operacionId) {
+      this.alerta.showAlert(
+        "No se puede reintentar",
+        "Se requiere un número real de solicitud y una operación documental identificable.",
+      );
+      return;
+    }
+    this.actualizarAnexo(id, {
+      estado: "subiendo",
+      progreso: 0,
+      error: undefined,
+      detalle: undefined,
+    });
+    this.enviarArchivo(
+      id,
+      this.archivosLocales.get(id) ?? null,
+      anexo.reconciliar ?? false,
+    );
   }
 
-  /** Previsualiza el archivo en una pestaña nueva (cuando el navegador lo permite). */
+  /** Recupera el binario real asociado al documento y lo muestra o descarga. */
   previsualizarAnexo(anexo: AnexoSolicitud): void {
-    this.alerta.showAlert(
-      "Previsualización no disponible",
-      `El archivo "${anexo.nombre}" se indexará con SHA-256 al conectarse el gestor documental institucional.`,
-    );
+    this.abrirODDescargar(anexo);
   }
 
   /** Reemplaza un anexo cargado abriendo de nuevo el selector. */
   reemplazarAnexo(id: string): void {
-    this.eliminarAnexo(id);
-    this.seleccionarArchivos();
+    const anexo = this.anexos().find((item) => item.id === id);
+    if (!anexo?.documentoId || !this.numeroSolicitud) {
+      this.quitarAnexoLocal(id);
+      this.seleccionarArchivos();
+      return;
+    }
+    this.servicioDocumentos
+      .retirar(this.numeroSolicitud, anexo.documentoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.quitarAnexoLocal(id);
+          this.seleccionarArchivos();
+        },
+        error: (error: Error) =>
+          this.alerta.showAlert(
+            "No fue posible reemplazar el anexo",
+            error.message || "La asociación documental no se modificó.",
+          ),
+      });
   }
 
   // ── Acciones de la tarjeta 2 (matriz del oferente) ───────────────────────
@@ -282,12 +364,11 @@ export class PasoDocumentosComponent implements OnInit {
     this.sincronizar();
   }
 
-  etiquetaClasificacionCatalogo(
-    clasificacion: ClasificacionDocumento,
-  ): string {
+  etiquetaClasificacionCatalogo(clasificacion: ClasificacionDocumento): string {
     return (
-      this.formatosClasificacion.find((opcion) => opcion.valor === clasificacion)
-        ?.etiqueta ?? this.etiquetaClasificacion(clasificacion)
+      this.formatosClasificacion.find(
+        (opcion) => opcion.valor === clasificacion,
+      )?.etiqueta ?? this.etiquetaClasificacion(clasificacion)
     );
   }
 
@@ -317,109 +398,247 @@ export class PasoDocumentosComponent implements OnInit {
     this.sincronizar();
   }
 
-  /** Construye un anexo válido que arranca la subida simulada. */
+  /** Construye un anexo válido que arranca la carga documental real. */
   private anexoEnSubida(archivo: File): AnexoSolicitud {
     return {
-      id: `${archivo.name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: crypto.randomUUID(),
       nombre: archivo.name,
       pesoBytes: archivo.size,
       icono: iconoPorFormato(archivo.name),
       estado: "subiendo",
       progreso: 0,
-      subidoEl: "Verificando firma digital institucional...",
-      autor: "sesión actual",
+      subidoEl: "Enviando y asociando en el gestor documental...",
+      autor: "No informado por el servicio",
+      operacionId: crypto.randomUUID(),
     };
   }
 
   /** Construye un anexo rechazado con su motivo. */
   private anexoConError(
     archivo: File,
-    resultado: { error: "formato" | "tamano" | null; detalle: string },
+    resultado: {
+      error: "formato" | "tamano" | "carga" | "solicitud" | null;
+      detalle: string;
+    },
   ): AnexoSolicitud {
     return {
-      id: `${archivo.name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: crypto.randomUUID(),
       nombre: archivo.name,
       pesoBytes: archivo.size,
       icono: iconoPorFormato(archivo.name),
       estado: "error",
-      error: resultado.error ?? "formato",
+      error: resultado.error ?? "carga",
       detalle: resultado.detalle,
       progreso: 0,
       subidoEl: "",
-      autor: "sesión actual",
+      autor: "No informado por el servicio",
     };
   }
 
-  /** Avanza el progreso del anexo hasta completar la subida simulada. */
-  private iniciarSubida(id: string): void {
-    this.detenerTimer(id);
-    const timer = setInterval(() => {
-      const anexo = this.anexos().find((item) => item.id === id);
-      if (!anexo || anexo.estado !== "subiendo") {
-        this.detenerTimer(id);
-        return;
-      }
+  private enviarArchivo(
+    id: string,
+    archivo: File | null,
+    reconciliar: boolean,
+  ): void {
+    const anexo = this.anexos().find((item) => item.id === id);
+    if (!anexo?.operacionId || !this.numeroSolicitud) {
+      return;
+    }
+    this.servicioDocumentos
+      .cargar(this.numeroSolicitud, archivo, anexo.operacionId, reconciliar)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (documento) => {
+          this.archivosLocales.delete(id);
+          if (reconciliar && !archivo) {
+            this.quitarAnexoLocal(id);
+            this.cargarAnexosExistentes();
+            return;
+          }
+          this.actualizarAnexo(id, {
+            id: String(documento.Id),
+            documentoId: documento.Id,
+            nombre: documento.Nombre || anexo.nombre,
+            estado: "cargado",
+            progreso: 100,
+            subidoEl: new Date().toLocaleString("es-CO"),
+            autor: "No informado por el servicio",
+            reconciliar: false,
+          });
+          this.cargarAnexosExistentes();
+        },
+        error: (error: unknown) => {
+          const respuesta =
+            error instanceof HttpErrorResponse ? error.error : null;
+          const data = respuesta?.Data as { Reconciliar?: boolean } | undefined;
+          const mensaje =
+            respuesta?.Message ??
+            (error instanceof Error
+              ? error.message
+              : "No fue posible confirmar la carga del anexo.");
+          this.actualizarAnexo(id, {
+            estado: "error",
+            progreso: 0,
+            error: "carga",
+            detalle: mensaje,
+            reconciliar: data?.Reconciliar ?? reconciliar,
+          });
+        },
+      });
+  }
 
-      const progreso = Math.min(100, anexo.progreso + PASO_PROGRESO);
-      if (progreso >= 100) {
-        this.anexos.update((lista) =>
-          lista.map((item) =>
-            item.id === id
-              ? {
-                  ...item,
-                  estado: "cargado",
-                  progreso: 100,
-                  subidoEl: "Subido el día de hoy",
-                  autor: "sesión actual",
-                }
-              : item,
-          ),
-        );
-        this.detenerTimer(id);
-        this.sincronizar();
-        return;
-      }
+  private cargarAnexosExistentes(): void {
+    if (!this.numeroSolicitud) {
+      return;
+    }
+    const numeroSolicitud = this.numeroSolicitud;
+    const secuenciaConsulta = ++this.secuenciaConsultaAnexos;
+    const anexosGuardados = this.anexos();
+    this.cargandoAnexos.set(true);
+    this.errorAnexos.set("");
+    this.servicioDocumentos
+      .listar(numeroSolicitud)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (documentos) => {
+          if (secuenciaConsulta !== this.secuenciaConsultaAnexos) {
+            return;
+          }
+          const persistidos: AnexoSolicitud[] = documentos.map((documento) => {
+            const anexoGuardado = anexosGuardados.find(
+              (anexo) => anexo.documentoId === documento.Id,
+            );
+            const nombre = anexoGuardado?.nombre ?? documento.Nombre;
+            return {
+              ...anexoGuardado,
+              id: String(documento.Id),
+              documentoId: documento.Id,
+              nombre,
+              pesoBytes: documento.TamanoBytes ?? anexoGuardado?.pesoBytes ?? 0,
+              icono: iconoPorFormato(nombre),
+              estado: "cargado",
+              progreso: 100,
+              subidoEl:
+                documento.FechaCreacion ??
+                anexoGuardado?.subidoEl ??
+                "Fecha no informada",
+              autor: "No informado por el servicio",
+              operacionId: documento.OperacionId ?? anexoGuardado?.operacionId,
+              reconciliar: false,
+            };
+          });
+          const noConfirmados = anexosGuardados.filter(
+            (anexo) =>
+              !anexo.reconciliar &&
+              !documentos.some(
+                (documento) => documento.Id === anexo.documentoId,
+              ),
+          );
+          this.anexos.set([...persistidos, ...noConfirmados]);
+          this.sincronizar();
+          this.cargandoAnexos.set(false);
+          for (const anexo of anexosGuardados) {
+            if (
+              anexo.operacionId &&
+              anexo.reconciliar &&
+              !persistidos.some(
+                (documento) => documento.operacionId === anexo.operacionId,
+              )
+            ) {
+              this.anexos.update((lista) => [...lista, anexo]);
+              this.enviarArchivo(anexo.id, null, true);
+            }
+          }
+        },
+        error: (error: unknown) => {
+          if (secuenciaConsulta !== this.secuenciaConsultaAnexos) {
+            return;
+          }
+          this.cargandoAnexos.set(false);
+          const respuesta =
+            error instanceof HttpErrorResponse ? error.error : null;
+          this.errorAnexos.set(
+            respuesta?.Message ??
+              (error instanceof Error
+                ? error.message
+                : "No fue posible consultar los anexos existentes."),
+          );
+        },
+      });
+  }
 
-      this.anexos.update((lista) =>
-        lista.map((item) =>
-          item.id === id ? { ...item, progreso } : item,
-        ),
+  private abrirODDescargar(anexo: AnexoSolicitud): void {
+    if (!this.numeroSolicitud || !anexo.documentoId) {
+      this.alerta.showAlert(
+        "Archivo no disponible",
+        "Este anexo no tiene un registro documental persistido para recuperar.",
       );
-      this.sincronizar();
-    }, LATIDO_SUBIDA);
-
-    this.timers.set(id, timer);
+      return;
+    }
+    this.servicioDocumentos
+      .descargar(this.numeroSolicitud, anexo.documentoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ nombre, blob }) => {
+          const url = URL.createObjectURL(blob);
+          const extension = nombre.split(".").pop()?.toLowerCase();
+          const previsualizable =
+            extension === "pdf" || extension === "png" || extension === "jpg";
+          if (previsualizable) {
+            const ventana = window.open(url, "_blank");
+            if (!ventana) {
+              this.descargarBlob(url, nombre);
+            } else {
+              ventana.opener = null;
+            }
+          } else {
+            this.descargarBlob(url, nombre);
+          }
+          window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        },
+        error: (error: Error) =>
+          this.alerta.showAlert(
+            "No fue posible recuperar el anexo",
+            error.message || "El gestor documental no devolvió el archivo.",
+          ),
+      });
   }
 
-  private detenerTimer(id: string): void {
-    const timer = this.timers.get(id);
-    if (timer !== undefined) {
-      clearInterval(timer);
-      this.timers.delete(id);
-    }
+  private descargarBlob(url: string, nombre: string): void {
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = nombre;
+    enlace.click();
+    enlace.remove();
   }
 
-  private detenerTimers(): void {
-    for (const timer of this.timers.values()) {
-      clearInterval(timer);
-    }
-    this.timers.clear();
+  private quitarAnexoLocal(id: string): void {
+    this.archivosLocales.delete(id);
+    this.anexos.update((lista) => lista.filter((anexo) => anexo.id !== id));
+    this.sincronizar();
+  }
+
+  private actualizarAnexo(id: string, cambios: Partial<AnexoSolicitud>): void {
+    this.anexos.update((lista) =>
+      lista.map((anexo) =>
+        anexo.id === id ? { ...anexo, ...cambios } : anexo,
+      ),
+    );
+    this.sincronizar();
   }
 
   // ── Persistencia en el borrador ──────────────────────────────────────────
 
   /**
-   * Restaura lo guardado en el borrador o siembra el catálogo de ejemplo.
+   * Restaura lo guardado en el borrador, sin sembrar anexos ficticios.
    *
    * Se guardan los arreglos completos (no `FormArray`) para que el borrador
    * pueda restaurarlos con un `patchValue` simple.
    */
   private restaurarOSembrar(): void {
     const anexosGuardados = this.controlOpcional("anexos")?.value;
-    if (Array.isArray(anexosGuardados) && anexosGuardados.length > 0) {
+    if (Array.isArray(anexosGuardados)) {
       this.anexos.set(anexosGuardados as readonly AnexoSolicitud[]);
-    } else {
-      this.anexos.set([...ANEXOS_SEMILLA, ...ERRORES_ANEXO_SEMILLA]);
     }
 
     const requeridosGuardados = this.controlOpcional("requeridos")?.value;
@@ -430,13 +649,6 @@ export class PasoDocumentosComponent implements OnInit {
     }
 
     this.sincronizar();
-
-    // Las subidas a medias del borrador se retoman al entrar al paso.
-    for (const anexo of this.anexos()) {
-      if (anexo.estado === "subiendo") {
-        this.iniciarSubida(anexo.id);
-      }
-    }
   }
 
   /** Escribe anexos y matriz en el formulario raíz (borrador). */

@@ -3,7 +3,9 @@
     @if (esEdicion) {
       <section class="aviso-edicion" aria-labelledby="edicion-titulo">
         <span class="aviso-edicion__icono" aria-hidden="true">
-          <mat-icon>{{ modoEdicion === "restringida" ? "lock_open" : "edit_note" }}</mat-icon>
+          <mat-icon>{{
+            modoEdicion === "restringida" ? "lock_open" : "edit_note"
+          }}</mat-icon>
         </span>
         <div class="aviso-edicion__textos">
           <h2 id="edicion-titulo" class="aviso-edicion__titulo">
@@ -141,7 +143,10 @@
           </p>
         }
         <div [attr.inert]="pasoBloqueado(6) ? '' : null">
-          <paso-documentos [form]="documentosForm"></paso-documentos>
+          <paso-documentos
+            [form]="documentosForm"
+            [numeroSolicitud]="contextoEdicion?.solicitud?.id ?? null"
+          ></paso-documentos>
         </div>
       } @else if (pasoActual === 7) {
         <paso-revision
