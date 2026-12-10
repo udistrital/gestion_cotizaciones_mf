@@ -20,6 +20,17 @@ export interface BorradorSolicitudNueva extends BorradorBase {
   savedAt: string;
   /** Valores serializados del `FormGroup` raíz del asistente. */
   formValue: Record<string, unknown>;
+  /**
+   * Identificadores del borrador materializado en el MID.
+   *
+   * `versionId` es `hist_mst_solicitud_cotizacion.id` (el que usa el `PUT`) y
+   * `solicitudId` es la raíz `mst_solicitud_cotizacion.id`. Se guardan para
+   * retomar el mismo registro y no crear duplicados al recargar.
+   */
+  mid?: {
+    versionId: number;
+    solicitudId: number;
+  };
 }
 
 @Injectable({ providedIn: "root" })

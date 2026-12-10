@@ -22,7 +22,6 @@ import {
   Solicitud,
   SolicitudDetalle,
   ResultadoListado,
-  UNIDADES_EJECUTORAS,
   VIGENCIAS,
 } from "../../../models/solicitud.model";
 import { versionSolicitud } from "../../../models/edicion-solicitud.model";
@@ -139,31 +138,49 @@ export class ListadoSolicitudesComponent implements OnInit {
 
   private cargarCatalogosFiltro(): void {
     this.catalogos
-      .obtenerCatalogoParametro("EST_SOL_COT", "COTIZACIONES")
+      .obtenerCatalogoParametro("UND_EJEC_COT", "COTIZACIONES")
       .pipe(
-        map((opciones) => ({
-          unidades: opciones.map((opcion) => ({
-            valor: this.valorUnidadFiltro(opcion.codigo, opcion.id, opcion.nombre),
+        map((opciones) =>
+          opciones.map((opcion) => ({
+            valor: opcion.codigo ?? String(opcion.id),
             etiqueta: opcion.nombre,
           })),
-          estados: opciones.map((opcion) => ({
-            valor: this.valorEstadoFiltro(opcion.codigo, opcion.id, opcion.nombre),
-            etiqueta: opcion.nombre,
-          })),
-        })),
+        ),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: ({ unidades, estados }) => {
-          this.actualizarOpcionesFiltro("unidadEjecutora", "Todas las unidades", unidades);
-          this.actualizarOpcionesFiltro("estado", "Todos los estados", estados);
-        },
-        error: () => {
+        next: (unidades) =>
+          this.actualizarOpcionesFiltro(
+            "unidadEjecutora",
+            "Todas las unidades",
+            unidades,
+          ),
+        error: () =>
           this.alerta.showAlert(
             "Catálogo no disponible",
-            "No fue posible cargar los catálogos de unidades ejecutoras y estados.",
-          );
-        },
+            "No fue posible cargar las unidades ejecutoras de cotización.",
+          ),
+      });
+
+    this.catalogos
+      .obtenerCatalogoParametro("EST_SOL_COT", "COTIZACIONES")
+      .pipe(
+        map((opciones) =>
+          opciones.map((opcion) => ({
+            valor: this.valorEstadoFiltro(opcion.codigo, opcion.id, opcion.nombre),
+            etiqueta: opcion.nombre,
+          })),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (estados) =>
+          this.actualizarOpcionesFiltro("estado", "Todos los estados", estados),
+        error: () =>
+          this.alerta.showAlert(
+            "Catálogo no disponible",
+            "No fue posible cargar los estados de la solicitud.",
+          ),
       });
 
     this.catalogos
@@ -208,19 +225,6 @@ export class ListadoSolicitudesComponent implements OnInit {
           }
         : campo,
     );
-  }
-
-  private valorUnidadFiltro(
-    codigo: string | undefined,
-    id: number,
-    nombre: string,
-  ): string {
-    const normalizado = this.normalizarCatalogo(nombre);
-    const unidad = UNIDADES_EJECUTORAS.find((opcion) => {
-      const etiqueta = opcion.etiqueta.split("-").slice(1).join("-");
-      return normalizado.includes(this.normalizarCatalogo(etiqueta));
-    });
-    return unidad?.valor ?? codigo ?? String(id);
   }
 
   private valorEstadoFiltro(

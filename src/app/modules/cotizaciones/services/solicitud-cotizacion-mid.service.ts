@@ -1,0 +1,176 @@
+import { HttpClient, HttpErrorResponse } from "@angular/common/http";
+import { Injectable, inject } from "@angular/core";
+import { catchError, defer, map, Observable, throwError } from "rxjs";
+import { environment } from "src/environments/environment";
+import {
+  RespuestaMidCotizaciones,
+  SolicitudCotizacionActualizacion,
+  SolicitudCotizacionCreacion,
+  SolicitudCotizacionData,
+} from "../models/solicitud-cotizacion-mid.model";
+
+/** El MID no está configurado o la respuesta no cumple el contrato. */
+export class SolicitudCotizacionMidError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly detalle = "",
+  ) {
+    super(message);
+    this.name = "SolicitudCotizacionMidError";
+  }
+}
+
+/**
+ * Cliente HTTP de los primeros endpoints de la solicitud de cotización.
+ *
+ * Solo expone creación y actualización. El listado, el detalle y los pasos
+ * posteriores siguen en la capa simulada hasta que el MID publique esas
+ * operaciones.
+ */
+@Injectable({ providedIn: "root" })
+export class SolicitudCotizacionMidService {
+  private readonly http = inject(HttpClient);
+
+  crear(
+    payload: SolicitudCotizacionCreacion,
+  ): Observable<SolicitudCotizacionData> {
+    return defer(() =>
+      this.http
+        .post<unknown>(`${this.urlBase()}/solicitud`, payload)
+        .pipe(map((respuesta) => this.interpretar(respuesta))),
+    ).pipe(catchError((error: unknown) => throwError(() => this.traducir(error))));
+  }
+
+  actualizar(
+    versionId: number,
+    payload: SolicitudCotizacionActualizacion,
+  ): Observable<SolicitudCotizacionData> {
+    const id = this.validarId(versionId, "Id de la versión");
+    return defer(() =>
+      this.http
+        .put<unknown>(`${this.urlBase()}/solicitud/${id}`, payload)
+        .pipe(map((respuesta) => this.interpretar(respuesta))),
+    ).pipe(catchError((error: unknown) => throwError(() => this.traducir(error))));
+  }
+
+  private urlBase(): string {
+    const base = environment.COTIZACIONES_MID_SERVICE.trim();
+    const esLocal =
+      !environment.production &&
+      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(base);
+    if (
+      base === "PENDIENTE_CONFIGURAR" ||
+      (!/^https:\/\//i.test(base) && !esLocal)
+    ) {
+      throw new SolicitudCotizacionMidError(
+        "El servicio de cotizaciones no está configurado. Contacte al administrador.",
+        0,
+        "COTIZACIONES_MID_SERVICE debe contener la URL confirmada del MID, incluyendo /v1.",
+      );
+    }
+    return base.replace(/\/+$/, "");
+  }
+
+  private interpretar(respuesta: unknown): SolicitudCotizacionData {
+    if (!respuesta || typeof respuesta !== "object" || Array.isArray(respuesta)) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una respuesta que no corresponde al envelope documentado.",
+        0,
+      );
+    }
+    const envelope = respuesta as RespuestaMidCotizaciones<SolicitudCotizacionData>;
+    if (
+      typeof envelope.Success !== "boolean" ||
+      typeof envelope.Status !== "string" ||
+      typeof envelope.Message !== "string"
+    ) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene Success, Status y Message válidos.",
+        0,
+      );
+    }
+    if (!envelope.Success || envelope.Status.startsWith("206")) {
+      throw new SolicitudCotizacionMidError(
+        envelope.Message || "El MID no pudo registrar la solicitud.",
+        Number(envelope.Status) || 0,
+        this.detalleAvisos(envelope),
+      );
+    }
+    if (!envelope.Data || typeof envelope.Data !== "object") {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene los datos de la solicitud.",
+        0,
+      );
+    }
+    const data = envelope.Data;
+    return {
+      Id: this.validarId(data.Id, "Id de la versión"),
+      SolicitudId: this.validarId(data.SolicitudId, "SolicitudId"),
+      VersionId:
+        typeof data.VersionId === "number" ? data.VersionId : data.Id,
+      EstadoId:
+        typeof data.EstadoId === "number" ? data.EstadoId : 0,
+      Estado: typeof data.Estado === "string" ? data.Estado : "",
+    };
+  }
+
+  private detalleAvisos(
+    envelope: RespuestaMidCotizaciones<SolicitudCotizacionData>,
+  ): string {
+    const avisos = envelope.MetaData?.Errors ?? [];
+    return avisos
+      .map((aviso) => aviso.message ?? "")
+      .filter((mensaje) => mensaje.length > 0)
+      .join(" · ");
+  }
+
+  private traducir(error: unknown): SolicitudCotizacionMidError {
+    if (error instanceof SolicitudCotizacionMidError) {
+      return error;
+    }
+    if (error instanceof HttpErrorResponse) {
+      const cuerpo = error.error;
+      if (cuerpo && typeof cuerpo === "object" && !Array.isArray(cuerpo)) {
+        const envelope = cuerpo as Partial<
+          RespuestaMidCotizaciones<SolicitudCotizacionData>
+        >;
+        if (typeof envelope.Message === "string" && envelope.Message.trim()) {
+          return new SolicitudCotizacionMidError(
+            envelope.Message,
+            error.status,
+            typeof envelope.Status === "string" ? envelope.Status : "",
+          );
+        }
+      }
+      if (error.status === 0) {
+        return new SolicitudCotizacionMidError(
+          "No fue posible conectar con el servicio de cotizaciones. Verifique la red e intente nuevamente.",
+          0,
+        );
+      }
+      return new SolicitudCotizacionMidError(
+        "No fue posible registrar la solicitud de cotización.",
+        error.status,
+      );
+    }
+    return new SolicitudCotizacionMidError(
+      "No fue posible registrar la solicitud de cotización.",
+      0,
+    );
+  }
+
+  private validarId(valor: unknown, campo: string): number {
+    if (
+      typeof valor !== "number" ||
+      !Number.isSafeInteger(valor) ||
+      valor <= 0
+    ) {
+      throw new SolicitudCotizacionMidError(
+        `El MID devolvió un ${campo} inválido.`,
+        0,
+      );
+    }
+    return valor;
+  }
+}

@@ -79,26 +79,21 @@ const DISPONIBILIDAD_412 = {
 
 /** Radicadores por unidad ejecutora (mock del cruce del paso 1). */
 const RESPONSABLES: Readonly<Record<string, ResponsableSolicitud>> = {
-  "1": {
+  RECTORIA: {
     nombres: "Andrés Felipe",
     apellidos: "Rincón Bayona",
     identificacion: "C.C. 1.018.452.981",
-    unidadEjecutora: "1 - Rectoría",
+    unidadEjecutora: "Rectoría",
     ordenadorGasto: "ORD-0042 - Dr. Ricardo Gómez Morales (Rector)",
+    ordenadorGastoId: 292829,
   },
-  "2": {
+  IDEXUD: {
     nombres: "Claudia Marcela",
     apellidos: "Pardo Cifuentes",
     identificacion: "C.C. 52.884.117",
-    unidadEjecutora: "2 - Facultad Tecnológica",
-    ordenadorGasto: "ORD-0061 - Ing. Gloria Esperanza Useche (Decana)",
-  },
-  "3": {
-    nombres: "Julián Esteban",
-    apellidos: "Ospina Rojas",
-    identificacion: "C.C. 79.554.302",
-    unidadEjecutora: "3 - Facultad de Ingeniería",
-    ordenadorGasto: "ORD-0058 - Ing. Jaime Alberto Rodríguez (Decano)",
+    unidadEjecutora: "IDEXUD",
+    ordenadorGasto: "ORD-0061 - Ing. Gloria Esperanza Useche (Directora)",
+    ordenadorGastoId: 292830,
   },
 };
 
@@ -149,7 +144,7 @@ const DATOS_SICAPITAL: readonly RegistroSic[] = [
       valor: "NEC-2026-00412",
       titulo: "Adquisición Servidores y TIC",
       etiqueta: "NEC-2026-00412 (Adquisición Servidores y TIC)",
-      unidadEjecutora: "1",
+      unidadEjecutora: "RECTORIA",
       vigencia: 2026,
     },
     presupuesto: {
@@ -168,7 +163,7 @@ const DATOS_SICAPITAL: readonly RegistroSic[] = [
       plazo: "45 Días Calendario",
       controlPresupuestal: "100% Amparado",
     },
-    responsable: RESPONSABLES["1"],
+    responsable: RESPONSABLES["RECTORIA"],
     caracteristicas: CARACTERISTICAS_412,
     acuerdoMarco: {
       numero: "ACU-2026-CS-014",
@@ -184,7 +179,7 @@ const DATOS_SICAPITAL: readonly RegistroSic[] = [
       valor: "NEC-2026-00388",
       titulo: "Mantenimiento Laboratorios IDEXUD",
       etiqueta: "NEC-2026-00388 (Mantenimiento Laboratorios IDEXUD)",
-      unidadEjecutora: "2",
+      unidadEjecutora: "IDEXUD",
       vigencia: 2026,
     },
     presupuesto: {
@@ -214,7 +209,7 @@ const DATOS_SICAPITAL: readonly RegistroSic[] = [
       plazo: "120 Días Calendario",
       controlPresupuestal: "100% Amparado",
     },
-    responsable: RESPONSABLES["2"],
+    responsable: RESPONSABLES["IDEXUD"],
     caracteristicas: CARACTERISTICAS_388,
   },
   {
@@ -222,7 +217,7 @@ const DATOS_SICAPITAL: readonly RegistroSic[] = [
       valor: "NEC-2026-00105",
       titulo: "Licenciamiento Académico Campus",
       etiqueta: "NEC-2026-00105 (Licenciamiento Académico Campus)",
-      unidadEjecutora: "3",
+      unidadEjecutora: "RECTORIA",
       vigencia: 2026,
     },
     presupuesto: {
@@ -232,7 +227,7 @@ const DATOS_SICAPITAL: readonly RegistroSic[] = [
           solicitudNecesidad: "NEC-2026-00105",
           numeroDisponibilidad: "CDP-2026-00612",
           valor: 9_450_000,
-          dependencia: "Facultad de Ingeniería",
+          dependencia: "Rectoría - División de Recursos Tecnológicos",
           rubro: "3.1.01.02.004",
           rubroNombre: "Licenciamiento de software académico",
           estado: "Vigente / Aprobado",
@@ -252,7 +247,7 @@ const DATOS_SICAPITAL: readonly RegistroSic[] = [
       plazo: "30 Días Calendario",
       controlPresupuestal: "100% Amparado",
     },
-    responsable: RESPONSABLES["3"],
+    responsable: RESPONSABLES["RECTORIA"],
     caracteristicas: CARACTERISTICAS_105,
   },
   {
@@ -260,7 +255,7 @@ const DATOS_SICAPITAL: readonly RegistroSic[] = [
       valor: "NEC-2025-00977",
       titulo: "Suministro de mobiliario 2025",
       etiqueta: "NEC-2025-00977 (Suministro de mobiliario 2025)",
-      unidadEjecutora: "1",
+      unidadEjecutora: "RECTORIA",
       vigencia: 2025,
     },
     presupuesto: {
@@ -290,7 +285,7 @@ const DATOS_SICAPITAL: readonly RegistroSic[] = [
       plazo: "30 Días Calendario",
       controlPresupuestal: "Cierre fiscal 2025",
     },
-    responsable: RESPONSABLES["1"],
+    responsable: RESPONSABLES["RECTORIA"],
     caracteristicas: CARACTERISTICAS_977,
   },
 ];

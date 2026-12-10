@@ -24,10 +24,7 @@ import {
   SicapitalService,
   VIGENCIAS_NECESIDAD,
 } from "../../../../services/sicapital.service";
-import {
-  UNIDADES_EJECUTORAS,
-  etiquetaUnidadEjecutora,
-} from "../../../../models/solicitud.model";
+import { etiquetaUnidadEjecutora } from "../../../../models/solicitud.model";
 import { AlertService } from "src/app/shared/services/alert.service";
 import { DialogoAcuerdoComponent } from "./components/dialogo-acuerdo/dialogo-acuerdo.component";
 
@@ -59,16 +56,19 @@ export type EstadoCruce =
 export class PasoNecesidadComponent implements OnInit {
   readonly formatoCop = formatoCop;
   /**
-   * Unidades ejecutoras disponibles.
+   * Unidades ejecutoras del catálogo `UND_EJEC_COT`.
    *
-   * Se usa la misma lista con la que el listado y el detalle resuelven la
-   * etiqueta (`etiquetaUnidadEjecutora`), de modo que los valores `1..4` sigan
-   * coincidiendo con lo que espera el cruce de SICAPITAL. Si el catálogo se
-   * publica en Parámetros, se reemplaza aquí por
-   * `obtenerCatalogoParametro(<código del tipo de unidad ejecutora>)`.
+   * El valor es el código (`RECTORIA`/`IDEXUD`) y la etiqueta el nombre del
+   * parámetro. El asistente resuelve el Id real al enviar el paso 1 al MID.
    */
-  unidades: readonly { valor: string; etiqueta: string }[] =
-    UNIDADES_EJECUTORAS;
+  @Input() unidades: readonly { valor: string; etiqueta: string }[] = [];
+
+  /** true mientras el asistente carga el catálogo de unidades. */
+  @Input() cargandoUnidades = false;
+
+  /** true cuando el catálogo de unidades no se pudo cargar. */
+  @Input() errorCatalogo = false;
+
   readonly vigencias = VIGENCIAS_NECESIDAD;
 
   /** Subgrupo `necesidad` del `FormGroup` raíz del asistente. */
@@ -88,6 +88,17 @@ export class PasoNecesidadComponent implements OnInit {
    * llamada a SICAPITAL para que la edición no altere la necesidad ni el CDP.
    */
   @Input() resultadoInicial: ResultadoCruce | null = null;
+
+  /**
+   * Aceptación del acuerdo marco que conserva el shell al navegar entre pasos.
+   *
+   * Evita reabrir el diálogo al volver al paso 1 sin cambiar la necesidad. Si
+   * el usuario cambia unidad o vigencia, el componente reinicia la aceptación.
+   */
+  @Input()
+  set acuerdoPrevio(valor: boolean) {
+    this.acuerdoAceptado.set(valor);
+  }
 
   /** Notifica al shell el estado del cruce (para habilitar el avance). */
   @Output() cambioEstado = new EventEmitter<EstadoCruce>();

@@ -18,7 +18,6 @@ import {
   DIAS_HABILES_MINIMOS,
   HITOS_CRONOGRAMA,
   MIN_CARACTERES_CRITERIO,
-  MIN_CARACTERES_PLAN,
   diasHabilesEntre,
   formatoFechaCorta,
   formatoFechaLarga,
@@ -101,7 +100,6 @@ export function minCaracteres(minimo: number): ValidatorFn {
 export class PasoDatosGeneralesComponent implements OnInit {
   readonly hitos = HITOS_CRONOGRAMA;
   readonly minCriterio = MIN_CARACTERES_CRITERIO;
-  readonly minPlan = MIN_CARACTERES_PLAN;
   readonly minimoDiasHabiles = DIAS_HABILES_MINIMOS;
 
   /** Subgrupo `datosGenerales` del `FormGroup` raíz del asistente. */
@@ -243,12 +241,6 @@ export class PasoDatosGeneralesComponent implements OnInit {
   /** true si el mensaje de error del criterio debe mostrarse. */
   mostrarErrorCriterio(): boolean {
     const control = this.control("criterioSeleccion");
-    return control.invalid && (control.dirty || control.touched);
-  }
-
-  /** true si el mensaje de error del plan debe mostrarse. */
-  mostrarErrorPlan(): boolean {
-    const control = this.control("planAccion");
     return control.invalid && (control.dirty || control.touched);
   }
 
