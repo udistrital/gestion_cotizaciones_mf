@@ -16,18 +16,17 @@ export class AuthTokenInterceptor implements HttpInterceptor {
   ): Observable<HttpEvent<unknown>> {
     const token = localStorage.getItem("access_token");
 
-    const esMidCotizaciones = request.url.startsWith(
-      environment.COTIZACIONES_MID_SERVICE,
-    );
-    const midCotizaciones = environment.COTIZACIONES_MID_SERVICE.trim();
+    const midCotizaciones = (environment.COTIZACIONES_MID_SERVICE ?? "").trim();
+    const esMidCotizaciones =
+      midCotizaciones.length > 0 &&
+      midCotizaciones !== "PENDIENTE_CONFIGURAR" &&
+      request.url.startsWith(midCotizaciones);
     const esApiInstitucional =
       request.url.startsWith(
         "https://autenticacion.portaloas.udistrital.edu.co/apioas/",
-      ) ||
-      (midCotizaciones !== "PENDIENTE_CONFIGURAR" &&
-        request.url.startsWith(midCotizaciones));
+      ) || esMidCotizaciones;
 
-    if (!token || (!esApiInstitucional && !esMidCotizaciones)) {
+    if (!token || !esApiInstitucional) {
       return next.handle(request);
     }
 
