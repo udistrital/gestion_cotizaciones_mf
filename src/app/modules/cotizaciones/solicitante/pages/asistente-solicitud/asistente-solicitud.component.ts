@@ -61,7 +61,6 @@ import {
   etiquetaCorta,
 } from "../../../models/contratacion.model";
 import {
-  ANEXOS_SEMILLA,
   AnexoSolicitud,
   DOCUMENTOS_OFERENTE_SEMILLA,
   DocumentoOferente,
@@ -270,7 +269,6 @@ export class AsistenteSolicitudComponent implements OnInit {
         radicada: [false],
       }),
     });
-
   }
 
   // ── Edición de una solicitud existente (S-04) ────────────────────────────
@@ -454,11 +452,17 @@ export class AsistenteSolicitudComponent implements OnInit {
 
   /** Fotografía editable construida desde el formulario actual. */
   private datosEdicionActuales(): DatosEdicionSolicitud {
-    const { necesidad, datosGenerales, items, contratacion, proveedores, documentos } =
-      this.asistenteForm.getRawValue() as Omit<
-        DatosEdicionSolicitud,
-        "resultadoCruce"
-      >;
+    const {
+      necesidad,
+      datosGenerales,
+      items,
+      contratacion,
+      proveedores,
+      documentos,
+    } = this.asistenteForm.getRawValue() as Omit<
+      DatosEdicionSolicitud,
+      "resultadoCruce"
+    >;
 
     return {
       necesidad,
@@ -885,9 +889,7 @@ export class AsistenteSolicitudComponent implements OnInit {
       return !this.pasoEditable(TERCER_PASO) || !!this.itemsForm.valid;
     }
     if (this.pasoActual === CUARTO_PASO) {
-      return (
-        !this.pasoEditable(CUARTO_PASO) || !!this.contratacionForm.valid
-      );
+      return !this.pasoEditable(CUARTO_PASO) || !!this.contratacionForm.valid;
     }
     if (this.pasoActual === QUINTO_PASO) {
       return !this.pasoEditable(QUINTO_PASO) || this.proveedoresCompleto;
@@ -944,10 +946,7 @@ export class AsistenteSolicitudComponent implements OnInit {
       {
         paso: PRIMER_PASO,
         titulo: "Presupuesto asociado",
-        detalle: this.cumplePaso(
-          PRIMER_PASO,
-          presupuestoValido,
-        )
+        detalle: this.cumplePaso(PRIMER_PASO, presupuestoValido)
           ? "CDP vigente sincronizado con SICAPITAL"
           : "Revise los datos de la necesidad y el cruce presupuestal en el paso 1.",
         cumple: this.cumplePaso(PRIMER_PASO, presupuestoValido),
@@ -971,10 +970,7 @@ export class AsistenteSolicitudComponent implements OnInit {
       {
         paso: SEGUNDO_PASO,
         titulo: "Datos generales y cronograma válidos",
-        detalle: this.cumplePaso(
-          SEGUNDO_PASO,
-          this.datosGeneralesForm.valid,
-        )
+        detalle: this.cumplePaso(SEGUNDO_PASO, this.datosGeneralesForm.valid)
           ? `Plazo mínimo legal cumplido${this.datosRevision.diasPlazo ? ` (${this.datosRevision.diasPlazo} días)` : ""}`
           : "Complete los campos obligatorios y corrija el cronograma en el paso 2.",
         cumple: this.cumplePaso(SEGUNDO_PASO, this.datosGeneralesForm.valid),
@@ -996,10 +992,7 @@ export class AsistenteSolicitudComponent implements OnInit {
             ? "Consolidado financiero balanceado (100 %)"
             : `Complete la contratación y ajuste los pagos al 100 % en el paso 4 (actual: ${totalPagos} %).`,
         ),
-        cumple: this.cumplePaso(
-          CUARTO_PASO,
-          this.contratacionForm.valid,
-        ),
+        cumple: this.cumplePaso(CUARTO_PASO, this.contratacionForm.valid),
       },
       {
         paso: QUINTO_PASO,
@@ -1183,7 +1176,7 @@ export class AsistenteSolicitudComponent implements OnInit {
     const anexos = (this.documentosForm.get("anexos")?.value ??
       []) as readonly { estado: string }[];
     if (anexos.some((anexo) => anexo.estado === "subiendo")) {
-      return "Espere a que finalice la indexación de los anexos en curso.";
+      return "Espere a que finalicen la carga y asociación documental en curso.";
     }
     return "";
   }
@@ -1227,7 +1220,7 @@ export class AsistenteSolicitudComponent implements OnInit {
   get anexosCargados(): readonly AnexoSolicitud[] {
     const anexos = this.documentosForm.get("anexos")?.value as
       readonly AnexoSolicitud[] | null | undefined;
-    return anexos?.length ? anexos : ANEXOS_SEMILLA;
+    return anexos ?? [];
   }
 
   /** Matriz de documentos del oferente del paso 6. */
@@ -1387,7 +1380,7 @@ export class AsistenteSolicitudComponent implements OnInit {
     this.pasoActual = paso;
     this.pasoAlcanzado = Math.max(this.pasoAlcanzado, paso);
 
-  /** Avanza al siguiente paso sin bloquear la navegación por validaciones. */
+    /** Avanza al siguiente paso sin bloquear la navegación por validaciones. */
     if (this.esEdicion) {
       this.actualizarDiferencias();
     }

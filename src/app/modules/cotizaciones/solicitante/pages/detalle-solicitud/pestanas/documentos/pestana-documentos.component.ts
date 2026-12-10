@@ -1,6 +1,13 @@
-import { Component, DestroyRef, computed, inject, signal } from "@angular/core";
+import {
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  signal,
+} from "@angular/core";
+import { HttpErrorResponse } from "@angular/common/http";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import { AlertService } from "src/app/shared/services/alert.service";
 import {
   AnexoSolicitud,
   DocumentoOferente,
@@ -12,7 +19,7 @@ import {
 import { DocumentosDetalle } from "../../../../../models/detalle-solicitud.model";
 import { SolicitudDetalle } from "../../../../../models/solicitud.model";
 import { formatoTamano } from "../../../../../models/items.model";
-import { SolicitudesService } from "../../../../../services/solicitudes.service";
+import { DocumentosSolicitudService } from "../../../../../services/documentos-solicitud.service";
 import { SolicitudDetalleStore } from "../../solicitud-detalle.store";
 
 /**
@@ -27,10 +34,8 @@ import { SolicitudDetalleStore } from "../../solicitud-detalle.store";
  * el armazón a través de `SolicitudDetalleStore`, así que la pestaña no repite
  * la petición.
  *
- * Ver y descargar pasan por `SolicitudesService.obtenerDocumento`: es el único
- * punto que cambia cuando se conecte el gestor documental institucional. No
- * hay acciones de escritura (cargar, reemplazar ni eliminar): el mockup es de
- * consulta y así lo declara el sello "Solo Lectura Institucional".
+ * Ver y descargar consultan el MID documental con el número de negocio de la
+ * solicitud; el UID físico del gestor no se expone a esta vista.
  */
 @Component({
   selector: "app-pestana-documentos",
@@ -40,13 +45,12 @@ import { SolicitudDetalleStore } from "../../solicitud-detalle.store";
 })
 export class PestanaDocumentosComponent {
   private readonly store = inject(SolicitudDetalleStore);
-  private readonly servicio = inject(SolicitudesService);
-  private readonly alerta = inject(AlertService);
+  private readonly servicioDocumentos = inject(DocumentosSolicitudService);
   private readonly destroyRef = inject(DestroyRef);
 
   /** Solicitud resuelta por el armazón. */
-  readonly solicitud = computed<SolicitudDetalle | null>(
-    () => this.store.solicitud(),
+  readonly solicitud = computed<SolicitudDetalle | null>(() =>
+    this.store.solicitud(),
   );
 
   /** Expediente documental; `null` cuando la solicitud aún no tiene soportes. */
@@ -54,10 +58,9 @@ export class PestanaDocumentosComponent {
     () => this.solicitud()?.documentos ?? null,
   );
 
-  /** Anexos oficiales cargados por la institución (sección 1). */
-  readonly anexos = computed<readonly AnexoSolicitud[]>(
-    () => this.documentos()?.anexos ?? [],
-  );
+  /** Anexos oficiales realmente asociados a la solicitud (sección 1). */
+  readonly anexos = signal<readonly AnexoSolicitud[]>([]);
+  readonly cargandoAnexos = signal(false);
 
   /** Documentos exigidos al oferente (sección 2). */
   readonly requeridos = computed<readonly DocumentoOferente[]>(
@@ -81,6 +84,51 @@ export class PestanaDocumentosComponent {
   /** Mensaje del último error al ver o descargar un archivo. */
   readonly errorDescarga = signal<string>("");
 
+  /** Mensaje del último error al consultar la lista de anexos. */
+  readonly errorAnexos = signal<string>("");
+
+  constructor() {
+    effect((onCleanup) => {
+      const numeroSolicitud = this.solicitud()?.id;
+      if (!numeroSolicitud) {
+        this.anexos.set([]);
+        this.cargandoAnexos.set(false);
+        this.errorAnexos.set("");
+        return;
+      }
+
+      this.anexos.set([]);
+      this.cargandoAnexos.set(true);
+      this.errorAnexos.set("");
+      this.errorDescarga.set("");
+      const subscription = this.servicioDocumentos
+        .listar(numeroSolicitud)
+        .subscribe({
+          next: (documentos) => {
+            this.anexos.set(
+              documentos.map((documento) => ({
+                id: String(documento.Id),
+                documentoId: documento.Id,
+                nombre: documento.Nombre,
+                pesoBytes: documento.TamanoBytes ?? 0,
+                icono: "insert_drive_file",
+                estado: "cargado",
+                progreso: 100,
+                subidoEl: documento.FechaCreacion ?? "Fecha no informada",
+                autor: "No informado por el servicio",
+              })),
+            );
+            this.cargandoAnexos.set(false);
+          },
+          error: (error: unknown) => {
+            this.cargandoAnexos.set(false);
+            this.errorAnexos.set(this.mensajeError(error));
+          },
+        });
+      onCleanup(() => subscription.unsubscribe());
+    });
+  }
+
   /** Etiqueta del formato de un archivo ("PDF", "DOCX"). */
   formato(nombre: string): string {
     return etiquetaFormato(nombre);
@@ -88,57 +136,91 @@ export class PestanaDocumentosComponent {
 
   /** Peso legible de un anexo ("2.4 MB"). */
   peso(anexo: AnexoSolicitud): string {
-    return formatoTamano(anexo.pesoBytes);
+    return anexo.pesoBytes > 0
+      ? formatoTamano(anexo.pesoBytes)
+      : "No informado";
   }
 
-  /** Previsualiza un anexo (operación simulada). */
+  /** Abre los formatos compatibles; descarga los demás formatos admitidos. */
   verDocumento(anexo: AnexoSolicitud): void {
-    this.resolverDocumento(anexo, "Previsualización no disponible");
+    this.resolverDocumento(anexo, true);
   }
 
-  /** Descarga un anexo (operación simulada). */
+  /** Descarga un anexo. */
   descargarDocumento(anexo: AnexoSolicitud): void {
-    this.resolverDocumento(anexo, "Descarga simulada");
-  }
-
-  /** Descarga masiva del expediente documental (operación simulada). */
-  descargarTodo(): void {
-    this.alerta.showAlert(
-      "Descarga en preparación",
-      "El paquete .zip con los anexos del expediente se generará cuando el gestor documental institucional (Alfresco UD) esté conectado.",
-    );
+    this.resolverDocumento(anexo, false);
   }
 
   /** Cierra el aviso de error de la última consulta. */
   cerrarError(): void {
     this.errorDescarga.set("");
+    this.errorAnexos.set("");
   }
 
   /**
-   * Pide el documento al servicio y traduce el resultado a la vista.
-   *
-   * El servicio simulado devuelve los metadatos del archivo; cuando exista el
-   * gestor documental, este mismo punto devolverá el binario real.
+   * Pide el documento al MID y traduce el resultado a la vista.
    */
-  private resolverDocumento(anexo: AnexoSolicitud, titulo: string): void {
+  private resolverDocumento(
+    anexo: AnexoSolicitud,
+    previsualizar: boolean,
+  ): void {
+    const numeroSolicitud = this.solicitud()?.id;
+    if (!numeroSolicitud || !anexo.documentoId) {
+      this.errorDescarga.set(
+        "El anexo no tiene un identificador documental asociado a esta solicitud.",
+      );
+      return;
+    }
     this.errorDescarga.set("");
     this.descargando.set(anexo.id);
 
-    this.servicio
-      .obtenerDocumento(anexo.id)
+    this.servicioDocumentos
+      .descargar(numeroSolicitud, anexo.documentoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (resuelto) => {
+        next: ({ nombre, blob }) => {
           this.descargando.set(null);
-          this.alerta.showAlert(titulo, resuelto.mensaje);
+          const extension = nombre.split(".").pop()?.toLowerCase();
+          const puedePrevisualizar =
+            previsualizar &&
+            (extension === "pdf" || extension === "png" || extension === "jpg");
+          const url = URL.createObjectURL(blob);
+          if (puedePrevisualizar) {
+            const ventana = window.open(url, "_blank");
+            if (ventana) {
+              ventana.opener = null;
+            } else {
+              this.iniciarDescarga(url, nombre);
+            }
+          } else {
+            this.iniciarDescarga(url, nombre);
+          }
+          window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
         },
-        error: (error: Error) => {
+        error: (error: unknown) => {
           this.descargando.set(null);
-          this.errorDescarga.set(
-            error.message ||
-              "No fue posible consultar el archivo en el repositorio institucional.",
-          );
+          this.errorDescarga.set(this.mensajeError(error));
         },
       });
+  }
+
+  private iniciarDescarga(url: string, nombre: string): void {
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = nombre;
+    enlace.click();
+    enlace.remove();
+  }
+
+  private mensajeError(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      const mensaje = error.error?.Message;
+      if (typeof mensaje === "string" && mensaje.length > 0) {
+        return mensaje;
+      }
+    }
+    return error instanceof Error
+      ? error.message
+      : "No fue posible consultar los anexos en el repositorio institucional.";
   }
 }

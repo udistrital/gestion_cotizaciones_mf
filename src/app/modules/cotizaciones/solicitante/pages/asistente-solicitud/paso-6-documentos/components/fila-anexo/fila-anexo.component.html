@@ -41,8 +41,8 @@
       <button
         class="boton-icono boton-icono--peligro"
         type="button"
-        title="Eliminar anexo"
-        aria-label="Eliminar anexo"
+        title="Retirar anexo de esta solicitud"
+        aria-label="Retirar anexo de esta solicitud"
         (click)="eliminar.emit()"
       >
         <mat-icon aria-hidden="true">delete</mat-icon>
@@ -62,28 +62,27 @@
             <span class="anexo__nombre">{{ anexo.nombre }}</span>
             <span class="chip chip--progreso">
               <span class="chip__punto" aria-hidden="true"></span>
-              <span>Subiendo {{ anexo.progreso }}%</span>
+              <span>Enviando y asociando...</span>
             </span>
           </div>
-          <p class="anexo__meta">
-            {{ peso }} • {{ anexo.subidoEl }}
-          </p>
+          <p class="anexo__meta">{{ peso }} • {{ anexo.subidoEl }}</p>
         </div>
       </div>
-      <button class="anexo__cancelar" type="button" (click)="descartar.emit()">
-        Cancelar
-      </button>
     </div>
 
     <div
       class="barra-subida"
       role="progressbar"
-      [attr.aria-valuenow]="anexo.progreso"
+      [attr.aria-valuetext]="
+        'Enviando ' + anexo.nombre + ' y asociándolo a la solicitud'
+      "
       aria-valuemin="0"
       aria-valuemax="100"
       [attr.aria-label]="'Subida de ' + anexo.nombre"
     >
-      <span class="barra-subida__relleno" [style.width.%]="anexo.progreso"></span>
+      <span
+        class="barra-subida__relleno barra-subida__relleno--indeterminado"
+      ></span>
     </div>
   </div>
 } @else {
@@ -91,13 +90,31 @@
   <div class="anexo anexo--error">
     <div class="anexo__info">
       <span class="anexo__icono anexo__icono--error" aria-hidden="true">
-        <mat-icon>{{ anexo.error === "tamano" ? "folder_off" : "warning" }}</mat-icon>
+        <mat-icon>
+          {{
+            anexo.error === "tamano"
+              ? "folder_off"
+              : anexo.error === "carga"
+                ? "cloud_off"
+                : anexo.error === "solicitud"
+                  ? "pending_actions"
+                  : "warning"
+          }}
+        </mat-icon>
       </span>
       <div class="anexo__textos">
         <div class="anexo__cabecera">
           <span class="anexo__nombre">{{ anexo.nombre }}</span>
           <span class="anexo__marca-error">
-            {{ anexo.error === "tamano" ? "Exceso de Tamaño" : "Formato Inválido" }}
+            {{
+              anexo.error === "tamano"
+                ? "Tamaño no permitido"
+                : anexo.error === "carga"
+                  ? "Carga no confirmada"
+                  : anexo.error === "solicitud"
+                    ? "Solicitud sin radicar"
+                    : "Formato inválido"
+            }}
           </span>
         </div>
         <p class="anexo__detalle">{{ anexo.detalle }}</p>
@@ -108,13 +125,25 @@
       <button class="boton-recto" type="button" (click)="descartar.emit()">
         <span>Descartar</span>
       </button>
-      @if (anexo.error === "formato") {
+      @if (
+        anexo.error === "formato" ||
+        anexo.error === "tamano" ||
+        anexo.error === "carga"
+      ) {
         <button
           class="boton-recto boton-recto--peligro"
           type="button"
           (click)="reintentar.emit()"
         >
-          <span>Reintentar otro</span>
+          <span>
+            {{
+              anexo.error === "carga"
+                ? anexo.reconciliar
+                  ? "Conciliar carga"
+                  : "Elegir otro archivo"
+                : "Elegir otro"
+            }}
+          </span>
         </button>
       }
     </div>

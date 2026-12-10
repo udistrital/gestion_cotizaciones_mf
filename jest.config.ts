@@ -1,10 +1,13 @@
 export default {
-  preset: 'jest-preset-angular',
-  setupFilesAfterEnv: ['<rootDir>/setup-jest.ts'],
-  testEnvironment: 'jsdom',
-  moduleFileExtensions: ['ts', 'html', 'js', 'json'],
-  transform: {
-    '^.+\\.(ts|js|html)$': 'jest-preset-angular'
+  preset: "jest-preset-angular",
+  setupFilesAfterEnv: ["<rootDir>/setup-jest.ts"],
+  testEnvironment: "jsdom",
+  moduleFileExtensions: ["ts", "html", "js", "json"],
+  moduleNameMapper: {
+    "^src/(.*)$": "<rootDir>/src/$1",
   },
-  testMatch: ['**/+(*.)+(spec).+(ts)'],
+  transform: {
+    "^.+\\.(ts|js|html)$": "jest-preset-angular",
+  },
+  testMatch: ["**/+(*.)+(spec).+(ts)"],
 };

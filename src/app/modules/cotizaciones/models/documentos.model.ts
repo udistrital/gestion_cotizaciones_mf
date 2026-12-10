@@ -5,34 +5,36 @@
  * técnicos y presupuestales que adjunta el solicitante (sección 1) y la matriz
  * de documentos que debe presentar cada oferente al cotizar (sección 2).
  *
- * Mientras no exista el servicio de carga real, este módulo concentra los
- * contratos, las reglas de validación de archivos y el catálogo simulado que
- * reproduce el mockup aprobado.
+ * Este módulo concentra los contratos documentales y las reglas de validación
+ * de archivos vigentes para los anexos de solicitud.
  */
 
 import { formatoTamano } from "./items.model";
 
 /* ── Anexos de la solicitud (sección 1) ───────────────────────────────────── */
 
-/** Tamaño máximo admitido por archivo (mockup: "Hasta 25 MB por archivo"). */
-export const TAMANO_MAX_MB = 25;
+/** Tamaño máximo admitido por archivo, alineado con el patrón de Proveedores. */
+export const TAMANO_MAX_MB = 5;
+export const TAMANO_MAX_BYTES = 5 * 1024 * 1024;
+export const TAMANO_MIN_BASE64_GESTOR = 1_000;
 
 /** Extensiones permitidas para los anexos de la solicitud. */
 export const FORMATOS_PERMITIDOS: readonly string[] = [
-  "pdf",
-  "docx",
   "xlsx",
-  "zip",
+  "html",
+  "png",
+  "jpg",
+  "pdf",
 ];
 
-/** Texto legible de los formatos admitidos (mockup). */
-export const ETIQUETA_FORMATOS = "PDF, DOCX, XLSX, ZIP";
+/** Texto legible de los formatos admitidos. */
+export const ETIQUETA_FORMATOS = "XLSX, HTML, PNG, JPG, PDF";
 
 /** Estado de un anexo dentro de la lista del proceso. */
 export type EstadoAnexo = "cargado" | "subiendo" | "error";
 
-/** Variante del error de carga: formato no permitido o exceso de tamaño. */
-export type ErrorAnexo = "formato" | "tamano";
+/** Variante del error de validación, carga o disponibilidad de la solicitud. */
+export type ErrorAnexo = "formato" | "tamano" | "carga" | "solicitud";
 
 /** Anexo vinculado al proceso de cotización. */
 export interface AnexoSolicitud {
@@ -61,6 +63,12 @@ export interface AnexoSolicitud {
    * (S-03) la muestra bajo el nombre del archivo.
    */
   readonly descripcion?: string;
+  /** PK documental devuelto por el MID; no es el UID del gestor documental. */
+  readonly documentoId?: number;
+  /** Identificador estable para conciliar una operación interrumpida. */
+  readonly operacionId?: string;
+  /** true cuando el siguiente intento solo debe conciliar la carga previa. */
+  readonly reconciliar?: boolean;
 }
 
 /* ── Matriz de documentos del oferente (sección 2) ────────────────────────── */
@@ -102,10 +110,7 @@ export interface DocumentoOferente {
 
 /** Estado de un documento dentro de la oferta radicada. */
 export type EstadoDocumentoOferta =
-  | "cargado"
-  | "subsanado"
-  | "pendiente"
-  | "no-subsanado";
+  "cargado" | "subsanado" | "pendiente" | "no-subsanado";
 
 /** Etiqueta visible del estado de un documento de la oferta. */
 export function etiquetaEstadoDocumentoOferta(
@@ -218,24 +223,30 @@ export interface ResultadoValidacionArchivo {
 /**
  * Valida formato y tamaño de un archivo seleccionado.
  *
- * Reglas del mockup: solo se admiten PDF, DOCX, XLSX y ZIP, y cada documento no
- * puede superar los 25 MB.
+ * Solo se admiten XLSX, HTML, PNG, JPG y PDF; cada documento no puede superar
+ * 5 MiB ni quedar por debajo del mínimo Base64 aceptado por el Gestor.
  */
 export function validarArchivo(archivo: File): ResultadoValidacionArchivo {
   const extension = extensionDe(archivo.name);
   if (!FORMATOS_PERMITIDOS.includes(extension)) {
     return {
       error: "formato",
-      detalle:
-        "Formato ejecutable no permitido por seguridad institucional (solo se admiten .pdf, .docx, .xlsx, .zip).",
+      detalle: `Formato no permitido; se admiten ${ETIQUETA_FORMATOS}.`,
     };
   }
 
-  const maximoBytes = TAMANO_MAX_MB * 1024 * 1024;
-  if (archivo.size > maximoBytes) {
+  if (archivo.size > TAMANO_MAX_BYTES) {
     return {
       error: "tamano",
-      detalle: `El archivo supera el tamaño máximo permitido de ${TAMANO_MAX_MB} MB por documento (archivo actual: ${formatoTamano(archivo.size)}).`,
+      detalle: `El archivo supera el tamaño máximo permitido de ${TAMANO_MAX_MB} MiB por documento (archivo actual: ${formatoTamano(archivo.size)}).`,
+    };
+  }
+
+  if (Math.ceil(archivo.size / 3) * 4 < TAMANO_MIN_BASE64_GESTOR) {
+    return {
+      error: "tamano",
+      detalle:
+        "El Gestor Documental no acepta archivos cuyo contenido Base64 tenga menos de 1.000 caracteres.",
     };
   }
 
@@ -272,79 +283,6 @@ export interface DocumentoResuelto {
   /** Mensaje que explica el resultado de la operación. */
   readonly mensaje: string;
 }
-
-/* ── Catálogo simulado (reproduce el mockup aprobado) ─────────────────────── */
-
-/** Textos de fecha/hora del mockup (formato fijo para el estado simulado). */
-const SUBIDA_ESTUDIOS = "Subido el 02 Mar 2026, 10:15 AM";
-const SUBIDA_ANEXO = "Subido el 02 Mar 2026, 10:18 AM";
-
-/** Autor de la carga simulada. */
-const AUTOR_MOCK = "cjgonzalezp";
-
-/** Anexos iniciales del proceso (semilla del mockup). */
-export const ANEXOS_SEMILLA: readonly AnexoSolicitud[] = [
-  {
-    id: "anexo-estudios-previos",
-    nombre: "Estudios_Previos_Infraestructura_2026.pdf",
-    pesoBytes: 2.4 * 1024 * 1024,
-    icono: "picture_as_pdf",
-    estado: "cargado",
-    progreso: 100,
-    subidoEl: SUBIDA_ESTUDIOS,
-    autor: AUTOR_MOCK,
-  },
-  {
-    id: "anexo-tecnico-servidores",
-    nombre: "Anexo_Tecnico_Especificaciones_Servidores.docx",
-    pesoBytes: 840 * 1024,
-    icono: "description",
-    estado: "cargado",
-    progreso: 100,
-    subidoEl: SUBIDA_ANEXO,
-    autor: AUTOR_MOCK,
-  },
-  {
-    id: "anexo-cdp-presupuestal",
-    nombre: "CDP_Presupuestal_Firmado_2026.pdf",
-    pesoBytes: 1.8 * 1024 * 1024,
-    icono: "picture_as_pdf",
-    estado: "subiendo",
-    progreso: 68,
-    subidoEl: "Verificando firma digital institucional...",
-    autor: AUTOR_MOCK,
-  },
-];
-
-/** Errores de carga simulados del mockup (sección 1). */
-export const ERRORES_ANEXO_SEMILLA: readonly AnexoSolicitud[] = [
-  {
-    id: "anexo-manual-exe",
-    nombre: "Manual_Procedimientos_Archivo.exe",
-    pesoBytes: 0,
-    icono: "insert_drive_file",
-    estado: "error",
-    error: "formato",
-    detalle:
-      "Formato ejecutable no permitido por seguridad institucional (solo se admiten .pdf, .docx, .xlsx, .zip).",
-    progreso: 0,
-    subidoEl: "",
-    autor: AUTOR_MOCK,
-  },
-  {
-    id: "anexo-video-mp4",
-    nombre: "Video_Sustentacion_Sede.mp4",
-    pesoBytes: 82.4 * 1024 * 1024,
-    icono: "insert_drive_file",
-    estado: "error",
-    error: "tamano",
-    detalle:
-      "El archivo supera el tamaño máximo permitido de 25 MB por documento (archivo actual: 82.4 MB).",
-    progreso: 0,
-    subidoEl: "",
-    autor: AUTOR_MOCK,
-  },
-];
 
 /** Matriz inicial de documentos del oferente (semilla del mockup). */
 export const DOCUMENTOS_OFERENTE_SEMILLA: readonly DocumentoOferente[] = [

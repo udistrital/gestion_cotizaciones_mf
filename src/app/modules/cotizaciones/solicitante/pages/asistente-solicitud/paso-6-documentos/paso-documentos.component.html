@@ -25,7 +25,7 @@
   <ng-container acciones>
     <span class="chip chip--pendiente">
       <mat-icon aria-hidden="true">sync</mat-icon>
-      <span>Por definir: Formatos permitidos y tamaño máximo por archivo</span>
+      <span>Formatos y límites definidos por validación local</span>
     </span>
   </ng-container>
 
@@ -36,7 +36,7 @@
       class="dropzone__entrada"
       type="file"
       multiple
-      [attr.accept]="'.pdf,.docx,.xlsx,.zip'"
+      [attr.accept]="'.xlsx,.html,.png,.jpg,.pdf'"
       aria-label="Anexos de la solicitud"
       (change)="alElegirArchivos($event)"
     />
@@ -63,12 +63,12 @@
     <div class="dropzone__pistas">
       <span class="dropzone__pista-item">
         <mat-icon aria-hidden="true">info</mat-icon>
-        {{ etiquetaFormatos }} (Hasta {{ tamanoMaxMb }} MB por archivo)
+        {{ etiquetaFormatos }} (Hasta {{ tamanoMaxMb }} MiB por archivo)
       </span>
       <span class="dropzone__separador" aria-hidden="true">•</span>
       <span class="dropzone__pista-item">
         <mat-icon aria-hidden="true">shield</mat-icon>
-        Indexación Criptográfica SHA-256 UD
+        Validación previa y asociación documental
       </span>
     </div>
   </div>
@@ -76,11 +76,21 @@
   <!-- Lista de archivos vinculados -->
   <div class="anexos">
     <h3 class="anexos__cabecera">
-      <span>
-        Archivos vinculados al proceso ({{ cantidadAnexos() }})
-      </span>
+      <span> Archivos vinculados al proceso ({{ cantidadAnexos() }}) </span>
       <span class="anexos__total">Total: {{ pesoTotal() }}</span>
     </h3>
+
+    @if (cargandoAnexos()) {
+      <div class="anexos__vacio" role="status">
+        <mat-icon aria-hidden="true">sync</mat-icon>
+        <span>Consultando anexos asociados a la solicitud...</span>
+      </div>
+    } @else if (errorAnexos()) {
+      <div class="anexos__vacio" role="alert">
+        <mat-icon aria-hidden="true">error_outline</mat-icon>
+        <span>{{ errorAnexos() }}</span>
+      </div>
+    }
 
     <div class="anexos__lista">
       @for (anexo of anexos(); track anexo.id) {
@@ -93,13 +103,16 @@
           (reintentar)="reintentarAnexo(anexo.id)"
         ></fila-anexo>
       } @empty {
-        <div class="anexos__vacio">
-          <mat-icon aria-hidden="true">file_present</mat-icon>
-          <span>
-            Todavía no hay anexos vinculados. Arrastre los documentos técnicos,
-            los estudios previos y las autorizaciones presupuestales.
-          </span>
-        </div>
+        @if (!cargandoAnexos() && !errorAnexos()) {
+          <div class="anexos__vacio">
+            <mat-icon aria-hidden="true">file_present</mat-icon>
+            <span>
+              Todavía no hay anexos vinculados. Arrastre los documentos
+              técnicos, los estudios previos y las autorizaciones
+              presupuestales.
+            </span>
+          </div>
+        }
       }
     </div>
   </div>
@@ -187,15 +200,15 @@
               @if (documento.fijo) {
                 <span class="matriz__sello">
                   <mat-icon aria-hidden="true">lock</mat-icon>
-                  <span>{{ etiquetaClasificacionCatalogo(documento.clasificacion) }}</span>
+                  <span>{{
+                    etiquetaClasificacionCatalogo(documento.clasificacion)
+                  }}</span>
                 </span>
               } @else {
                 <span class="selector matriz__selector">
                   <select
                     [value]="documento.clasificacion"
-                    [attr.aria-label]="
-                      'Clasificación de ' + documento.nombre
-                    "
+                    [attr.aria-label]="'Clasificación de ' + documento.nombre"
                     (change)="cambiarClasificacion(documento.id, $event)"
                   >
                     @for (opcion of formatosClasificacion; track opcion.valor) {
@@ -295,9 +308,11 @@
 <div class="recordatorio" role="note">
   <mat-icon aria-hidden="true">cloud_done</mat-icon>
   <p>
-    Los anexos se indexan con SHA-256 y quedan asociados a la solicitud. Al
-    hacer clic en <strong>Continuar</strong>, avanzará al
-    <strong>Paso 7: Revisión y procesar</strong> para el envío formal.
+    Los anexos se asocian mediante el MID y el gestor documental. En una
+    solicitud nueva, la carga queda pendiente hasta que el sistema entregue un
+    número real de solicitud. Al hacer clic en <strong>Continuar</strong>,
+    avanzará al <strong>Paso 7: Revisión y procesar</strong> para el envío
+    formal.
   </p>
-  <span class="recordatorio__sello">DOC-INDEX v2.1</span>
+  <span class="recordatorio__sello">Tipo documental 208</span>
 </div>
