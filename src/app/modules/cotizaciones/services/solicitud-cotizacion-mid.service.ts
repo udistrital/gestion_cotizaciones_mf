@@ -22,6 +22,33 @@ export class SolicitudCotizacionMidError extends Error {
 }
 
 /**
+ * Devuelve la URL base del MID de cotizaciones, sin barra final.
+ *
+ * Exige `https`, o `http` hacia localhost fuera de producción. Lanza
+ * `SolicitudCotizacionMidError` si la variable sigue con el marcador
+ * `PENDIENTE_CONFIGURAR` o no cumple esas reglas.
+ *
+ * @throws {SolicitudCotizacionMidError} Con estado 0 cuando la URL no es válida.
+ */
+export function urlBaseMid(): string {
+  const base = environment.COTIZACIONES_MID_SERVICE.trim();
+  const esLocal =
+    !environment.production &&
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(base);
+  if (
+    base === "PENDIENTE_CONFIGURAR" ||
+    (!/^https:\/\//i.test(base) && !esLocal)
+  ) {
+    throw new SolicitudCotizacionMidError(
+      "El servicio de cotizaciones no está configurado. Contacte al administrador.",
+      0,
+      "COTIZACIONES_MID_SERVICE debe contener la URL confirmada del MID, incluyendo /v1.",
+    );
+  }
+  return base.replace(/\/+$/, "");
+}
+
+/**
  * Cliente HTTP de los primeros endpoints de la solicitud de cotización.
  *
  * Solo expone creación y actualización. El listado, el detalle y los pasos
@@ -55,21 +82,7 @@ export class SolicitudCotizacionMidService {
   }
 
   private urlBase(): string {
-    const base = environment.COTIZACIONES_MID_SERVICE.trim();
-    const esLocal =
-      !environment.production &&
-      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(base);
-    if (
-      base === "PENDIENTE_CONFIGURAR" ||
-      (!/^https:\/\//i.test(base) && !esLocal)
-    ) {
-      throw new SolicitudCotizacionMidError(
-        "El servicio de cotizaciones no está configurado. Contacte al administrador.",
-        0,
-        "COTIZACIONES_MID_SERVICE debe contener la URL confirmada del MID, incluyendo /v1.",
-      );
-    }
-    return base.replace(/\/+$/, "");
+    return urlBaseMid();
   }
 
   private interpretar(respuesta: unknown): SolicitudCotizacionData {
