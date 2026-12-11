@@ -201,6 +201,7 @@ export function itemDesdeMid(
   };
 }
 
+/** Campos que comparten el cuerpo de alta y de edición, con los valores ya normalizados. */
 function construirCamposComunes(
   entrada: ItemSolicitudEntrada,
 ): ItemSolicitudMidEdicion {
@@ -213,6 +214,11 @@ function construirCamposComunes(
   };
 }
 
+/**
+ * Convierte `TipoBienServicioId` de la respuesta del MID en `bien` o `servicio`.
+ *
+ * @throws {ErrorItemMid} Si el id no corresponde a ninguno de los dos tipos.
+ */
 function tipoDesdeMid(tipoBienServicioId: number): TipoItem {
   if (tipoBienServicioId === TIPO_BIEN_SERVICIO_MID.bien) {
     return "bien";
@@ -228,10 +234,12 @@ function tipoDesdeMid(tipoBienServicioId: number): TipoItem {
   ]);
 }
 
+/** true si el valor es un entero positivo dentro del rango seguro de JavaScript. */
 function esEnteroPositivo(valor: unknown): valor is number {
   return typeof valor === "number" && Number.isSafeInteger(valor) && valor > 0;
 }
 
+/** true si la cantidad es mayor que cero y cumple hasta 12 enteros y 2 decimales. */
 function esCantidadValida(valor: number): boolean {
   return valor > 0 && PATRON_CANTIDAD.test(String(valor));
 }

@@ -113,6 +113,7 @@ export class SolicitudItemsMidService {
     );
   }
 
+  /** Convierte `Data` en lista de ítems. Sin datos equivale a lista vacía. */
   private interpretarLista(respuesta: unknown): ItemSolicitudMidRespuesta[] {
     const datos = this.desenvolver(respuesta);
     if (datos === null) {
@@ -126,6 +127,7 @@ export class SolicitudItemsMidService {
     return datos as ItemSolicitudMidRespuesta[];
   }
 
+  /** Valida que `Data` sea un ítem y lo devuelve. */
   private interpretarItem(respuesta: unknown): ItemSolicitudMidRespuesta {
     const datos = this.desenvolver(respuesta);
     if (datos === null || typeof datos !== "object" || Array.isArray(datos)) {
@@ -134,6 +136,7 @@ export class SolicitudItemsMidService {
     return datos as ItemSolicitudMidRespuesta;
   }
 
+  /** Extrae `MaxDetSolicitudCotizacionId` de `Data`, que debe ser un entero no negativo. */
   private interpretarMaximo(respuesta: unknown): number {
     const datos = this.desenvolver(respuesta);
     if (datos === null || typeof datos !== "object" || Array.isArray(datos)) {
@@ -189,6 +192,7 @@ export class SolicitudItemsMidService {
     return envelope.Data ?? null;
   }
 
+  /** Une los avisos de `MetaData.Errors` en un solo texto. */
   private detalleAvisos(envelope: RespuestaMidCotizaciones<unknown>): string {
     const avisos = envelope.MetaData?.Errors ?? [];
     return avisos
@@ -197,10 +201,12 @@ export class SolicitudItemsMidService {
       .join(" · ");
   }
 
+  /** Error para una respuesta que no cumple el envelope documentado (estado 0). */
   private respuestaNoValida(mensaje: string): SolicitudCotizacionMidError {
     return new SolicitudCotizacionMidError(mensaje, 0);
   }
 
+  /** Convierte cualquier fallo de la petición en `SolicitudCotizacionMidError`. */
   private traducir(error: unknown): SolicitudCotizacionMidError {
     if (error instanceof SolicitudCotizacionMidError) {
       return error;
