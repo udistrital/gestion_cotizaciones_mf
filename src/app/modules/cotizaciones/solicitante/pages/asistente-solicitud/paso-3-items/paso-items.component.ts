@@ -43,11 +43,38 @@ import {
 } from "../../../../models/items.model";
 import { OpcionCatalogo, RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
 import { RegistroPersonaJuridicaUnspscService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-unspsc.service";
+import { SolicitudItemsMidService } from "src/app/modules/cotizaciones/services/solicitud-items-mid.service";
+import { SolicitudCotizacionMidError } from "src/app/modules/cotizaciones/services/solicitud-cotizacion-mid.service";
+import {
+  AccionItem,
+  mensajeErrorItem,
+} from "src/app/modules/cotizaciones/models/items-mid-mensajes";
+import {
+  ItemSolicitudEntrada,
+  ItemSolicitudMidCreacion,
+  ItemSolicitudMidEdicion,
+  construirCreacionItemMid,
+  construirEdicionItemMid,
+  itemDesdeMid,
+} from "src/app/modules/cotizaciones/models/items-mid.mapper";
 
 /** Máximo de ítems que caben en una página de la tabla (mockup: 5). */
 const ITEMS_POR_PAGINA = 5;
 
 type TipoBusquedaCatalogo = "CIIU" | "UNSPSC";
+
+/** true si el id de la tabla es un entero positivo, es decir, el `Id` que devolvió el MID. */
+function esIdMid(id: string): boolean {
+  return /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
+}
+
+/** true cuando el MID no confirmó si la operación se completó (502 o sin respuesta). */
+function resultadoIncierto(error: unknown): boolean {
+  return (
+    error instanceof SolicitudCotizacionMidError &&
+    (error.status === 502 || error.status === 0)
+  );
+}
 
 /**
  * Validador del paso 3: exige al menos un ítem en el pliego.
@@ -117,6 +144,7 @@ export class PasoItemsComponent implements OnInit {
       titulo: "Solo un elemento",
       descripcion:
         "Diligencie el formulario para registrar ítems individualmente con sus especificaciones técnicas y unidades de entrega.",
+      disponible: true,
     },
     {
       valor: "masivo" as ModoRegistro,
@@ -124,11 +152,20 @@ export class PasoItemsComponent implements OnInit {
       titulo: "Cargue masivo de elementos",
       descripcion:
         "Importe múltiples bienes o servicios mediante la plantilla institucional oficial en formato Excel (.xlsx).",
+      /** El cargue masivo llega en una entrega posterior: la tarjeta queda deshabilitada. */
+      disponible: false,
     },
   ];
 
   /** Subgrupo `items` del `FormGroup` raíz del asistente. */
   @Input({ required: true }) form!: FormGroup;
+
+  /**
+   * Identificador de la versión en el MID (`hist_mst_id`). Null mientras el
+   * borrador no se ha guardado en el MID: en ese caso las acciones de ítems no
+   * escriben y piden guardar el borrador primero.
+   */
+  @Input() versionId: number | null = null;
 
   /** Notifica al asistente cuando cambia la lista que determina la validez. */
   @Output() itemsCambiados = new EventEmitter<void>();
@@ -140,6 +177,7 @@ export class PasoItemsComponent implements OnInit {
   private readonly alerta = inject(AlertService);
   private readonly catalogos = inject(RegistroPersonaJuridicaCatalogosService);
   private readonly unspsc = inject(RegistroPersonaJuridicaUnspscService);
+  private readonly midItems = inject(SolicitudItemsMidService);
 
   /** Ítems agregados al pliego (alimenta la tabla consolidada). */
   readonly items = signal<readonly ItemSolicitud[]>([]);
@@ -176,6 +214,21 @@ export class PasoItemsComponent implements OnInit {
 
   /** Dispara el recálculo cuando cambian modo o ítems. */
   private readonly marcas = signal(0);
+
+  /**
+   * Mensaje del último 409 del MID. Con valor, las acciones de escritura quedan
+   * deshabilitadas porque la versión ya no está en Borrador.
+   */
+  readonly estadoBloqueo = signal<string | null>(null);
+
+  /** true cuando el MID bloqueó las escrituras de la versión. */
+  readonly accionesBloqueadas = computed(() => this.estadoBloqueo() !== null);
+
+  /**
+   * `DetSolicitudCotizacionId` de un alta cuyo POST no se confirmó (502 o error
+   * de red). Un reintento lo reutiliza en lugar de leer el máximo otra vez.
+   */
+  private detIdPendiente: number | null = null;
 
   constructor() {
     this.itemForm = this.fb.group({
@@ -218,12 +271,14 @@ export class PasoItemsComponent implements OnInit {
               emitEvent: false,
             });
           }
+          this.recargarSiHayVersion();
         },
         error: () => {
           this.alerta.showAlert(
             "Catálogo no disponible",
             "No fue posible cargar las unidades de medida.",
           );
+          this.recargarSiHayVersion();
         },
       });
 
@@ -275,7 +330,11 @@ export class PasoItemsComponent implements OnInit {
       this.items.set(guardados as readonly ItemSolicitud[]);
     }
 
+    // Un borrador guardado en modo masivo vuelve al registro individual.
     const modo = this.controlOpcional("modo");
+    if (modo?.value === "masivo") {
+      modo.setValue("individual", { emitEvent: false });
+    }
     modo?.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.alCambiarModo());
@@ -410,7 +469,12 @@ export class PasoItemsComponent implements OnInit {
 
   // ── Ítem individual ──────────────────────────────────────────────────────
 
-  /** Agrega el ítem diligenciado a la lista, o actualiza el que se edita. */
+  /**
+   * Registra el ítem diligenciado en el MID, o guarda la edición del ítem en
+   * curso. La tabla cambia solo con la respuesta del MID.
+   *
+   * Sin versión no hay escritura: se pide guardar el borrador primero.
+   */
   agregarItem(form: FormGroup): void {
     if (form.invalid) {
       form.markAllAsTouched();
@@ -433,59 +497,49 @@ export class PasoItemsComponent implements OnInit {
       );
       return;
     }
-    const id = this.editandoId();
-
-    if (id) {
-      this.items.update((lista) =>
-        lista.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                tipo: valores.tipo,
-                nombre: valores.nombre.trim(),
-                descripcion: valores.descripcion.trim(),
-                unidad: unidad.etiqueta,
-                unidadId: unidad.valor,
-                cantidad: Number(valores.cantidad),
-              }
-            : item,
-        ),
-      );
-    } else {
-      this.items.update((lista) => [
-        ...lista,
-        {
-          id: this.nuevoId(),
-          tipo: valores.tipo,
-          nombre: valores.nombre.trim(),
-          descripcion: valores.descripcion.trim(),
-          unidad: unidad.etiqueta,
-          unidadId: unidad.valor,
-          cantidad: Number(valores.cantidad),
-        },
-      ]);
+    const versionId = this.versionId;
+    if (versionId === null) {
+      this.avisarSinVersion();
+      return;
     }
 
-    this.sincronizarLista();
-    this.editandoId.set(null);
-    form.reset({
+    const entrada: ItemSolicitudEntrada = {
       tipo: valores.tipo,
-      nombre: "",
-      descripcion: "",
-      unidad: this.valorUnidadPredeterminada(),
-      cantidad: 1,
-    });
-    this.pagina.set(1);
+      nombre: valores.nombre,
+      descripcion: valores.descripcion,
+      unidadId: unidad.valor,
+      cantidad: Number(valores.cantidad),
+    };
+    const id = this.editandoId();
+    if (id) {
+      this.guardarEdicion(versionId, id, entrada, form);
+    } else {
+      this.registrarNuevo(versionId, entrada, form);
+    }
   }
 
-  /** Quita un ítem del pliego. */
+  /** Quita un ítem del pliego en el MID y, al confirmarse, de la tabla. */
   eliminarItem(id: string): void {
-    this.items.update((lista) => lista.filter((item) => item.id !== id));
-    if (this.editandoId() === id) {
-      this.cancelarEdicion();
+    const versionId = this.versionId;
+    if (versionId === null) {
+      this.avisarSinVersion();
+      return;
     }
-    this.sincronizarLista();
-    this.pagina.update((actual) => Math.min(actual, this.totalPaginas()));
+    if (!esIdMid(id)) {
+      this.avisarItemNoGuardado();
+      return;
+    }
+    this.midItems.eliminar(versionId, Number(id)).subscribe({
+      next: () => {
+        this.items.update((lista) => lista.filter((item) => item.id !== id));
+        if (this.editandoId() === id) {
+          this.cancelarEdicion();
+        }
+        this.sincronizarLista();
+        this.pagina.update((actual) => Math.min(actual, this.totalPaginas()));
+      },
+      error: (error: unknown) => this.tratarErrorEscritura(error, "eliminar"),
+    });
   }
 
   /** Copia un ítem existente al formulario para editarlo en el lugar. */
@@ -682,8 +736,18 @@ export class PasoItemsComponent implements OnInit {
     return this.formatearPorcentaje(balance.rechazados / balance.total);
   }
 
-  /** Cambia el modo de registro desde las tarjetas del selector. */
+  /**
+   * Cambia el modo de registro desde las tarjetas del selector. El cargue masivo
+   * no está disponible en esta entrega: el modo no cambia y se avisa.
+   */
   seleccionarModo(modo: ModoRegistro): void {
+    if (modo === "masivo") {
+      this.alerta.showAlert(
+        "Cargue masivo no disponible",
+        "El cargue masivo por plantilla estará disponible en una entrega posterior. Registre los ítems uno a uno.",
+      );
+      return;
+    }
     this.controlOpcional("modo")?.setValue(modo);
   }
 
@@ -706,11 +770,6 @@ export class PasoItemsComponent implements OnInit {
     this.controlOpcional("registros")?.setValue([...this.items()]);
     this.form.updateValueAndValidity();
     this.itemsCambiados.emit();
-  }
-
-  private nuevoId(): string {
-    const siguiente = this.items().length + 1;
-    return `${siguiente}-${Date.now()}`;
   }
 
   /** Convierte una fracción (0.857) en porcentaje legible ("85.7"). */
@@ -803,6 +862,212 @@ export class PasoItemsComponent implements OnInit {
         icono: "priority_high",
       },
     ];
+  }
+
+  /** Guarda la edición de un ítem ya registrado en el MID. */
+  private guardarEdicion(
+    versionId: number,
+    id: string,
+    entrada: ItemSolicitudEntrada,
+    form: FormGroup,
+  ): void {
+    if (!esIdMid(id)) {
+      this.avisarItemNoGuardado();
+      return;
+    }
+    let cuerpo: ItemSolicitudMidEdicion;
+    try {
+      cuerpo = construirEdicionItemMid(entrada);
+    } catch (error) {
+      this.avisarDatosInvalidos(error);
+      return;
+    }
+    this.midItems.editar(versionId, Number(id), cuerpo).subscribe({
+      next: (remoto) => {
+        this.items.update((lista) =>
+          lista.map((item) =>
+            item.id === id ? itemDesdeMid(remoto, this.unidades) : item,
+          ),
+        );
+        this.finalizarEscritura(form);
+      },
+      error: (error: unknown) => this.tratarErrorEscritura(error, "editar"),
+    });
+  }
+
+  /**
+   * Registra un ítem nuevo. Si hay un alta pendiente de un intento anterior, la
+   * lista del MID se recarga y, si ya contiene ese ítem, no se reenvía el POST.
+   */
+  private registrarNuevo(
+    versionId: number,
+    entrada: ItemSolicitudEntrada,
+    form: FormGroup,
+  ): void {
+    const pendiente = this.detIdPendiente;
+    if (pendiente === null) {
+      this.midItems.maximoDetalle(versionId).subscribe({
+        next: (maximo) => {
+          const detId = maximo + 1;
+          this.detIdPendiente = detId;
+          this.enviarRegistro(versionId, detId, entrada, form);
+        },
+        error: (error: unknown) => this.tratarErrorEscritura(error, "agregar"),
+      });
+      return;
+    }
+
+    this.midItems.listar(versionId).subscribe({
+      next: (remotos) => {
+        this.items.set(remotos.map((remoto) => itemDesdeMid(remoto, this.unidades)));
+        const confirmado = remotos.some(
+          (remoto) => remoto.DetSolicitudCotizacionId === pendiente,
+        );
+        if (confirmado) {
+          this.detIdPendiente = null;
+          this.finalizarEscritura(form);
+          return;
+        }
+        this.enviarRegistro(versionId, pendiente, entrada, form);
+      },
+      error: (error: unknown) => this.tratarErrorEscritura(error, "agregar"),
+    });
+  }
+
+  /** Envía el POST del ítem con su identificador y actualiza la tabla con la respuesta. */
+  private enviarRegistro(
+    versionId: number,
+    detId: number,
+    entrada: ItemSolicitudEntrada,
+    form: FormGroup,
+  ): void {
+    let cuerpo: ItemSolicitudMidCreacion;
+    try {
+      cuerpo = construirCreacionItemMid(entrada, detId);
+    } catch (error) {
+      this.detIdPendiente = null;
+      this.avisarDatosInvalidos(error);
+      return;
+    }
+    this.midItems.registrar(versionId, cuerpo).subscribe({
+      next: (remoto) => {
+        this.detIdPendiente = null;
+        this.items.update((lista) => [
+          ...lista,
+          itemDesdeMid(remoto, this.unidades),
+        ]);
+        this.finalizarEscritura(form);
+      },
+      error: (error: unknown) => {
+        if (!resultadoIncierto(error)) {
+          this.detIdPendiente = null;
+        }
+        this.tratarErrorEscritura(error, "agregar");
+      },
+    });
+  }
+
+  /** Limpia el formulario, sincroniza la lista con el formulario y vuelve a la primera página. */
+  private finalizarEscritura(form: FormGroup): void {
+    this.editandoId.set(null);
+    form.reset({
+      tipo: form.get("tipo")?.value,
+      nombre: "",
+      descripcion: "",
+      unidad: this.valorUnidadPredeterminada(),
+      cantidad: 1,
+    });
+    this.sincronizarLista();
+    this.pagina.set(1);
+  }
+
+  /**
+   * Muestra el mensaje que corresponde al código del MID. Un 409 bloquea las
+   * escrituras; los casos que dejan dudas sobre lo guardado recargan la lista.
+   */
+  private tratarErrorEscritura(error: unknown, accion: AccionItem): void {
+    const resultado = mensajeErrorItem(error, accion);
+    if (resultado.bloquear) {
+      this.estadoBloqueo.set(resultado.mensaje);
+    }
+    if (!resultado.recargar) {
+      this.alerta.showAlert(resultado.titulo, resultado.mensaje);
+      return;
+    }
+    // Un solo aviso: el resultado de la operación, con la nota de recarga si también falla.
+    this.recargarDesdeMid({
+      alRecargar: () => this.alerta.showAlert(resultado.titulo, resultado.mensaje),
+      alFallar: () =>
+        this.alerta.showAlert(
+          resultado.titulo,
+          `${resultado.mensaje} Tampoco fue posible recargar la lista; revise la solicitud antes de reintentar.`,
+        ),
+    });
+  }
+
+  /**
+   * Reemplaza la tabla por la lista que devuelve el MID.
+   *
+   * Si la recarga falla, llama a `alFallar` cuando se indica, o muestra un aviso
+   * propio. Con `alRecargar`, ese callback se ejecuta solo cuando la lista llegó.
+   */
+  private recargarDesdeMid(opciones?: {
+    alRecargar?: () => void;
+    alFallar?: () => void;
+  }): void {
+    const versionId = this.versionId;
+    if (versionId === null) {
+      return;
+    }
+    this.midItems.listar(versionId).subscribe({
+      next: (remotos) => {
+        this.items.set(remotos.map((remoto) => itemDesdeMid(remoto, this.unidades)));
+        this.sincronizarLista();
+        this.pagina.update((actual) => Math.min(actual, this.totalPaginas()));
+        opciones?.alRecargar?.();
+      },
+      error: () => {
+        if (opciones?.alFallar) {
+          opciones.alFallar();
+          return;
+        }
+        this.alerta.showAlert(
+          "Lista no disponible",
+          "No fue posible cargar los ítems de la solicitud.",
+        );
+      },
+    });
+  }
+
+  /** Carga la lista del MID cuando el borrador ya tiene versión. */
+  private recargarSiHayVersion(): void {
+    if (this.versionId !== null) {
+      this.recargarDesdeMid();
+    }
+  }
+
+  /** Pide guardar el borrador antes de escribir ítems en el MID. */
+  private avisarSinVersion(): void {
+    this.alerta.showAlert(
+      "Guarde el borrador primero",
+      "Los ítems se registran en la solicitud cuando el borrador está guardado. Guarde el borrador y vuelva a intentar.",
+    );
+  }
+
+  /** Avisa que el ítem no tiene identificador del MID y no puede enviarse. */
+  private avisarItemNoGuardado(): void {
+    this.alerta.showAlert(
+      "Ítem no guardado",
+      "Este ítem no está registrado en la solicitud. Vuelva a agregarlo.",
+    );
+  }
+
+  /** Muestra el motivo por el que el ítem no cumple las reglas del MID. */
+  private avisarDatosInvalidos(error: unknown): void {
+    this.alerta.showAlert(
+      "Revise los datos del ítem",
+      error instanceof Error ? error.message : "Los datos del ítem no son válidos.",
+    );
   }
 
   private controlOpcional(nombre: string): AbstractControl | null {

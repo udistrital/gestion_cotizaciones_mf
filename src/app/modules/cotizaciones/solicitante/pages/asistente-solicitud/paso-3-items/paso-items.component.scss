@@ -1342,3 +1342,16 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+// Tarjeta del cargue masivo mientras no está disponible (entrega posterior).
+.modo--deshabilitado {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.modo__aviso {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}

@@ -1,13 +1,25 @@
-import { Component, computed, inject, signal } from "@angular/core";
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from "@angular/core";
+import { catchError, forkJoin, of, Subscription } from "rxjs";
 import { AlertService } from "src/app/shared/services/alert.service";
+import { itemDesdeMid } from "../../../../../models/items-mid.mapper";
 import {
   ETIQUETAS_TIPO_NECESIDAD,
   ItemSolicitud,
+  OpcionUnidadMedida,
   TipoItem,
   resumirItems,
 } from "../../../../../models/items.model";
 import { ItemsDetalle } from "../../../../../models/detalle-solicitud.model";
 import { SolicitudDetalle } from "../../../../../models/solicitud.model";
+import { RegistroPersonaJuridicaCatalogosService } from "../../../../../services/catalogos/registro-persona-juridica-catalogos.service";
+import { SolicitudItemsMidService } from "../../../../../services/solicitud-items-mid.service";
 import { SolicitudDetalleStore } from "../../solicitud-detalle.store";
 
 /** Opciones del filtro por tipo de ítem. */
@@ -37,10 +49,17 @@ const FILAS_POR_PAGINA = [5, 10, 20] as const;
 export class PestanaItemsComponent {
   private readonly store = inject(SolicitudDetalleStore);
   private readonly alerta = inject(AlertService);
+  private readonly midItems = inject(SolicitudItemsMidService);
+  private readonly catalogos = inject(RegistroPersonaJuridicaCatalogosService);
 
   /** Solicitud resuelta por el armazón. */
   readonly solicitud = computed<SolicitudDetalle | null>(
     () => this.store.solicitud(),
+  );
+
+  /** Identificador de la versión (`hist_mst_id`) que guarda la solicitud, o null. */
+  readonly versionId = computed<number | null>(
+    () => this.solicitud()?.mid?.versionId ?? null,
   );
 
   /** Cabecera de la pestaña (unidad ejecutora y sede de entrega). */
@@ -48,10 +67,17 @@ export class PestanaItemsComponent {
     () => this.solicitud()?.itemsDetalle ?? null,
   );
 
+  /** Ítems de la versión, leídos del MID. */
+  private readonly itemsCargados = signal<readonly ItemSolicitud[]>([]);
+
   /** Todos los ítems del pliego. */
-  readonly items = computed<readonly ItemSolicitud[]>(
-    () => this.solicitud()?.items ?? [],
-  );
+  readonly items = this.itemsCargados.asReadonly();
+
+  /** Mensaje cuando la última carga no se completó; null si no hay error. */
+  readonly errorCarga = signal<string | null>(null);
+
+  /** Suscripción a la carga en curso, para descartarla si cambia la solicitud. */
+  private cargaEnCurso?: Subscription;
 
   /** Resumen numérico de los ítems (totales, bienes, servicios y clasificación). */
   readonly resumen = computed(() => resumirItems(this.items()));
@@ -123,6 +149,53 @@ export class PestanaItemsComponent {
   readonly paginas = computed(() =>
     Array.from({ length: this.totalPaginas() }, (_, indice) => indice + 1),
   );
+
+  constructor() {
+    effect(() => {
+      const versionId = this.versionId();
+      untracked(() => this.cargarItems(versionId));
+    });
+  }
+
+  /**
+   * Lee los ítems activos de la versión y los convierte al modelo de la pestaña.
+   *
+   * Sin `versionId` no hay llamada al MID y la lista queda vacía. La unidad se
+   * muestra con el catálogo U_COMERCIO; si ese catálogo falla, los ítems se
+   * muestran con la unidad vacía.
+   */
+  private cargarItems(versionId: number | null): void {
+    this.cargaEnCurso?.unsubscribe();
+    this.errorCarga.set(null);
+    if (versionId === null) {
+      this.itemsCargados.set([]);
+      return;
+    }
+
+    this.cargaEnCurso = forkJoin({
+      remotos: this.midItems.listar(versionId),
+      unidades: this.catalogos
+        .obtenerCatalogoParametro("U_COMERCIO")
+        .pipe(catchError(() => of([]))),
+    }).subscribe({
+      next: ({ remotos, unidades }) => {
+        const opciones: OpcionUnidadMedida[] = unidades.map((opcion) => ({
+          valor: opcion.id,
+          etiqueta: opcion.nombre,
+          icono: "category",
+        }));
+        this.itemsCargados.set(
+          remotos.map((remoto) => itemDesdeMid(remoto, opciones)),
+        );
+      },
+      error: () => {
+        this.itemsCargados.set([]);
+        this.errorCarga.set(
+          "No fue posible cargar los ítems de la solicitud. Intente nuevamente.",
+        );
+      },
+    });
+  }
 
   /** Número consecutivo de la fila dentro del resultado filtrado. */
   numeroFila(indice: number): number {

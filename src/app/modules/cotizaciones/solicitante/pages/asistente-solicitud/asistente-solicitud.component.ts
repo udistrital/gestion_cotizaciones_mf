@@ -1681,7 +1681,8 @@ export class AsistenteSolicitudComponent implements OnInit {
   /** Refleja el borrador en la tabla mock del listado. */
   private actualizarFilaListado(contexto: ContextoPaso1Mid): void {
     const version = this.versionId();
-    if (version === null) {
+    const solicitudMid = this.solicitudId();
+    if (version === null || solicitudMid === null) {
       return;
     }
     const datos = this.datosGeneralesForm.getRawValue() as {
@@ -1710,6 +1711,7 @@ export class AsistenteSolicitudComponent implements OnInit {
       tipoCotizacion: "BIEN",
       estado: "borrador",
       version: "v1.0",
+      mid: { versionId: version, solicitudId: solicitudMid },
     };
     this.solicitudes.registrarBorradorCreado(fila);
   }
