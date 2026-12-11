@@ -150,6 +150,7 @@
           <paso-documentos
             [form]="documentosForm"
             [numeroSolicitud]="contextoEdicion?.solicitud?.id ?? null"
+            [idSolicitud]="solicitudId()"
           ></paso-documentos>
         </div>
       } @else if (pasoActual === 7) {

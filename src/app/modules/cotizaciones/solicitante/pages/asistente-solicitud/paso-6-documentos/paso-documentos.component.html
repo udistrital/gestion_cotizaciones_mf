@@ -146,6 +146,18 @@
     </div>
   </div>
 
+  @if (cargandoRequeridos()) {
+    <div class="anexos__vacio" role="status">
+      <mat-icon aria-hidden="true">sync</mat-icon>
+      <span>Consultando los documentos requeridos de la solicitud...</span>
+    </div>
+  } @else if (errorRequeridos()) {
+    <div class="anexos__vacio" role="alert">
+      <mat-icon aria-hidden="true">error_outline</mat-icon>
+      <span>{{ errorRequeridos() }}</span>
+    </div>
+  }
+
   <!-- Tabla editable de requerimientos documentales -->
   <div class="tabla-scroll">
     <table class="tabla-paso matriz">
@@ -209,6 +221,7 @@
                   <select
                     [value]="documento.clasificacion"
                     [attr.aria-label]="'Clasificación de ' + documento.nombre"
+                    [disabled]="enProceso(documento.id)"
                     (change)="cambiarClasificacion(documento.id, $event)"
                   >
                     @for (opcion of formatosClasificacion; track opcion.valor) {
@@ -236,7 +249,9 @@
                   [value]="documento.instruccion"
                   aria-label="Instrucción para el oferente"
                   placeholder="Instrucción detallada para el proponente..."
+                  [disabled]="enProceso(documento.id)"
                   (input)="cambiarInstruccion(documento.id, $event)"
+                  (change)="guardarInstruccion(documento.id, $event)"
                 ></textarea>
               }
             </td>
@@ -258,6 +273,7 @@
                   type="button"
                   title="Eliminar documento"
                   aria-label="Eliminar documento requerido"
+                  [disabled]="enProceso(documento.id)"
                   (click)="eliminarRequerido(documento.id)"
                 >
                   <mat-icon aria-hidden="true">delete</mat-icon>
@@ -281,7 +297,12 @@
   </div>
 
   <div class="matriz__acciones">
-    <button class="boton-recto" type="button" (click)="agregarRequerido()">
+    <button
+      class="boton-recto"
+      type="button"
+      [disabled]="cargandoRequeridos()"
+      (click)="agregarRequerido()"
+    >
       <mat-icon aria-hidden="true">add</mat-icon>
       <span>Agregar documento requerido</span>
     </button>
