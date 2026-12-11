@@ -197,6 +197,7 @@
             id="necesidad-unidad"
             formControlName="unidadEjecutora"
             placeholder="Seleccione la unidad ejecutora"
+            [disabled]="cargandoUnidades || errorCatalogo"
           >
             <mat-option value="">Seleccione la unidad ejecutora</mat-option>
             @for (unidad of unidades; track unidad.valor) {
@@ -204,7 +205,19 @@
             }
           </mat-select>
         </mat-form-field>
-        <span class="campo__ayuda">Unidad administrativa responsable del gasto.</span>
+        @if (cargandoUnidades) {
+          <span class="campo__ayuda">Cargando unidades ejecutoras…</span>
+        } @else if (errorCatalogo) {
+          <span class="campo__fallo" role="alert">
+            <mat-icon aria-hidden="true">error</mat-icon>
+            <span>
+              No fue posible cargar las unidades ejecutoras. Recargue la página
+              para intentarlo de nuevo.
+            </span>
+          </span>
+        } @else {
+          <span class="campo__ayuda">Unidad administrativa responsable del gasto.</span>
+        }
       </div>
 
       <div class="campo" [class.campo-bloqueado]="vigenciaDeshabilitada()">

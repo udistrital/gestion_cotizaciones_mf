@@ -182,6 +182,15 @@ export abstract class SolicitudesService {
     porPagina: number,
   ): Observable<ResultadoListado>;
 
+  /**
+   * Refleja en el listado el borrador registrado en el MID.
+   *
+   * Es un upsert por id: el asistente lo llama al crear y al actualizar para
+   * que la tabla muestre el mismo número, título, unidad y fechas. El listado
+   * real contra el MID queda para una historia posterior.
+   */
+  abstract registrarBorradorCreado(solicitud: Solicitud): void;
+
   /** Listado paginado de invitaciones del proveedor y su solicitud asociada. */
   abstract listarInvitacionesProveedor(
     criterios: Partial<FiltroInvitacionesProveedor>,
@@ -597,7 +606,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0160",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Adquisición de servidores blade y componentes de red para el datacenter Paiba",
     apertura: "02/10/2026",
@@ -614,7 +623,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0161",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Suministro de estaciones de trabajo para el laboratorio de análisis de datos",
     apertura: "02/10/2026",
@@ -643,7 +652,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0162",
     vigencia: 2026,
-    unidadEjecutora: "2",
+    unidadEjecutora: "IDEXUD",
     titulo:
       "Servicio integral de conectividad WAN e internet dedicado para el campus",
     apertura: "01/09/2026",
@@ -672,7 +681,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0163",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Adquisición de infraestructura de servidores Blade y componentes de red de alta disponibilidad para el Centro de Datos Institucional",
     apertura: "15/09/2026",
@@ -701,7 +710,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0164",
     vigencia: 2026,
-    unidadEjecutora: "2",
+    unidadEjecutora: "IDEXUD",
     titulo:
       "Adquisición e implantación de infraestructura de red inalámbrica Wi-Fi 6 para los campus Macarena A y B",
     apertura: "15/09/2026",
@@ -730,7 +739,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0166",
     vigencia: 2026,
-    unidadEjecutora: "3",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Suministro de equipos de laboratorio para la Facultad de Ingeniería",
     apertura: "15/09/2026",
@@ -757,7 +766,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0167",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Suministro de estaciones de trabajo para el laboratorio de análisis de datos",
     apertura: "15/09/2026",
@@ -783,7 +792,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0170",
     vigencia: 2026,
-    unidadEjecutora: "3",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Adquisición de servidores blade de alta densidad y almacenamiento SAN para la Red de Investigaciones RITA",
     apertura: fechaCortaRelativa(-12),
@@ -809,7 +818,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0171",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Mantenimiento preventivo y correctivo especializado a Data Center Central",
     apertura: fechaCortaRelativa(-11),
@@ -835,7 +844,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0172",
     vigencia: 2026,
-    unidadEjecutora: "4",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Suministro de reactivos químicos y material de vidrio para docencia e investigación",
     apertura: fechaCortaRelativa(-16),
@@ -864,7 +873,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0173",
     vigencia: 2026,
-    unidadEjecutora: "3",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Adecuación acústica y sonorización Auditorio Mayor Sabio Caldas",
     apertura: fechaCortaRelativa(-20),
@@ -893,7 +902,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0174",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Póliza integral de seguros y respaldo patrimonial de bienes universitarios",
     apertura: fechaCortaRelativa(-24),
@@ -922,7 +931,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0175",
     vigencia: 2026,
-    unidadEjecutora: "4",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Equipamiento audiovisual para aulas inteligentes y talleres de creación",
     apertura: fechaCortaRelativa(-28),
@@ -956,7 +965,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0176",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo: "Renovación de licencias de seguridad perimetral",
     apertura: fechaCortaRelativa(-5),
     cierre: fechaCortaRelativa(12),
@@ -982,7 +991,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0177",
     vigencia: 2026,
-    unidadEjecutora: "2",
+    unidadEjecutora: "IDEXUD",
     titulo: "Suministro de mobiliario para salas de estudio",
     apertura: fechaCortaRelativa(-18),
     cierre: fechaCortaRelativa(-6),
@@ -1007,7 +1016,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0178",
     vigencia: 2026,
-    unidadEjecutora: "3",
+    unidadEjecutora: "RECTORIA",
     titulo: "Mantenimiento de equipos de laboratorio de electrónica",
     apertura: fechaCortaRelativa(-22),
     cierre: fechaCortaRelativa(-9),
@@ -1040,7 +1049,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0180",
     vigencia: 2026,
-    unidadEjecutora: "3",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Adquisición de cableado estructurado y puntos de red para el datacenter Paiba",
     apertura: fechaCortaRelativa(-10),
@@ -1057,7 +1066,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0181",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Mantenimiento preventivo de subestaciones eléctricas de los campus Macarena y Vivero",
     apertura: fechaCortaRelativa(-18),
@@ -1074,7 +1083,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0182",
     vigencia: 2026,
-    unidadEjecutora: "4",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Suministro de reactivos químicos y material de laboratorio para docencia",
     apertura: fechaCortaRelativa(-20),
@@ -1091,7 +1100,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0183",
     vigencia: 2026,
-    unidadEjecutora: "3",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Licenciamiento de software para simulación estructural de ingeniería",
     apertura: fechaCortaRelativa(-15),
@@ -1109,7 +1118,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0184",
     vigencia: 2026,
-    unidadEjecutora: "2",
+    unidadEjecutora: "IDEXUD",
     titulo: "Suministro de mobiliario para salas de estudio de la sede Macarena",
     apertura: fechaCortaRelativa(-12),
     cierre: fechaCortaRelativa(-2),
@@ -1128,7 +1137,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0151",
     vigencia: 2026,
-    unidadEjecutora: "3",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Adquisición de equipos de conectividad para el laboratorio de redes",
     // Proceso vigente: sirve para demostrar el bloqueo de RN-29 antes del cierre.
@@ -1145,7 +1154,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0047",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Adquisición de estaciones de trabajo para el laboratorio de análisis de datos",
     apertura: "23/02/2026",
@@ -1160,7 +1169,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0046",
     vigencia: 2026,
-    unidadEjecutora: "4",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Servicio de traducción y localización de documentos académicos oficiales",
     apertura: null,
@@ -1175,7 +1184,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0044",
     vigencia: 2026,
-    unidadEjecutora: "3",
+    unidadEjecutora: "RECTORIA",
     titulo: "Suministro de materiales de laboratorio para prácticas de química",
     apertura: "02/02/2026",
     cierre: "11/02/2026",
@@ -1190,7 +1199,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0042",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo: "Suministro de equipos de cómputo para laboratorios de posgrados",
     apertura: "15/02/2026",
     cierre: "26/02/2026",
@@ -1204,7 +1213,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0041",
     vigencia: 2026,
-    unidadEjecutora: "2",
+    unidadEjecutora: "IDEXUD",
     titulo:
       "Renovación de la plataforma de gestión documental y firma electrónica",
     apertura: "10/02/2026",
@@ -1220,7 +1229,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0039",
     vigencia: 2026,
-    unidadEjecutora: "2",
+    unidadEjecutora: "IDEXUD",
     titulo:
       "Servicios de mantenimiento preventivo y correctivo de servidores centrales",
     apertura: "11/02/2026",
@@ -1235,7 +1244,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0035",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo: "Adquisición de licencias de software estadístico y de modelado",
     apertura: null,
     cierre: null,
@@ -1249,7 +1258,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0028",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Servicio de auditoría contable y financiera para convenios especiales",
     apertura: "29/01/2026",
@@ -1265,7 +1274,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0021",
     vigencia: 2026,
-    unidadEjecutora: "2",
+    unidadEjecutora: "IDEXUD",
     titulo:
       "Renovación de pólizas institucionales de seguros de bienes muebles",
     apertura: "16/01/2026",
@@ -1280,7 +1289,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0015",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Impresión de material editorial y pedagógico para el catálogo universitario",
     apertura: "09/01/2026",
@@ -1295,7 +1304,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0008",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Adecuación locativa de cubículos para docentes ocasionales sede Macarena",
     apertura: null,
@@ -1310,7 +1319,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0005",
     vigencia: 2026,
-    unidadEjecutora: "3",
+    unidadEjecutora: "RECTORIA",
     titulo: "Licenciamiento de plataforma de analítica institucional",
     apertura: "20/01/2026",
     cierre: "28/01/2026",
@@ -1335,7 +1344,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2025-0117",
     vigencia: 2025,
-    unidadEjecutora: "2",
+    unidadEjecutora: "IDEXUD",
     titulo: "Suministro de mobiliario para salas de estudio",
     apertura: "10/12/2025",
     cierre: "18/12/2025",
@@ -1349,7 +1358,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2025-0098",
     vigencia: 2025,
-    unidadEjecutora: "4",
+    unidadEjecutora: "RECTORIA",
     titulo: "Servicio de aseo y cafetería sedes regionales",
     apertura: "05/11/2025",
     cierre: "14/11/2025",
@@ -1363,7 +1372,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2025-0074",
     vigencia: 2025,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo: "Consultoría para el plan estratégico institucional 2026",
     apertura: "01/10/2025",
     cierre: "10/10/2025",
@@ -1387,7 +1396,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2024-0061",
     vigencia: 2024,
-    unidadEjecutora: "3",
+    unidadEjecutora: "RECTORIA",
     titulo: "Adquisición de equipos de laboratorio de electrónica",
     apertura: "12/09/2024",
     cierre: "20/09/2024",
@@ -1562,7 +1571,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0142",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Adquisición de equipamiento de servidores y virtualización para el centro de cómputo",
     // Proceso abierto: su invitación INV-0142 está en borrador y el proveedor
@@ -1578,7 +1587,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0143",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Adquisición de equipamiento de servidores y virtualización para el centro de cómputo Sede Paiba",
     apertura: fechaCortaRelativa(-18),
@@ -1595,7 +1604,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0139",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Renovación y licenciamiento de plataforma de gestión de laboratorios virtuales STEM",
     apertura: fechaCortaRelativa(-10),
@@ -1611,7 +1620,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0138",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Adquisición de herramientas de analítica y tableros de control para planeación",
     apertura: fechaCortaRelativa(-12),
@@ -1626,7 +1635,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0137",
     vigencia: 2026,
-    unidadEjecutora: "2",
+    unidadEjecutora: "IDEXUD",
     titulo:
       "Suministro de equipos de laboratorio para prácticas de electrónica básica",
     apertura: fechaCortaRelativa(-20),
@@ -1641,7 +1650,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0136",
     vigencia: 2026,
-    unidadEjecutora: "2",
+    unidadEjecutora: "IDEXUD",
     titulo:
       "Servicio de mantenimiento preventivo de equipos de cómputo institucional",
     apertura: fechaCortaRelativa(-5),
@@ -1658,7 +1667,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0135",
     vigencia: 2026,
-    unidadEjecutora: "3",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Suministro de mobiliario ergonómico para aulas de posgrado Sede Macarena A",
     apertura: "24/10/2026",
@@ -1671,7 +1680,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0128",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Mantenimiento preventivo y actualización de UPS de media potencia en sedes Bogotá",
     apertura: "25/10/2026",
@@ -1683,7 +1692,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0115",
     vigencia: 2026,
-    unidadEjecutora: "2",
+    unidadEjecutora: "IDEXUD",
     titulo:
       "Implementación de sistema de cableado estructurado e infraestructura de red pasiva",
     apertura: "01/10/2026",
@@ -1696,7 +1705,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0098",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Adquisición de kits de robótica y sensores IoT para semilleros de investigación",
     apertura: "01/10/2026",
@@ -1708,7 +1717,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0084",
     vigencia: 2026,
-    unidadEjecutora: "2",
+    unidadEjecutora: "IDEXUD",
     titulo:
       "Servicio integral de conectividad WAN e internet dedicado para campus universitarios",
     apertura: "01/09/2026",
@@ -1720,7 +1729,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0072",
     vigencia: 2026,
-    unidadEjecutora: "4",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Suministro de reactivos químicos y material de vidrio para laboratorio central",
     apertura: "01/10/2026",
@@ -1732,7 +1741,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0064",
     vigencia: 2026,
-    unidadEjecutora: "3",
+    unidadEjecutora: "RECTORIA",
     titulo: "Suministro de equipos y accesorios para salas de cómputo",
     apertura: "01/10/2026",
     cierre: "04/12/2026",
@@ -1743,7 +1752,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0165",
     vigencia: 2026,
-    unidadEjecutora: "1",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Adquisición de servidores Blade y componentes de red para el Centro de Datos Institucional",
     apertura: "15/09/2026",
@@ -1759,7 +1768,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0168",
     vigencia: 2026,
-    unidadEjecutora: "2",
+    unidadEjecutora: "IDEXUD",
     titulo:
       "Adquisición e implantación de infraestructura de red inalámbrica Wi-Fi 6",
     apertura: "15/09/2026",
@@ -1775,7 +1784,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
   {
     id: "SOL-2026-0169",
     vigencia: 2026,
-    unidadEjecutora: "3",
+    unidadEjecutora: "RECTORIA",
     titulo:
       "Suministro de estaciones de trabajo para el laboratorio de análisis de datos",
     apertura: "15/09/2026",
@@ -2430,12 +2439,15 @@ const CRITERIO_MOCK =
 const PLAN_ACCION_MOCK =
   "<p>Plan Estratégico Institucional de Transformación Digital 2024-2028: Modernización de la infraestructura central de procesamiento y almacenamiento para soportar sistemas académicos y administrativos de la Universidad Distrital Francisco José de Caldas.</p>";
 
+/** Id del ordenador del gasto del entorno de pruebas. */
+const ORDENADOR_GASTO_ID_MOCK = 292829;
+
 /** Responsable por defecto (mockup aprobado de S-03). */
 const RESPONSABLE_MOCK: ResponsableDetalle = {
   nombres: "Raúl Andrés",
   apellidos: "Quimbaya Puentes",
   identificacion: "C.C. 79.845.120 de Bogotá D.C.",
-  unidadEjecutora: "1 - Rectoría (Sede Aduanilla de Paiba)",
+  unidadEjecutora: "Rectoría (Sede Aduanilla de Paiba)",
   ordenadorGasto: "ORD-0042 - Dr. Ricardo Gómez Morales",
   ordenadorCargo: "(Vicerrector Administrativo)",
   dependenciaSolicitante:
@@ -4337,6 +4349,7 @@ function resultadoCruceDesdeDetalle(solicitud: Solicitud): ResultadoCruce {
       identificacion: general.responsable.identificacion,
       unidadEjecutora: general.responsable.unidadEjecutora,
       ordenadorGasto: general.responsable.ordenadorGasto,
+      ordenadorGastoId: ORDENADOR_GASTO_ID_MOCK,
     },
     caracteristicas: {
       objetivo: general.caracteristicas.objetivo,
@@ -4782,6 +4795,9 @@ export class SolicitudesServiceMock extends SolicitudesService {
   /** Filas modificadas durante la sesión (sobreponen a `DATOS_MOCK`). */
   private readonly filasEditadas = new Map<string, Solicitud>();
 
+  /** Borradores registrados en el MID durante la sesión. */
+  private readonly filasCreadas = new Map<string, Solicitud>();
+
   /** Fotografía editable vigente de cada solicitud (base del diff). */
   private readonly ediciones = new Map<string, DatosEdicionSolicitud>();
 
@@ -4837,9 +4853,12 @@ export class SolicitudesServiceMock extends SolicitudesService {
       return of({ solicitudes: [], total: 0 }).pipe(delay(retardo));
     }
 
-    const filas = DATOS_MOCK.map(
-      (solicitud) => this.filasEditadas.get(solicitud.id) ?? solicitud,
-    );
+    const filas = [
+      ...this.filasCreadas.values(),
+      ...DATOS_MOCK.map(
+        (solicitud) => this.filasEditadas.get(solicitud.id) ?? solicitud,
+      ),
+    ];
     const filtradas = filas.filter((solicitud) =>
       this.coincide(solicitud, criterios),
     );
@@ -4851,6 +4870,10 @@ export class SolicitudesServiceMock extends SolicitudesService {
       solicitudes: filtradas.slice(desde, hasta),
       total: filtradas.length,
     }).pipe(delay(retardo));
+  }
+
+  registrarBorradorCreado(solicitud: Solicitud): void {
+    this.filasCreadas.set(solicitud.id, solicitud);
   }
 
   listarInvitacionesProveedor(
@@ -7137,6 +7160,7 @@ export class SolicitudesServiceMock extends SolicitudesService {
   /** Fila vigente de una solicitud (la editada sobrepone a la semilla). */
   private fila(id: string): Solicitud | undefined {
     return (
+      this.filasCreadas.get(id) ??
       this.filasEditadas.get(id) ??
       DATOS_MOCK.find((solicitud) => solicitud.id === id) ??
       SOLICITUDES_PROVEEDOR_MOCK.find((solicitud) => solicitud.id === id)

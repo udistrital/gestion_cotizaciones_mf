@@ -6,11 +6,15 @@ import { AppComponent } from "./app.component";
 import { BrowserModule } from "@angular/platform-browser";
 import { BrowserAnimationsModule } from "@angular/platform-browser/animations";
 import {
+  DateAdapter,
   MAT_DATE_LOCALE,
-  provideNativeDateAdapter,
   MAT_DATE_FORMATS,
 } from "@angular/material/core";
 import { AuthTokenInterceptor } from "./interceptors/auth-token.interceptor";
+import {
+  FechaDdMmAaaaAdapter,
+  FORMATOS_FECHA_DD_MM_AAAA,
+} from "./shared/adapters/fecha-dd-mm-aaaa.adapter";
 
 @NgModule({
   declarations: [AppComponent],
@@ -27,15 +31,9 @@ import { AuthTokenInterceptor } from "./interceptors/auth-token.interceptor";
       useClass: AuthTokenInterceptor,
       multi: true,
     },
-    provideNativeDateAdapter(),
+    { provide: DateAdapter, useClass: FechaDdMmAaaaAdapter },
     { provide: MAT_DATE_LOCALE, useValue: "es-CO" },
-    {
-      provide: MAT_DATE_FORMATS,
-      useValue: {
-        parse: { dateInput: "dd/MM/yyyy" },
-        display: { dateInput: "dd/MM/yyyy" },
-      },
-    },
+    { provide: MAT_DATE_FORMATS, useValue: FORMATOS_FECHA_DD_MM_AAAA },
   ],
 })
 export class AppModule {}

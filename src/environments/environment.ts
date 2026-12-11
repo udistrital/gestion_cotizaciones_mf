@@ -1,10 +1,10 @@
 export const environment = {
   production: false,
 
-  COTIZACIONES_MID_SERVICE: "http://localhost:8085/v1",
   AUTENTICACION_MID_SERVICE:
     "https://autenticacion.portaloas.udistrital.edu.co/apioas/autenticacion_mid/v1/",
   GESTION_PERSONAS_MID_SERVICE: "PENDIENTE_CONFIGURAR",
+  COTIZACIONES_MID_SERVICE: "http://localhost:8084/v1",
   OIKOS_SERVICE:
     "https://autenticacion.portaloas.udistrital.edu.co/apioas/oikos_crud_api/v2/",
   PARAMETROS_SERVICE:

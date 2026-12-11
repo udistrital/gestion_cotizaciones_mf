@@ -30,7 +30,7 @@ export interface ResponsableDetalle {
   readonly apellidos: string;
   /** Documento con tipo y ciudad ("C.C. 79.845.120 de Bogotá D.C."). */
   readonly identificacion: string;
-  /** Unidad ejecutora con sede ("1 - Rectoría (Sede Aduanilla de Paiba)"). */
+  /** Unidad ejecutora con sede ("Rectoría (Sede Aduanilla de Paiba)"). */
   readonly unidadEjecutora: string;
   /** Código y nombre del ordenador del gasto ("ORD-0042 - Dr. …"). */
   readonly ordenadorGasto: string;

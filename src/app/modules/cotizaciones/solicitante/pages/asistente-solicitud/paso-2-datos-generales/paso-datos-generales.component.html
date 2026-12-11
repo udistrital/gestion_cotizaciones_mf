@@ -453,25 +453,17 @@
       class="campo__etiqueta"
       for="plan-accion"
     >
-      Plan de Acción <b aria-hidden="true">*</b>
+      Plan de Acción
+      <span class="campo__marca">Opcional</span>
     </label>
     <editor-enriquecido
       id="plan-accion"
       idEtiqueta="plan-accion-etiqueta"
       formControlName="planAccion"
-      [minCaracteres]="minPlan"
       [rows]="4"
-      pista="Indique la planeación institucional que respalda esta solicitud."
+      pista="Indique la planeación institucional que respalda esta solicitud (opcional)."
       nota="Articulación con metas OAP (Oficina Asesora de Planeación)"
     ></editor-enriquecido>
-    @if (mostrarErrorPlan()) {
-      <span class="campo__fallo" role="alert">
-        <mat-icon aria-hidden="true">error</mat-icon>
-        <span>
-          El plan de acción debe tener al menos {{ minPlan }} caracteres.
-        </span>
-      </span>
-    }
 
     <div class="nota-icono nota-icono--compacta" role="note">
       <mat-icon aria-hidden="true">help_outline</mat-icon>

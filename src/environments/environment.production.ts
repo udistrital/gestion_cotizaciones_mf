@@ -1,11 +1,10 @@
 export const environment = {
   production: true,
 
-  // No hay URL de despliegue del MID de Cotizaciones en los repos locales.
-  COTIZACIONES_MID_SERVICE: "PENDIENTE_CONFIGURAR",
   AUTENTICACION_MID_SERVICE:
     "https://autenticacion.portaloas.udistrital.edu.co/apioas/autenticacion_mid/v1/",
   GESTION_PERSONAS_MID_SERVICE: "PENDIENTE_CONFIGURAR",
+  COTIZACIONES_MID_SERVICE: "PENDIENTE_CONFIGURAR",
   OIKOS_SERVICE:
     "https://autenticacion.portaloas.udistrital.edu.co/apioas/oikos_crud_api/v2/",
   PARAMETROS_SERVICE:

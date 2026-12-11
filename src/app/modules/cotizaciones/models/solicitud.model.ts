@@ -36,7 +36,7 @@ export interface Solicitud {
   /** Identificador en URL; se usa también como número visible (SOL-2026-0042). */
   readonly id: string;
   readonly vigencia: number;
-  /** Valor corto (`'1'`); la etiqueta se resuelve con `UNIDADES_EJECUTORAS`. */
+  /** Código del catálogo (`RECTORIA`/`IDEXUD`); la etiqueta se resuelve con `etiquetaUnidadEjecutora`. */
   readonly unidadEjecutora: string;
   readonly titulo: string;
   /** Formato dd/MM/yyyy; null en borradores (la tabla muestra "-"). */
@@ -136,12 +136,16 @@ export interface UnidadEjecutora {
   readonly etiqueta: string;
 }
 
-/** Catálogo de unidades ejecutoras (valores del mockup de S-01). */
+/**
+ * Catálogo de unidades ejecutoras de respaldo.
+ *
+ * La fuente real es el catálogo `UND_EJEC_COT` de Parámetros, filtrado por el
+ * área `COTIZACIONES`. Esta constante solo resuelve etiquetas cuando el
+ * catálogo no está disponible (por ejemplo, en datos históricos del mock).
+ */
 export const UNIDADES_EJECUTORAS: readonly UnidadEjecutora[] = [
-  { valor: "1", etiqueta: "1 - Rectoría" },
-  { valor: "2", etiqueta: "2 - IDEXUD" },
-  { valor: "3", etiqueta: "3 - Facultad de Ingeniería" },
-  { valor: "4", etiqueta: "4 - Facultad de Ciencias y Educación" },
+  { valor: "RECTORIA", etiqueta: "Rectoría" },
+  { valor: "IDEXUD", etiqueta: "IDEXUD" },
 ];
 
 export const VIGENCIAS: readonly { valor: string; etiqueta: string }[] = [

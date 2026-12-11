@@ -14,10 +14,12 @@ export interface ResponsableSolicitud {
   readonly apellidos: string;
   /** Documento con tipo ("C.C. 1.018.452.981"). */
   readonly identificacion: string;
-  /** Etiqueta de la unidad ejecutora ("1 - Rectoría"). */
+  /** Etiqueta de la unidad ejecutora ("Rectoría" / "IDEXUD"). */
   readonly unidadEjecutora: string;
   /** Ordenador del gasto con código ("ORD-0042 - Dr. … (Rector)"). */
   readonly ordenadorGasto: string;
+  /** Id del tercero ordenador del gasto que espera el MID. */
+  readonly ordenadorGastoId: number;
 }
 
 /** Condiciones precargadas de SICAPITAL (tarjeta 3, solo lectura). */
