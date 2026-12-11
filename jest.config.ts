@@ -7,7 +7,15 @@ export default {
     "^src/(.*)$": "<rootDir>/src/$1",
   },
   transform: {
-    "^.+\\.(ts|js|html)$": "jest-preset-angular",
+    // Las plantillas (.html) se cargan como texto para poder probar
+    // componentes que usan templateUrl.
+    "^.+\\.(ts|js|mjs|html|svg)$": [
+      "jest-preset-angular",
+      {
+        tsconfig: "<rootDir>/tsconfig.spec.json",
+        stringifyContentPathRegex: "\\.(html|svg)$",
+      },
+    ],
   },
   testMatch: ["**/+(*.)+(spec).+(ts)"],
 };

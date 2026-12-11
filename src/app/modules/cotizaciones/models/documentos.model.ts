@@ -88,6 +88,13 @@ export interface DocumentoOferente {
   readonly fijo: boolean;
   /** Icono Material de la fila. */
   readonly icono: string;
+  /**
+   * Id del registro en el MID (`DocumentoRequerido.Id`). Solo existe cuando el
+   * requisito ya se guardó en la solicitud; sin él, el requisito es local.
+   */
+  readonly documentoId?: number;
+  /** Tipo documental del requisito guardado (`TipoDocumentoId` del MID). */
+  readonly tipoDocumentoId?: number;
   /** Norma que respalda un requisito fijo ("RF-021: Requisito de Oferta"). */
   readonly norma?: string;
   /**

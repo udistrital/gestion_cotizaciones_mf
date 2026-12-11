@@ -1,0 +1,382 @@
+import { HttpErrorResponse } from "@angular/common/http";
+import { NO_ERRORS_SCHEMA } from "@angular/core";
+import { ComponentFixture, TestBed } from "@angular/core/testing";
+import { FormControl, FormGroup } from "@angular/forms";
+import { of, throwError } from "rxjs";
+import { DocumentoOferente } from "src/app/modules/cotizaciones/models/documentos.model";
+import { RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
+import {
+  DocumentoRequeridoRemoto,
+  DocumentosRequeridosService,
+} from "src/app/modules/cotizaciones/services/documentos-requeridos.service";
+import { DocumentosSolicitudService } from "src/app/modules/cotizaciones/services/documentos-solicitud.service";
+import { AlertService } from "src/app/shared/services/alert.service";
+import { environment } from "src/environments/environment";
+import { PasoDocumentosComponent } from "./paso-documentos.component";
+
+/**
+ * Pruebas de la tarjeta 2 del paso 6 (documentos que debe presentar el
+ * oferente). El MID se simula: se verifica qué se le envía y que la tabla
+ * solo muestre lo que el MID confirmó.
+ */
+describe("PasoDocumentosComponent · documentos requeridos", () => {
+  const ID_SOLICITUD = 1;
+
+  const remoto: DocumentoRequeridoRemoto = {
+    Id: 7,
+    SolicitudCotizacionId: ID_SOLICITUD,
+    TipoDocumentoId: 1,
+    Descripcion: "RUT con fecha reciente",
+    Obligatorio: true,
+    Activo: true,
+  };
+
+  const errorMid = (status: number, mensaje: string) =>
+    throwError(
+      () =>
+        new HttpErrorResponse({
+          status,
+          error: { Success: false, Message: mensaje, Data: null },
+        }),
+    );
+
+  let fixture: ComponentFixture<PasoDocumentosComponent>;
+  let componente: PasoDocumentosComponent;
+  let requeridos: {
+    listar: jest.Mock;
+    crear: jest.Mock;
+    actualizar: jest.Mock;
+    eliminar: jest.Mock;
+  };
+  let alerta: { showAlert: jest.Mock };
+
+  function montar(opciones: {
+    idSolicitud?: number | null;
+    borrador?: readonly DocumentoOferente[];
+  } = {}): void {
+    fixture = TestBed.createComponent(PasoDocumentosComponent);
+    componente = fixture.componentInstance;
+    componente.form = new FormGroup({
+      anexos: new FormControl([]),
+      requeridos: new FormControl(opciones.borrador ?? []),
+    });
+    componente.idSolicitud =
+      opciones.idSolicitud === undefined ? ID_SOLICITUD : opciones.idSolicitud;
+    fixture.detectChanges();
+  }
+
+  /** Fila guardada (viene del MID) por su documentoId. */
+  function fila(documentoId: number): DocumentoOferente | undefined {
+    return componente
+      .documentos()
+      .find((documento) => documento.documentoId === documentoId);
+  }
+
+  /** Evento con un control real, como el que entrega la plantilla. */
+  function eventoCon<T extends HTMLElement & { value: string }>(
+    control: T,
+    valor: string,
+  ): Event {
+    control.value = valor;
+    return { target: control } as unknown as Event;
+  }
+
+  function selectorClasificacion(valorGuardado: string): HTMLSelectElement {
+    const selector = document.createElement("select");
+    for (const valor of ["obligatorio", "complementario"]) {
+      const opcion = document.createElement("option");
+      opcion.value = valor;
+      selector.appendChild(opcion);
+    }
+    selector.value = valorGuardado;
+    return selector;
+  }
+
+  beforeEach(() => {
+    requeridos = {
+      listar: jest.fn(() => of([remoto])),
+      crear: jest.fn(),
+      actualizar: jest.fn(),
+      eliminar: jest.fn(),
+    };
+    alerta = { showAlert: jest.fn() };
+
+    TestBed.configureTestingModule({
+      declarations: [PasoDocumentosComponent],
+      providers: [
+        { provide: DocumentosRequeridosService, useValue: requeridos },
+        { provide: AlertService, useValue: alerta },
+        { provide: DocumentosSolicitudService, useValue: {} },
+        {
+          provide: RegistroPersonaJuridicaCatalogosService,
+          useValue: {
+            obtenerCatalogoParametro: () =>
+              of([
+                { id: 1, codigo: "OBLIGATORIO", nombre: "Obligatorio" },
+                { id: 2, codigo: "COMPLEMENTARIO", nombre: "Complementario" },
+              ]),
+          },
+        },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    });
+  });
+
+  describe("al abrir el paso", () => {
+    it("consulta el MID y muestra los requisitos activos junto a los fijos", () => {
+      montar();
+
+      expect(requeridos.listar).toHaveBeenCalledWith(ID_SOLICITUD);
+      expect(fila(7)).toMatchObject({
+        id: "7",
+        instruccion: "RUT con fecha reciente",
+        clasificacion: "obligatorio",
+        tipoDocumentoId: 1,
+        fijo: false,
+      });
+      expect(componente.documentos().some((doc) => doc.fijo)).toBe(true);
+    });
+
+    it("traduce Obligatorio=false a complementario", () => {
+      requeridos.listar.mockReturnValue(of([{ ...remoto, Obligatorio: false }]));
+      montar();
+
+      expect(fila(7)?.clasificacion).toBe("complementario");
+    });
+
+    it("conserva el nombre del borrador, que el MID no guarda", () => {
+      montar({
+        borrador: [
+          {
+            id: "7",
+            documentoId: 7,
+            nombre: "RUT actualizado",
+            clasificacion: "obligatorio",
+            instruccion: "texto viejo",
+            fijo: false,
+            icono: "note_add",
+          },
+        ],
+      });
+
+      expect(fila(7)?.nombre).toBe("RUT actualizado");
+      expect(fila(7)?.instruccion).toBe("RUT con fecha reciente");
+    });
+
+    it("muestra el mensaje del MID si la consulta falla", () => {
+      requeridos.listar.mockReturnValue(
+        errorMid(404, "La solicitud de cotización no existe"),
+      );
+      montar();
+
+      expect(componente.errorRequeridos()).toBe(
+        "La solicitud de cotización no existe",
+      );
+      expect(componente.cargandoRequeridos()).toBe(false);
+    });
+
+    it("sin idSolicitud no llama al MID y trabaja con el borrador local", () => {
+      montar({ idSolicitud: null });
+
+      expect(requeridos.listar).not.toHaveBeenCalled();
+      expect(componente.documentos().length).toBeGreaterThan(0);
+    });
+  });
+
+  describe("agregar", () => {
+    it("registra en el MID sin enviar el nombre y muestra la fila con su Id", () => {
+      requeridos.crear.mockReturnValue(of({ ...remoto, Id: 8 }));
+      montar();
+
+      componente.agregarRequerido();
+
+      expect(requeridos.crear).toHaveBeenCalledWith(ID_SOLICITUD, {
+        TipoDocumentoId: environment.TIPO_DOCUMENTO_REQUERIDO_ID,
+        Descripcion: "Describa la instrucción para el oferente.",
+        Obligatorio: true,
+      });
+      expect(requeridos.crear.mock.calls[0][1]).not.toHaveProperty("nombre");
+      expect(fila(8)).toBeDefined();
+    });
+
+    it("si el MID falla, no agrega la fila, avisa y vuelve a consultar", () => {
+      requeridos.crear.mockReturnValue(
+        errorMid(409, "La solicitud de cotización no está en estado Borrador"),
+      );
+      montar();
+      const antes = componente.documentos().length;
+
+      componente.agregarRequerido();
+
+      expect(componente.documentos().length).toBe(antes);
+      expect(alerta.showAlert).toHaveBeenCalledWith(
+        "No fue posible agregar el documento",
+        "La solicitud de cotización no está en estado Borrador",
+      );
+      expect(requeridos.listar).toHaveBeenCalledTimes(2);
+    });
+
+    it("sin idSolicitud agrega la fila solo en local", () => {
+      montar({ idSolicitud: null });
+      const antes = componente.documentos().length;
+
+      componente.agregarRequerido();
+
+      expect(requeridos.crear).not.toHaveBeenCalled();
+      expect(componente.documentos().length).toBe(antes + 1);
+    });
+  });
+
+  describe("editar la instrucción", () => {
+    it("mientras se escribe no cambia la tabla de un requisito guardado", () => {
+      montar();
+      const campo = document.createElement("textarea");
+
+      componente.cambiarInstruccion("7", eventoCon(campo, "a medio escribir"));
+
+      expect(fila(7)?.instruccion).toBe("RUT con fecha reciente");
+      expect(requeridos.actualizar).not.toHaveBeenCalled();
+    });
+
+    it("al terminar envía el PUT y aplica lo que confirma el MID", () => {
+      requeridos.actualizar.mockReturnValue(
+        of({ ...remoto, Descripcion: "RUT vigencia 2026" }),
+      );
+      montar();
+      const campo = document.createElement("textarea");
+
+      componente.guardarInstruccion("7", eventoCon(campo, "  RUT vigencia 2026 "));
+
+      expect(requeridos.actualizar).toHaveBeenCalledWith(ID_SOLICITUD, 7, {
+        TipoDocumentoId: 1,
+        Descripcion: "RUT vigencia 2026",
+        Obligatorio: true,
+      });
+      expect(fila(7)?.instruccion).toBe("RUT vigencia 2026");
+      expect(componente.enProceso("7")).toBe(false);
+    });
+
+    it("si el MID falla, el campo y la tabla vuelven a lo guardado", () => {
+      requeridos.actualizar.mockReturnValue(
+        errorMid(502, "No fue posible actualizar el documento requerido"),
+      );
+      montar();
+      const campo = document.createElement("textarea");
+
+      componente.guardarInstruccion("7", eventoCon(campo, "cambio rechazado"));
+
+      expect(campo.value).toBe("RUT con fecha reciente");
+      expect(fila(7)?.instruccion).toBe("RUT con fecha reciente");
+      expect(alerta.showAlert).toHaveBeenCalledWith(
+        "No fue posible guardar el documento",
+        "No fue posible actualizar el documento requerido",
+      );
+      expect(requeridos.listar).toHaveBeenCalledTimes(2);
+      expect(componente.enProceso("7")).toBe(false);
+    });
+
+    it("si queda vacía no llama al MID y restaura el texto guardado", () => {
+      montar();
+      const campo = document.createElement("textarea");
+
+      componente.guardarInstruccion("7", eventoCon(campo, "   "));
+
+      expect(requeridos.actualizar).not.toHaveBeenCalled();
+      expect(campo.value).toBe("RUT con fecha reciente");
+      expect(alerta.showAlert).toHaveBeenCalled();
+    });
+
+    it("si no cambió no llama al MID", () => {
+      montar();
+      const campo = document.createElement("textarea");
+
+      componente.guardarInstruccion("7", eventoCon(campo, "RUT con fecha reciente"));
+
+      expect(requeridos.actualizar).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("cambiar la clasificación", () => {
+    it("envía el PUT y cambia la tabla solo cuando el MID confirma", () => {
+      requeridos.actualizar.mockReturnValue(of({ ...remoto, Obligatorio: false }));
+      montar();
+      const selector = selectorClasificacion("obligatorio");
+
+      componente.cambiarClasificacion("7", eventoCon(selector, "complementario"));
+
+      expect(requeridos.actualizar).toHaveBeenCalledWith(ID_SOLICITUD, 7, {
+        TipoDocumentoId: 1,
+        Descripcion: "RUT con fecha reciente",
+        Obligatorio: false,
+      });
+      expect(fila(7)?.clasificacion).toBe("complementario");
+    });
+
+    it("si el MID falla, el selector y la tabla vuelven a lo guardado", () => {
+      requeridos.actualizar.mockReturnValue(
+        errorMid(409, "La solicitud de cotización no está en estado Borrador"),
+      );
+      montar();
+      const selector = selectorClasificacion("obligatorio");
+
+      componente.cambiarClasificacion("7", eventoCon(selector, "complementario"));
+
+      expect(selector.value).toBe("obligatorio");
+      expect(fila(7)?.clasificacion).toBe("obligatorio");
+      expect(alerta.showAlert).toHaveBeenCalledWith(
+        "No fue posible guardar el documento",
+        "La solicitud de cotización no está en estado Borrador",
+      );
+    });
+  });
+
+  describe("cambiar el nombre", () => {
+    it("lo cambia solo en local y no llama al MID", () => {
+      montar();
+      const campo = document.createElement("input");
+
+      componente.cambiarNombre("7", eventoCon(campo, "RUT 2026"));
+
+      expect(fila(7)?.nombre).toBe("RUT 2026");
+      expect(requeridos.actualizar).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("eliminar", () => {
+    it("inactiva en el MID y solo entonces quita la fila", () => {
+      requeridos.eliminar.mockReturnValue(of({ ...remoto, Activo: false }));
+      montar();
+
+      componente.eliminarRequerido("7");
+
+      expect(requeridos.eliminar).toHaveBeenCalledWith(ID_SOLICITUD, 7);
+      expect(fila(7)).toBeUndefined();
+    });
+
+    it("si el MID falla, la fila se queda, avisa y vuelve a consultar", () => {
+      requeridos.eliminar.mockReturnValue(
+        errorMid(404, "El documento requerido no existe"),
+      );
+      montar();
+
+      componente.eliminarRequerido("7");
+
+      expect(fila(7)).toBeDefined();
+      expect(alerta.showAlert).toHaveBeenCalledWith(
+        "No fue posible eliminar el documento",
+        "El documento requerido no existe",
+      );
+      expect(requeridos.listar).toHaveBeenCalledTimes(2);
+    });
+
+    it("no elimina los requisitos fijos por norma", () => {
+      montar();
+      const fijo = componente.documentos().find((doc) => doc.fijo);
+
+      componente.eliminarRequerido(fijo!.id);
+
+      expect(requeridos.eliminar).not.toHaveBeenCalled();
+      expect(componente.documentos()).toContain(fijo);
+    });
+  });
+});

@@ -29,10 +29,19 @@ import {
 import { formatoTamano } from "../../../../models/items.model";
 import { RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
 import { DocumentosSolicitudService } from "src/app/modules/cotizaciones/services/documentos-solicitud.service";
+import {
+  DocumentoRequeridoEntrada,
+  DocumentoRequeridoRemoto,
+  DocumentosRequeridosService,
+} from "src/app/modules/cotizaciones/services/documentos-requeridos.service";
 import { HttpErrorResponse } from "@angular/common/http";
+import { environment } from "src/environments/environment";
 
 /** Icono por defecto de un requisito nuevo de la matriz. */
 const ICONO_REQUISITO = "note_add";
+
+/** Instrucción inicial de un requisito nuevo (el MID exige una descripción). */
+const INSTRUCCION_INICIAL = "Describa la instrucción para el oferente.";
 
 interface OpcionClasificacion {
   valor: ClasificacionDocumento;
@@ -90,6 +99,13 @@ export class PasoDocumentosComponent implements OnInit {
   /** Número real de negocio disponible al modificar una solicitud existente. */
   @Input() numeroSolicitud: string | null = null;
 
+  /**
+   * Id de `mst_solicitud_cotizacion` (no el de la versión). Cuando llega, la
+   * matriz del oferente se consulta y se guarda en el MID; sin él, la matriz
+   * solo vive en el borrador local.
+   */
+  @Input() idSolicitud: number | null = null;
+
   @ViewChild("entradaArchivos")
   private entradaArchivos?: ElementRef<HTMLInputElement>;
 
@@ -97,6 +113,7 @@ export class PasoDocumentosComponent implements OnInit {
   private readonly alerta = inject(AlertService);
   private readonly catalogos = inject(RegistroPersonaJuridicaCatalogosService);
   private readonly servicioDocumentos = inject(DocumentosSolicitudService);
+  private readonly servicioRequeridos = inject(DocumentosRequeridosService);
   private readonly archivosLocales = new Map<string, File>();
   private secuenciaConsultaAnexos = 0;
 
@@ -107,11 +124,18 @@ export class PasoDocumentosComponent implements OnInit {
 
   /** Matriz de documentos exigidos al oferente (tarjeta 2). */
   readonly documentos = signal<readonly DocumentoOferente[]>([]);
+  readonly cargandoRequeridos = signal(false);
+  readonly errorRequeridos = signal("");
+  /** Ids de las filas con una operación en curso en el MID. */
+  readonly requeridosEnProceso = signal<ReadonlySet<string>>(new Set());
 
   ngOnInit(): void {
     this.restaurarOSembrar();
     if (this.numeroSolicitud) {
       this.cargarAnexosExistentes();
+    }
+    if (this.idSolicitud) {
+      this.cargarRequeridosExistentes();
     }
     this.catalogos
       .obtenerCatalogoParametro("CLAS_REQ_DOC_COT", "COTIZACIONES")
@@ -320,48 +344,118 @@ export class PasoDocumentosComponent implements OnInit {
 
   // ── Acciones de la tarjeta 2 (matriz del oferente) ───────────────────────
 
-  /** Agrega un requisito nuevo y editable a la matriz. */
+  /**
+   * Agrega un requisito nuevo y editable a la matriz. Con solicitud guardada,
+   * primero lo registra en el MID para obtener su Id.
+   */
   agregarRequerido(): void {
     const consecutivo = this.documentos().length + 1;
     const nuevo: DocumentoOferente = {
       id: `doc-nuevo-${consecutivo}-${Date.now()}`,
       nombre: "Nuevo documento requerido",
       clasificacion: "obligatorio",
-      instruccion: "Describa la instrucción para el oferente.",
+      instruccion: INSTRUCCION_INICIAL,
       fijo: false,
       icono: ICONO_REQUISITO,
     };
-    this.documentos.update((lista) => [...lista, nuevo]);
-    this.sincronizar();
+
+    if (!this.idSolicitud) {
+      this.documentos.update((lista) => [...lista, nuevo]);
+      this.sincronizar();
+      return;
+    }
+
+    const idSolicitud = this.idSolicitud;
+    this.servicioRequeridos
+      .crear(idSolicitud, this.aEntrada(nuevo))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (remoto) => {
+          this.documentos.update((lista) => [
+            ...lista,
+            {
+              ...nuevo,
+              id: String(remoto.Id),
+              documentoId: remoto.Id,
+              tipoDocumentoId: remoto.TipoDocumentoId,
+            },
+          ]);
+          this.sincronizar();
+        },
+        error: (error: unknown) => {
+          this.alerta.showAlert(
+            "No fue posible agregar el documento",
+            this.mensajeError(error, "El documento requerido no se registró."),
+          );
+          this.cargarRequeridosExistentes();
+        },
+      });
   }
 
-  /** Quita un requisito de la matriz (no aplica a los bloqueados por norma). */
+  /**
+   * Quita un requisito de la matriz (no aplica a los bloqueados por norma).
+   * Si ya está guardado, lo inactiva en el MID antes de quitarlo de la vista.
+   */
   eliminarRequerido(id: string): void {
     const objetivo = this.documentos().find((documento) => documento.id === id);
-    if (!objetivo || objetivo.fijo) {
+    if (!objetivo || objetivo.fijo || this.enProceso(id)) {
       return;
     }
-    this.documentos.update((lista) =>
-      lista.filter((documento) => documento.id !== id),
-    );
-    this.sincronizar();
+    if (!objetivo.documentoId || !this.idSolicitud) {
+      this.quitarRequeridoLocal(id);
+      return;
+    }
+
+    this.marcarEnProceso(id, true);
+    this.servicioRequeridos
+      .eliminar(this.idSolicitud, objetivo.documentoId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.marcarEnProceso(id, false);
+          this.quitarRequeridoLocal(id);
+        },
+        error: (error: unknown) => {
+          this.marcarEnProceso(id, false);
+          this.alerta.showAlert(
+            "No fue posible eliminar el documento",
+            this.mensajeError(error, "El documento requerido no se modificó."),
+          );
+          this.cargarRequeridosExistentes();
+        },
+      });
   }
 
-  /** Actualiza la clasificación (obligatorio/complementario) de un requisito. */
+  /**
+   * Cambia la clasificación (obligatorio/complementario) de un requisito.
+   * Si el requisito está guardado, la tabla solo cambia cuando el MID confirma;
+   * si el MID lo rechaza, el selector vuelve al valor guardado.
+   */
   cambiarClasificacion(id: string, evento: Event): void {
-    const valor = (evento.target as HTMLSelectElement).value;
+    const selector = evento.target as HTMLSelectElement;
     const clasificacion = this.formatosClasificacion.find(
-      (opcion) => opcion.valor === valor,
+      (opcion) => opcion.valor === selector.value,
     )?.valor;
-    if (!clasificacion) {
+    const documento = this.documentos().find((item) => item.id === id);
+    if (!documento) {
       return;
     }
-    this.documentos.update((lista) =>
-      lista.map((documento) =>
-        documento.id === id ? { ...documento, clasificacion } : documento,
-      ),
-    );
-    this.sincronizar();
+    if (!clasificacion) {
+      selector.value = documento.clasificacion;
+      return;
+    }
+    if (!this.estaGuardado(documento)) {
+      this.actualizarDocumento(id, { clasificacion });
+      return;
+    }
+    this.guardarEnMid(documento, { clasificacion }, () => {
+      selector.value = documento.clasificacion;
+    });
+  }
+
+  /** true mientras la fila espera la respuesta del MID. */
+  enProceso(id: string): boolean {
+    return this.requeridosEnProceso().has(id);
   }
 
   etiquetaClasificacionCatalogo(clasificacion: ClasificacionDocumento): string {
@@ -372,19 +466,207 @@ export class PasoDocumentosComponent implements OnInit {
     );
   }
 
-  /** Actualiza el nombre de un requisito editable. */
+  /**
+   * Cambia el nombre de un requisito. Es solo visual y local (borrador): el
+   * MID no guarda nombres, solo `TipoDocumentoId`, así que el nombre no viaja
+   * en el cuerpo de la petición. Provisional hasta el catálogo de tipos.
+   */
   cambiarNombre(id: string, evento: Event): void {
     const nombre = (evento.target as HTMLInputElement).value;
     this.actualizarDocumento(id, { nombre });
   }
 
-  /** Actualiza la instrucción para el oferente de un requisito editable. */
+  /**
+   * Refleja lo que se escribe en la instrucción. Solo aplica a requisitos
+   * locales; en uno guardado el texto queda en el campo hasta que el MID
+   * confirme el cambio (ver `guardarInstruccion`).
+   */
   cambiarInstruccion(id: string, evento: Event): void {
+    const documento = this.documentos().find((item) => item.id === id);
+    if (!documento || this.estaGuardado(documento)) {
+      return;
+    }
     const instruccion = (evento.target as HTMLTextAreaElement).value;
     this.actualizarDocumento(id, { instruccion });
   }
 
+  /**
+   * Guarda la instrucción de un requisito guardado al terminar de editarla
+   * (`change`), no en cada tecla. Si está vacía o el MID la rechaza, el campo
+   * vuelve al texto guardado.
+   */
+  guardarInstruccion(id: string, evento: Event): void {
+    const campo = evento.target as HTMLTextAreaElement;
+    const documento = this.documentos().find((item) => item.id === id);
+    if (!documento || !this.estaGuardado(documento)) {
+      return;
+    }
+    const instruccion = campo.value.trim();
+    if (instruccion === documento.instruccion) {
+      return;
+    }
+    if (!instruccion) {
+      campo.value = documento.instruccion;
+      this.alerta.showAlert(
+        "Instrucción requerida",
+        "Escriba la instrucción para el oferente; el cambio no se guardó.",
+      );
+      return;
+    }
+    this.guardarEnMid(documento, { instruccion }, () => {
+      campo.value = documento.instruccion;
+    });
+  }
+
+  /**
+   * Envía el PUT con los cambios y solo entonces los aplica a la tabla, con
+   * los valores que devuelve el MID. Si falla, ejecuta `restaurar` (para que
+   * el control muestre de nuevo lo guardado), avisa y vuelve a consultar la
+   * matriz para quedar alineada con el MID.
+   */
+  private guardarEnMid(
+    documento: DocumentoOferente,
+    cambios: Pick<Partial<DocumentoOferente>, "clasificacion" | "instruccion">,
+    restaurar: () => void,
+  ): void {
+    if (!documento.documentoId || !this.idSolicitud) {
+      return;
+    }
+    const id = documento.id;
+    this.marcarEnProceso(id, true);
+    this.servicioRequeridos
+      .actualizar(
+        this.idSolicitud,
+        documento.documentoId,
+        this.aEntrada({ ...documento, ...cambios }),
+      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (remoto) => {
+          this.marcarEnProceso(id, false);
+          this.actualizarDocumento(id, {
+            tipoDocumentoId: remoto.TipoDocumentoId,
+            instruccion: remoto.Descripcion,
+            clasificacion: remoto.Obligatorio ? "obligatorio" : "complementario",
+          });
+        },
+        error: (error: unknown) => {
+          this.marcarEnProceso(id, false);
+          restaurar();
+          this.alerta.showAlert(
+            "No fue posible guardar el documento",
+            this.mensajeError(error, "El documento requerido no se modificó."),
+          );
+          this.cargarRequeridosExistentes();
+        },
+      });
+  }
+
+  /** true si el requisito existe en el MID (sus cambios pasan por el MID). */
+  private estaGuardado(documento: DocumentoOferente): boolean {
+    return Boolean(documento.documentoId && this.idSolicitud);
+  }
+
   // ── Apoyo ────────────────────────────────────────────────────────────────
+
+  /**
+   * Consulta la matriz guardada en el MID. Los requisitos fijos por norma no
+   * se guardan en el MID: se conservan de la semilla y se suman los remotos.
+   */
+  private cargarRequeridosExistentes(): void {
+    if (!this.idSolicitud) {
+      return;
+    }
+    const guardados = this.documentos();
+    this.cargandoRequeridos.set(true);
+    this.errorRequeridos.set("");
+    this.servicioRequeridos
+      .listar(this.idSolicitud)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (remotos) => {
+          const fijos = DOCUMENTOS_OFERENTE_SEMILLA.filter((doc) => doc.fijo);
+          this.documentos.set([
+            ...fijos,
+            ...remotos.map((remoto) => this.deRemoto(remoto, guardados)),
+          ]);
+          this.sincronizar();
+          this.cargandoRequeridos.set(false);
+        },
+        error: (error: unknown) => {
+          this.cargandoRequeridos.set(false);
+          this.errorRequeridos.set(
+            this.mensajeError(
+              error,
+              "No fue posible consultar los documentos requeridos.",
+            ),
+          );
+        },
+      });
+  }
+
+  /**
+   * Convierte un registro del MID en una fila de la matriz. El MID no guarda
+   * el nombre ni el icono: se toman del borrador si la fila ya existía.
+   */
+  private deRemoto(
+    remoto: DocumentoRequeridoRemoto,
+    guardados: readonly DocumentoOferente[],
+  ): DocumentoOferente {
+    const previo = guardados.find((doc) => doc.documentoId === remoto.Id);
+    return {
+      id: String(remoto.Id),
+      documentoId: remoto.Id,
+      tipoDocumentoId: remoto.TipoDocumentoId,
+      nombre: previo?.nombre ?? `Tipo documental ${remoto.TipoDocumentoId}`,
+      clasificacion: remoto.Obligatorio ? "obligatorio" : "complementario",
+      instruccion: remoto.Descripcion,
+      fijo: false,
+      icono: previo?.icono ?? ICONO_REQUISITO,
+    };
+  }
+
+  /**
+   * Convierte una fila de la matriz en el cuerpo que espera el MID. El nombre
+   * no se envía: el MID identifica el documento por `TipoDocumentoId`.
+   */
+  private aEntrada(documento: DocumentoOferente): DocumentoRequeridoEntrada {
+    return {
+      // Provisional hasta que la matriz tenga catálogo de tipos documentales.
+      TipoDocumentoId:
+        documento.tipoDocumentoId ?? environment.TIPO_DOCUMENTO_REQUERIDO_ID,
+      Descripcion: documento.instruccion.trim(),
+      Obligatorio: documento.clasificacion === "obligatorio",
+    };
+  }
+
+  /** Mensaje del MID (`Message`) o del error, con un texto por defecto. */
+  private mensajeError(error: unknown, porDefecto: string): string {
+    const respuesta = error instanceof HttpErrorResponse ? error.error : null;
+    return (
+      respuesta?.Message ||
+      (error instanceof Error && error.message ? error.message : porDefecto)
+    );
+  }
+
+  private marcarEnProceso(id: string, enProceso: boolean): void {
+    this.requeridosEnProceso.update((actual) => {
+      const siguiente = new Set(actual);
+      if (enProceso) {
+        siguiente.add(id);
+      } else {
+        siguiente.delete(id);
+      }
+      return siguiente;
+    });
+  }
+
+  private quitarRequeridoLocal(id: string): void {
+    this.documentos.update((lista) =>
+      lista.filter((documento) => documento.id !== id),
+    );
+    this.sincronizar();
+  }
 
   private actualizarDocumento(
     id: string,
