@@ -73,6 +73,12 @@ export interface Solicitud {
   readonly ordenadorGastoId?: string;
   /** Último periodo de subsanación configurado (S-12). */
   readonly subsanacion?: Subsanacion | null;
+  /**
+   * Identificadores del MID de la versión guardada: `versionId` es el
+   * `hist_mst_id` que usan los endpoints de ítems. Ausente si la solicitud aún
+   * no tiene versión en el MID.
+   */
+  readonly mid?: { readonly versionId: number; readonly solicitudId: number };
 }
 
 /** Criterios del formulario de filtros de S-01. */

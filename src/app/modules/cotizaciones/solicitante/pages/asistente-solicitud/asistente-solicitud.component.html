@@ -105,6 +105,7 @@
       } @else if (pasoActual === 3) {
         <paso-items
           [form]="itemsForm"
+          [versionId]="versionId()"
           (itemsCambiados)="alCambiarItems()"
         ></paso-items>
       } @else if (pasoActual === 4) {

@@ -257,8 +257,14 @@
       </div>
       <span class="banner-validacion__hash">HASH-VAL: 78F2A-UD2026</span>
     </div>
+  } @else if (errorCarga(); as mensaje) {
+    <!-- ───────────── Estado: error al cargar los ítems ───────────── -->
+    <div class="estado-vacio" role="alert">
+      <mat-icon class="estado-vacio__icono" aria-hidden="true">error_outline</mat-icon>
+      <h2 class="estado-vacio__titulo">No se pudieron cargar los ítems</h2>
+      <p class="estado-vacio__texto">{{ mensaje }}</p>
+    </div>
   } @else {
-    <!-- ───────────── Estado: sin ítems registrados ───────────── -->
     <div class="estado-vacio">
       <mat-icon class="estado-vacio__icono" aria-hidden="true">inventory_2</mat-icon>
       <h2 class="estado-vacio__titulo">Sin ítems registrados</h2>
