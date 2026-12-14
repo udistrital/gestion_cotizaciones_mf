@@ -57,6 +57,43 @@ export interface SolicitudCotizacionData {
   Estado: string;
 }
 
+/** Filtros y paginación de `GET /v1/solicitudes-cotizacion/solicitante/:terceroId`. */
+export interface SolicitudCotizacionListadoFiltros {
+  vigencia?: number;
+  unidadEjecutora?: number;
+  estado?: number;
+  tipo?: string;
+  busqueda?: string;
+  pagina: number;
+  tamanio: number;
+}
+
+/** Fila del listado del MID. */
+export interface SolicitudCotizacionListadoItem {
+  Id: number;
+  SolicitudId?: number | null;
+  NumeroSolicitud?: string | null;
+  Vigencia?: number | null;
+  UnidadEjecutoraId?: number | null;
+  Titulo?: string | null;
+  FechaApertura?: string | null;
+  FechaCierre?: string | null;
+  DependenciaSolicitanteId?: number | null;
+  TipoBienServicioId?: number | null;
+  Tipo?: string | null;
+  EstadoId: number;
+  Estado?: string | null;
+  FechaModificacion?: string | null;
+}
+
+/** Contenido de `Data` en la respuesta del listado del MID. */
+export interface SolicitudCotizacionListadoData {
+  Total: number;
+  Pagina: number;
+  TamanioPagina: number;
+  Data: SolicitudCotizacionListadoItem[];
+}
+
 /** Envelope estándar de la OAS. */
 export interface RespuestaMidCotizaciones<T> {
   Success: boolean;

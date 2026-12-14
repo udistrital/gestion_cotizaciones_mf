@@ -2,15 +2,14 @@ import { Component, DestroyRef, OnInit, computed, signal } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { Router } from "@angular/router";
 import { MatDialog } from "@angular/material/dialog";
-import { Subscription } from "rxjs";
-import { map } from "rxjs";
+import { Observable, Subscription, catchError, forkJoin, from, map, of } from "rxjs";
 import {
   ACCIONES_SOLICITUD,
   AccionSolicitud,
-  ESTADOS_SOLICITUD,
 } from "src/app/core/constants/estados-solicitud.const";
 import { PermisosSolicitudService } from "src/app/core/services/permisos-solicitud.service";
 import { RolService } from "src/app/core/services/rol.service";
+import { UserService } from "src/app/core/services/user.service";
 import { ROLES_CREACION_SOLICITUD, ROLES_SOLICITANTE } from "src/app/core/constants/roles.const";
 import { ACCIONES_SOLICITUD_POR_ROL_Y_ESTADO } from "src/app/core/constants/acciones-por-rol-y-estado.const";
 import { CampoFiltro } from "src/app/shared/components/listado-filtros/listado-filtros.component";
@@ -21,11 +20,17 @@ import {
   FiltroSolicitudes,
   Solicitud,
   SolicitudDetalle,
-  ResultadoListado,
   VIGENCIAS,
 } from "../../../models/solicitud.model";
+import {
+  CatalogosListadoMid,
+  mapearSolicitudListadoMid,
+} from "../../../models/solicitud-cotizacion-listado.mapper";
+import { SolicitudCotizacionListadoFiltros } from "../../../models/solicitud-cotizacion-mid.model";
 import { versionSolicitud } from "../../../models/edicion-solicitud.model";
 import { SolicitudesService } from "../../../services/solicitudes.service";
+import { DependenciasService } from "../../../services/dependencias.service";
+import { SolicitudCotizacionMidService } from "../../../services/solicitud-cotizacion-mid.service";
 import { RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
 import {
   DialogoCancelarSolicitudComponent,
@@ -33,6 +38,9 @@ import {
 } from "../../components/dialogo-cancelar-solicitud/dialogo-cancelar-solicitud.component";
 
 type EstadoVista = "cargando" | "listo" | "error";
+
+/** Códigos del catálogo TIP_NEC_COT que entiende el filtro del MID. */
+const CODIGOS_TIPO_MID = new Set(["BIEN", "SERVICIO", "BIENES_SERVICIOS"]);
 
 @Component({
   selector: "app-listado-solicitudes",
@@ -43,7 +51,10 @@ type EstadoVista = "cargando" | "listo" | "error";
 export class ListadoSolicitudesComponent implements OnInit {
   constructor(
     private readonly servicio: SolicitudesService,
+    private readonly mid: SolicitudCotizacionMidService,
+    private readonly usuario: UserService,
     private readonly catalogos: RegistroPersonaJuridicaCatalogosService,
+    private readonly dependenciasService: DependenciasService,
     private readonly permisos: PermisosSolicitudService,
     private readonly rol: RolService,
     private readonly router: Router,
@@ -104,9 +115,9 @@ export class ListadoSolicitudesComponent implements OnInit {
     },
     {
       clave: "busqueda",
-      etiqueta: "Buscar por número o palabra clave",
+      etiqueta: "Buscar por título",
       tipo: "texto",
-      placeholder: "Ej. SOL-2026-0042 o equipos",
+      placeholder: "Ej. equipos de red",
     },
   ];
 
@@ -130,83 +141,147 @@ export class ListadoSolicitudesComponent implements OnInit {
   /** Opciones del selector "Mostrar N por página" del pie del listado. */
   readonly opcionesPorPagina: readonly number[] = [10, 25, 50];
   private cargaActual?: Subscription;
+  private terceroId: number | null = null;
+
+  /** Mapas reales de catálogo para las opciones de filtro y las etiquetas de fila. */
+  private readonly unidadesPorId = new Map<number, string>();
+  private readonly dependenciasPorId = new Map<number, string>();
+  private readonly estadosPorId = new Map<
+    number,
+    { readonly codigo?: string; readonly nombre: string }
+  >();
+  private readonly tiposPorId = new Map<number, string>();
 
   ngOnInit(): void {
-    this.cargarCatalogosFiltro();
-    this.cargar();
+    this.inicializar();
   }
 
-  private cargarCatalogosFiltro(): void {
-    this.catalogos
+  private inicializar(): void {
+    this.cargaActual?.unsubscribe();
+    this.vista.set("cargando");
+    this.mensajeError = "";
+    this.terceroId = null;
+
+    forkJoin({
+      catalogos: this.cargarCatalogosFiltro(),
+      terceroId: from(this.usuario.getPersonaId()),
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ terceroId }) => {
+          if (
+            typeof terceroId !== "number" ||
+            !Number.isSafeInteger(terceroId) ||
+            terceroId <= 0
+          ) {
+            this.mostrarErrorUsuario();
+            return;
+          }
+          this.terceroId = terceroId;
+          this.cargar();
+        },
+        error: () => this.mostrarErrorUsuario(),
+      });
+  }
+
+  private mostrarErrorUsuario(): void {
+    this.mensajeError =
+      "No fue posible identificar al usuario autenticado. Inicie sesión nuevamente e intente de nuevo.";
+    this.vista.set("error");
+  }
+
+  private cargarCatalogosFiltro(): Observable<void> {
+    const unidades$ = this.catalogos
       .obtenerCatalogoParametro("UND_EJEC_COT", "COTIZACIONES")
       .pipe(
-        map((opciones) =>
-          opciones.map((opcion) => ({
-            valor: opcion.codigo ?? String(opcion.id),
-            etiqueta: opcion.nombre,
-          })),
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (unidades) =>
+        map((opciones) => {
+          this.unidadesPorId.clear();
+          const filtro = opciones.map((opcion) => {
+            this.unidadesPorId.set(opcion.id, opcion.nombre);
+            return { valor: String(opcion.id), etiqueta: opcion.nombre };
+          });
           this.actualizarOpcionesFiltro(
             "unidadEjecutora",
             "Todas las unidades",
-            unidades,
-          ),
-        error: () =>
+            filtro,
+          );
+        }),
+        catchError(() => {
           this.alerta.showAlert(
             "Catálogo no disponible",
             "No fue posible cargar las unidades ejecutoras de cotización.",
-          ),
-      });
+          );
+          return of(void 0);
+        }),
+      );
 
-    this.catalogos
+    const estados$ = this.catalogos
       .obtenerCatalogoParametro("EST_SOL_COT", "COTIZACIONES")
       .pipe(
-        map((opciones) =>
-          opciones.map((opcion) => ({
-            valor: this.valorEstadoFiltro(opcion.codigo, opcion.id, opcion.nombre),
-            etiqueta: opcion.nombre,
-          })),
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (estados) =>
-          this.actualizarOpcionesFiltro("estado", "Todos los estados", estados),
-        error: () =>
+        map((opciones) => {
+          this.estadosPorId.clear();
+          const filtro = opciones.map((opcion) => {
+            this.estadosPorId.set(opcion.id, {
+              codigo: opcion.codigo,
+              nombre: opcion.nombre,
+            });
+            return { valor: String(opcion.id), etiqueta: opcion.nombre };
+          });
+          this.actualizarOpcionesFiltro("estado", "Todos los estados", filtro);
+        }),
+        catchError(() => {
           this.alerta.showAlert(
             "Catálogo no disponible",
             "No fue posible cargar los estados de la solicitud.",
-          ),
-      });
+          );
+          return of(void 0);
+        }),
+      );
 
-    this.catalogos
+    const tipos$ = this.catalogos
       .obtenerCatalogoParametro("TIP_NEC_COT", "COTIZACIONES")
       .pipe(
-        map((opciones) =>
-          opciones.map((opcion) => ({
-            valor: this.valorTipoCotizacionFiltro(
-              opcion.codigo,
-              opcion.id,
-              opcion.nombre,
-            ),
-            etiqueta: opcion.nombre,
-          })),
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (opciones) =>
-          this.actualizarOpcionesFiltro("tipoCotizacion", "Todos los tipos", opciones),
-        error: () =>
+        map((opciones) => {
+          this.tiposPorId.clear();
+          const filtro: { valor: string; etiqueta: string }[] = [];
+          for (const opcion of opciones) {
+            const codigo = opcion.codigo?.trim().toUpperCase();
+            if (!codigo) {
+              continue;
+            }
+            this.tiposPorId.set(opcion.id, codigo);
+            if (CODIGOS_TIPO_MID.has(codigo)) {
+              filtro.push({ valor: codigo, etiqueta: opcion.nombre });
+            }
+          }
+          this.actualizarOpcionesFiltro(
+            "tipoCotizacion",
+            "Todos los tipos",
+            filtro,
+          );
+        }),
+        catchError(() => {
           this.alerta.showAlert(
             "Catálogo no disponible",
             "No fue posible cargar los tipos de cotización.",
-          ),
-      });
+          );
+          return of(void 0);
+        }),
+      );
+
+    const dependencias$ = this.dependenciasService.obtenerDependencias().pipe(
+      map((opciones) => {
+        this.dependenciasPorId.clear();
+        for (const opcion of opciones) {
+          this.dependenciasPorId.set(opcion.valor, opcion.etiqueta);
+        }
+      }),
+      catchError(() => of(void 0)),
+    );
+
+    return forkJoin([unidades$, estados$, tipos$, dependencias$]).pipe(
+      map(() => void 0),
+    );
   }
 
   private actualizarOpcionesFiltro(
@@ -227,81 +302,111 @@ export class ListadoSolicitudesComponent implements OnInit {
     );
   }
 
-  private valorEstadoFiltro(
-    codigo: string | undefined,
-    id: number,
-    nombre: string,
-  ): string {
-    const clave = this.normalizarCatalogo(`${codigo ?? ""} ${nombre}`);
-    const estado = (Object.keys(ESTADOS_SOLICITUD) as Array<
-      keyof typeof ESTADOS_SOLICITUD
-    >).find(
-      (valor) =>
-        clave.includes(this.normalizarCatalogo(valor)) ||
-        clave.includes(this.normalizarCatalogo(ESTADOS_SOLICITUD[valor].etiqueta)),
-    );
-    return estado ?? codigo ?? String(id);
+  /** Catálogos actuales para enriquecer las filas del MID. */
+  private get catalogosListado(): CatalogosListadoMid {
+    return {
+      unidadesPorId: this.unidadesPorId,
+      dependenciasPorId: this.dependenciasPorId,
+      estadosPorId: this.estadosPorId,
+      tiposPorId: this.tiposPorId,
+    };
   }
 
-  private valorTipoCotizacionFiltro(
-    codigo: string | undefined,
-    id: number,
-    nombre: string,
-  ): string {
-    const clave = this.normalizarCatalogo(`${codigo ?? ""} ${nombre}`);
-    if (
-      clave.includes("mixt") ||
-      (clave.includes("bien") && clave.includes("serv"))
-    ) {
-      return "mixto";
+  /** Traduce los criterios del formulario a los parámetros del listado del MID. */
+  private construirFiltrosMid(): SolicitudCotizacionListadoFiltros {
+    const filtros: SolicitudCotizacionListadoFiltros = {
+      pagina: this.pagina,
+      tamanio: this.porPagina,
+    };
+    const vigencia = this.criterios.vigencia?.trim();
+    if (vigencia && vigencia !== "historico" && vigencia !== "todas") {
+      const valor = Number(vigencia);
+      if (Number.isSafeInteger(valor) && valor > 0) {
+        filtros.vigencia = valor;
+      }
     }
-    if (clave.includes("serv")) {
-      return "servicios";
+    const unidad = this.criterios.unidadEjecutora?.trim();
+    if (unidad) {
+      const valor = Number(unidad);
+      if (Number.isSafeInteger(valor) && valor > 0) {
+        filtros.unidadEjecutora = valor;
+      }
     }
-    if (clave.includes("bien")) {
-      return "bienes";
+    const estado = this.criterios.estado?.trim();
+    if (estado) {
+      const valor = Number(estado);
+      if (Number.isSafeInteger(valor) && valor > 0) {
+        filtros.estado = valor;
+      }
     }
-    return codigo ?? String(id);
-  }
-
-  private normalizarCatalogo(valor: string): string {
-    return valor
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, "");
+    const tipo = this.criterios.tipoCotizacion?.trim();
+    if (tipo) {
+      filtros.tipo = tipo;
+    }
+    const busqueda = this.criterios.busqueda?.trim();
+    if (busqueda) {
+      filtros.busqueda = busqueda;
+    }
+    return filtros;
   }
 
   cargar(): void {
+    if (this.terceroId === null) {
+      this.inicializar();
+      return;
+    }
     this.cargaActual?.unsubscribe();
     this.vista.set("cargando");
     this.mensajeError = "";
 
-    this.cargaActual = this.servicio
-      .listar(this.criterios, this.pagina, this.porPagina)
+    this.cargaActual = this.mid
+      .listarSolicitante(this.terceroId, this.construirFiltrosMid())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (resultado: ResultadoListado) => {
-          this.solicitudes = resultado.solicitudes;
-          this.total = resultado.total;
+        next: (resultado) => {
+          const catalogos = this.catalogosListado;
+          this.solicitudes = resultado.Data.map((fila) =>
+            mapearSolicitudListadoMid(fila, catalogos),
+          );
+          this.total = resultado.Total;
           this.vista.set("listo");
         },
-        error: (error: Error) => {
-          this.mensajeError = error.message;
+        error: (error: unknown) => {
+          this.mensajeError =
+            error instanceof Error && error.message
+              ? error.message
+              : "Ocurrió un problema al consultar el listado. Intente nuevamente.";
           this.vista.set("error");
         },
       });
   }
 
+  /** Reintenta la carga; si falló la identificación del usuario, reinicializa. */
+  reintentar(): void {
+    if (this.terceroId === null) {
+      this.inicializar();
+      return;
+    }
+    this.cargar();
+  }
+
   filtrar(criterios: Record<string, string>): void {
     this.criterios = { ...criterios } as Partial<FiltroSolicitudes>;
     this.pagina = 0;
+    if (this.terceroId === null) {
+      this.inicializar();
+      return;
+    }
     this.cargar();
   }
 
   limpiar(): void {
     this.criterios = { vigencia: "2026" };
     this.pagina = 0;
+    if (this.terceroId === null) {
+      this.inicializar();
+      return;
+    }
     this.cargar();
   }
 
@@ -377,9 +482,19 @@ export class ListadoSolicitudesComponent implements OnInit {
 
   get filasVisibles(): readonly Solicitud[] {
     const factor = this.ordenNumero === "desc" ? -1 : 1;
-    return [...this.solicitudes].sort(
-      (a, b) => factor * a.id.localeCompare(b.id),
-    );
+    return [...this.solicitudes].sort((a, b) => {
+      const numeroA = Number(a.id);
+      const numeroB = Number(b.id);
+      if (
+        a.id.trim() !== "" &&
+        b.id.trim() !== "" &&
+        Number.isSafeInteger(numeroA) &&
+        Number.isSafeInteger(numeroB)
+      ) {
+        return factor * (numeroA - numeroB);
+      }
+      return factor * a.id.localeCompare(b.id);
+    });
   }
 
   accionesDe(solicitud: Solicitud): readonly AccionSolicitud[] {

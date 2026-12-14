@@ -143,6 +143,8 @@ export class DetalleSolicitudComponent implements OnInit {
         return "Servicios";
       case "BIEN_Y_SERVICIO":
         return "Bienes y servicios";
+      case "SIN_CLASIFICAR":
+        return "Sin clasificar";
     }
   }
 
