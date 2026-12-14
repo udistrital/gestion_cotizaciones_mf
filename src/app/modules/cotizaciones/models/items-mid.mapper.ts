@@ -273,7 +273,7 @@ function validarUsuario(usuarioId: unknown): ErrorValidacionItem[] {
 }
 
 /** true si el valor es un entero positivo dentro del rango seguro de JavaScript. */
-function esEnteroPositivo(valor: unknown): valor is number {
+export function esEnteroPositivo(valor: unknown): valor is number {
   return typeof valor === "number" && Number.isSafeInteger(valor) && valor > 0;
 }
 

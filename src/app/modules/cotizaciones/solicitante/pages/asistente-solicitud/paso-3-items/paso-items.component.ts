@@ -56,6 +56,7 @@ import {
   ItemSolicitudMidEdicion,
   construirCreacionItemMid,
   construirEdicionItemMid,
+  esEnteroPositivo,
   itemDesdeMid,
 } from "src/app/modules/cotizaciones/models/items-mid.mapper";
 
@@ -70,11 +71,6 @@ function esIdMid(id: string): boolean {
 }
 
 /** true cuando el MID no confirmó si la operación se completó (502 o sin respuesta). */
-/** true si el valor es un entero positivo seguro, la forma de un identificador del MID. */
-function esEnteroPositivo(valor: unknown): valor is number {
-  return typeof valor === "number" && Number.isSafeInteger(valor) && valor > 0;
-}
-
 function resultadoIncierto(error: unknown): boolean {
   return (
     error instanceof SolicitudCotizacionMidError &&
