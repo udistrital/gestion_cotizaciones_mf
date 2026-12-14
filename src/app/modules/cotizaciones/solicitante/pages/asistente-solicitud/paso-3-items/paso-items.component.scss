@@ -75,7 +75,13 @@
   font-size: 1.125rem;
 }
 
-.boton-icono:hover {
+.boton-icono:disabled {
+  background: var(--agora-deshabilitado-superficie);
+  color: var(--agora-deshabilitado-texto);
+  cursor: not-allowed;
+}
+
+.boton-icono:hover:not(:disabled) {
   background: var(--agora-resalte-neutro);
   color: var(--agora-text);
 }
@@ -85,7 +91,7 @@
   outline-offset: 2px;
 }
 
-.boton-icono--peligro:hover {
+.boton-icono--peligro:hover:not(:disabled) {
   background: var(--agora-error-surface);
   color: var(--agora-error);
 }
