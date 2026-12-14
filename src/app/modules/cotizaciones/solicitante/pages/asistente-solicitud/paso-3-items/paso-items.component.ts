@@ -22,6 +22,7 @@ import {
 } from "@angular/forms";
 import { map } from "rxjs";
 import { AlertService } from "src/app/shared/services/alert.service";
+import { UserService } from "src/app/core/services/user.service";
 import {
   BalanceMasivo,
   CANTIDAD_MINIMA,
@@ -69,6 +70,11 @@ function esIdMid(id: string): boolean {
 }
 
 /** true cuando el MID no confirmó si la operación se completó (502 o sin respuesta). */
+/** true si el valor es un entero positivo seguro, la forma de un identificador del MID. */
+function esEnteroPositivo(valor: unknown): valor is number {
+  return typeof valor === "number" && Number.isSafeInteger(valor) && valor > 0;
+}
+
 function resultadoIncierto(error: unknown): boolean {
   return (
     error instanceof SolicitudCotizacionMidError &&
@@ -178,6 +184,7 @@ export class PasoItemsComponent implements OnInit {
   private readonly catalogos = inject(RegistroPersonaJuridicaCatalogosService);
   private readonly unspsc = inject(RegistroPersonaJuridicaUnspscService);
   private readonly midItems = inject(SolicitudItemsMidService);
+  private readonly usuarioSesion = inject(UserService);
 
   /** Ítems agregados al pliego (alimenta la tabla consolidada). */
   readonly items = signal<readonly ItemSolicitud[]>([]);
@@ -475,7 +482,7 @@ export class PasoItemsComponent implements OnInit {
    *
    * Sin versión no hay escritura: se pide guardar el borrador primero.
    */
-  agregarItem(form: FormGroup): void {
+  async agregarItem(form: FormGroup): Promise<void> {
     if (form.invalid) {
       form.markAllAsTouched();
       return;
@@ -510,12 +517,32 @@ export class PasoItemsComponent implements OnInit {
       unidadId: unidad.valor,
       cantidad: Number(valores.cantidad),
     };
+    const usuarioId = await this.usuarioDeSesion();
+    if (usuarioId === null) {
+      return;
+    }
     const id = this.editandoId();
     if (id) {
-      this.guardarEdicion(versionId, id, entrada, form);
+      this.guardarEdicion(versionId, id, entrada, form, usuarioId);
     } else {
-      this.registrarNuevo(versionId, entrada, form);
+      this.registrarNuevo(versionId, entrada, form, usuarioId);
     }
+  }
+
+  /**
+   * Lee el persona_id de la sesión, que el MID registra como usuario de
+   * auditoría. Si no está disponible, avisa y devuelve null para no escribir.
+   */
+  private async usuarioDeSesion(): Promise<number | null> {
+    const usuarioId = await this.usuarioSesion.getPersonaId().catch(() => null);
+    if (usuarioId !== null && esEnteroPositivo(usuarioId)) {
+      return usuarioId;
+    }
+    this.alerta.showAlert(
+      "Usuario no disponible",
+      "No fue posible identificar al usuario de la sesión. Renueve la sesión e intente nuevamente.",
+    );
+    return null;
   }
 
   /** Quita un ítem del pliego en el MID y, al confirmarse, de la tabla. */
@@ -870,6 +897,7 @@ export class PasoItemsComponent implements OnInit {
     id: string,
     entrada: ItemSolicitudEntrada,
     form: FormGroup,
+    usuarioId: number,
   ): void {
     if (!esIdMid(id)) {
       this.avisarItemNoGuardado();
@@ -877,7 +905,7 @@ export class PasoItemsComponent implements OnInit {
     }
     let cuerpo: ItemSolicitudMidEdicion;
     try {
-      cuerpo = construirEdicionItemMid(entrada);
+      cuerpo = construirEdicionItemMid(entrada, usuarioId);
     } catch (error) {
       this.avisarDatosInvalidos(error);
       return;
@@ -903,6 +931,7 @@ export class PasoItemsComponent implements OnInit {
     versionId: number,
     entrada: ItemSolicitudEntrada,
     form: FormGroup,
+    usuarioId: number,
   ): void {
     const pendiente = this.detIdPendiente;
     if (pendiente === null) {
@@ -910,7 +939,7 @@ export class PasoItemsComponent implements OnInit {
         next: (maximo) => {
           const detId = maximo + 1;
           this.detIdPendiente = detId;
-          this.enviarRegistro(versionId, detId, entrada, form);
+          this.enviarRegistro(versionId, detId, entrada, form, usuarioId);
         },
         error: (error: unknown) => this.tratarErrorEscritura(error, "agregar"),
       });
@@ -928,7 +957,7 @@ export class PasoItemsComponent implements OnInit {
           this.finalizarEscritura(form);
           return;
         }
-        this.enviarRegistro(versionId, pendiente, entrada, form);
+        this.enviarRegistro(versionId, pendiente, entrada, form, usuarioId);
       },
       error: (error: unknown) => this.tratarErrorEscritura(error, "agregar"),
     });
@@ -940,10 +969,11 @@ export class PasoItemsComponent implements OnInit {
     detId: number,
     entrada: ItemSolicitudEntrada,
     form: FormGroup,
+    usuarioId: number,
   ): void {
     let cuerpo: ItemSolicitudMidCreacion;
     try {
-      cuerpo = construirCreacionItemMid(entrada, detId);
+      cuerpo = construirCreacionItemMid(entrada, detId, usuarioId);
     } catch (error) {
       this.detIdPendiente = null;
       this.avisarDatosInvalidos(error);

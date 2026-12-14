@@ -43,6 +43,7 @@ describe("items-mid.mapper", () => {
       const cuerpo = construirCreacionItemMid(
         { ...entradaValida, tipo: "bien" },
         1,
+        6635,
       );
 
       expect(cuerpo.TipoBienServicioId).toBe(8213);
@@ -52,6 +53,7 @@ describe("items-mid.mapper", () => {
       const cuerpo = construirCreacionItemMid(
         { ...entradaValida, tipo: "servicio" },
         1,
+        6635,
       );
 
       expect(cuerpo.TipoBienServicioId).toBe(8214);
@@ -63,7 +65,9 @@ describe("items-mid.mapper", () => {
         tipo: "mixta" as unknown as TipoItem,
       };
 
-      expect(() => construirCreacionItemMid(entrada, 1)).toThrow(ErrorItemMid);
+      expect(() => construirCreacionItemMid(entrada, 1, 6635)).toThrow(
+        ErrorItemMid,
+      );
       expect(camposInvalidos(entrada)).toEqual(["tipo"]);
     });
   });
@@ -73,6 +77,7 @@ describe("items-mid.mapper", () => {
       const cuerpo = construirCreacionItemMid(
         { ...entradaValida, unidadId: 77 },
         1,
+        6635,
       );
 
       expect(cuerpo.UnidadMedidaId).toBe(77);
@@ -81,10 +86,11 @@ describe("items-mid.mapper", () => {
 
   describe("construcción del cuerpo de registro", () => {
     it("incluye DetSolicitudCotizacionId y los campos del contrato", () => {
-      const cuerpo = construirCreacionItemMid(entradaValida, 4);
+      const cuerpo = construirCreacionItemMid(entradaValida, 4, 6635);
 
       expect(cuerpo).toEqual({
         DetSolicitudCotizacionId: 4,
+        UsuarioCreacionId: 6635,
         Nombre: "Monitor 27 IPS",
         Descripcion: "Panel UHD 4K HDMI DP",
         TipoBienServicioId: 8213,
@@ -101,6 +107,7 @@ describe("items-mid.mapper", () => {
           descripcion: "\tPanel UHD\n",
         },
         1,
+        6635,
       );
 
       expect(cuerpo.Nombre).toBe("Monitor 27 IPS");
@@ -108,10 +115,10 @@ describe("items-mid.mapper", () => {
     });
 
     it("rechaza un DetSolicitudCotizacionId que no es entero positivo", () => {
-      expect(() => construirCreacionItemMid(entradaValida, 0)).toThrow(
+      expect(() => construirCreacionItemMid(entradaValida, 0, 6635)).toThrow(
         ErrorItemMid,
       );
-      expect(() => construirCreacionItemMid(entradaValida, 1.5)).toThrow(
+      expect(() => construirCreacionItemMid(entradaValida, 1.5, 6635)).toThrow(
         ErrorItemMid,
       );
     });
@@ -119,9 +126,10 @@ describe("items-mid.mapper", () => {
 
   describe("construcción del cuerpo de edición", () => {
     it("no incluye DetSolicitudCotizacionId", () => {
-      const cuerpo = construirEdicionItemMid(entradaValida);
+      const cuerpo = construirEdicionItemMid(entradaValida, 6635);
 
       expect(cuerpo).toEqual({
+        UsuarioModificacionId: 6635,
         Nombre: "Monitor 27 IPS",
         Descripcion: "Panel UHD 4K HDMI DP",
         TipoBienServicioId: 8213,
@@ -212,12 +220,62 @@ describe("items-mid.mapper", () => {
 
     it("no envía nada cuando la entrada es inválida", () => {
       expect(() =>
-        construirCreacionItemMid({ ...entradaValida, nombre: "" }, 1),
+        construirCreacionItemMid({ ...entradaValida, nombre: "" }, 1, 6635),
       ).toThrow(ErrorItemMid);
       expect(() =>
-        construirEdicionItemMid({ ...entradaValida, cantidad: 0 }),
+        construirEdicionItemMid({ ...entradaValida, cantidad: 0 }, 6635),
       ).toThrow(ErrorItemMid);
     });
+  });
+
+  describe("usuario de auditoría", () => {
+    /** Devuelve el ErrorItemMid que lanza la función, o falla si no lanza. */
+    function errorDe(funcion: () => unknown): ErrorItemMid {
+      try {
+        funcion();
+      } catch (error) {
+        if (error instanceof ErrorItemMid) {
+          return error;
+        }
+        throw error;
+      }
+      throw new Error("la función no lanzó ErrorItemMid");
+    }
+
+    it("envía el usuario recibido como UsuarioCreacionId en el alta", () => {
+      const cuerpo = construirCreacionItemMid(entradaValida, 4, 4417);
+
+      expect(cuerpo).toHaveProperty(["UsuarioCreacionId"], 4417);
+    });
+
+    it("envía el usuario recibido como UsuarioModificacionId en la edición", () => {
+      const cuerpo = construirEdicionItemMid(entradaValida, 4417);
+
+      expect(cuerpo).toHaveProperty(["UsuarioModificacionId"], 4417);
+      expect(cuerpo).not.toHaveProperty("UsuarioCreacionId");
+    });
+
+    it.each([0, -3, 1.5, Number.NaN])(
+      "rechaza un usuario no válido en el alta (%p) antes de construir el cuerpo",
+      (usuario) => {
+        const error = errorDe(() =>
+          construirCreacionItemMid(entradaValida, 4, usuario),
+        );
+
+        expect(error.errores.map((e) => e.campo)).toEqual(["usuarioId"]);
+      },
+    );
+
+    it.each([0, -3, 1.5, Number.NaN])(
+      "rechaza un usuario no válido en la edición (%p) antes de construir el cuerpo",
+      (usuario) => {
+        const error = errorDe(() =>
+          construirEdicionItemMid(entradaValida, usuario),
+        );
+
+        expect(error.errores.map((e) => e.campo)).toEqual(["usuarioId"]);
+      },
+    );
   });
 
   describe("conversión de la respuesta del MID a ItemSolicitud", () => {
