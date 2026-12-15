@@ -78,7 +78,15 @@ export interface Solicitud {
    * `hist_mst_id` que usan los endpoints de ítems. Ausente si la solicitud aún
    * no tiene versión en el MID.
    */
-  readonly mid?: { readonly versionId: number; readonly solicitudId: number };
+  readonly mid?: {
+    readonly versionId: number;
+    readonly solicitudId: number;
+    /**
+     * Id del estado en Parámetros, tal como lo devolvió el MID. El cambio de
+     * estado lo envía como `EstadoActualId`.
+     */
+    readonly estadoId?: number;
+  };
 }
 
 /** Criterios del formulario de filtros de S-01. */
