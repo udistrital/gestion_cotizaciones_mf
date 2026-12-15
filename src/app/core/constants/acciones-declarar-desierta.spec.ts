@@ -12,4 +12,10 @@ describe("acción declarar-desierta", () => {
       }
     }
   });
+
+  it("permite cancelar en evaluación (#34)", () => {
+    for (const rol of solicitantes) {
+      expect(accionesSolicitudPorRoles([rol], "en-evaluacion")).toContain("cancelar");
+    }
+  });
 });
