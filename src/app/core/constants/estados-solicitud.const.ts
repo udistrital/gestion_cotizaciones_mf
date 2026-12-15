@@ -99,7 +99,8 @@ export type AccionSolicitud =
   | "foro"
   | "formular-observacion"
   | "oferentes"
-  | "cancelar";
+  | "cancelar"
+  | "declarar-desierta";
 
 export type AccionInvitacionProveedor =
   | "ver-detalle-proveedor"
@@ -761,6 +762,17 @@ export const ACCIONES_SOLICITUD: Readonly<
     etiqueta: "Cancelar solicitud",
     icono: "cancel",
     ruta: null, // S-05
+    peligro: true,
+  },
+  /*
+   * #34: En Evaluación → Desierta. El JD u OG la declara con justificación
+   * cuando no se alcanzó el mínimo de ofertas o no hay ofertas válidas. Abre
+   * un diálogo (no tiene ruta) y llama al MID (acción DECLARAR_DESIERTA).
+   */
+  "declarar-desierta": {
+    etiqueta: "Declarar desierta",
+    icono: "gavel",
+    ruta: null,
     peligro: true,
   },
 };

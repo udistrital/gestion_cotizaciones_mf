@@ -136,7 +136,7 @@ const ACCIONES_SOLICITANTE: Partial<
     "oferentes",
     "cancelar",
   ],
-  "en-evaluacion": ["ver-detalle", "foro", "oferentes"],
+  "en-evaluacion": ["ver-detalle", "foro", "oferentes", "declarar-desierta"],
   adjudicada: ["ver-detalle", "foro", "oferentes"],
   desierta: ["ver-detalle"],
   cancelada: ["ver-detalle"],

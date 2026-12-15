@@ -1,6 +1,7 @@
 import { NgModule } from "@angular/core";
 import { SharedModule } from "src/app/shared/shared.module";
 import { DialogoCancelarSolicitudComponent } from "./components/dialogo-cancelar-solicitud/dialogo-cancelar-solicitud.component";
+import { DialogoDeclararDesiertaComponent } from "./components/dialogo-declarar-desierta/dialogo-declarar-desierta.component";
 import { DialogoSubsanacionComponent } from "./components/dialogo-subsanacion/dialogo-subsanacion.component";
 import { TarjetaIdentidadProveedorModule } from "../components/tarjeta-identidad-proveedor/tarjeta-identidad-proveedor.module";
 
@@ -8,11 +9,13 @@ import { TarjetaIdentidadProveedorModule } from "../components/tarjeta-identidad
 @NgModule({
   declarations: [
     DialogoCancelarSolicitudComponent,
+    DialogoDeclararDesiertaComponent,
     DialogoSubsanacionComponent,
   ],
   imports: [SharedModule, TarjetaIdentidadProveedorModule],
   exports: [
     DialogoCancelarSolicitudComponent,
+    DialogoDeclararDesiertaComponent,
     DialogoSubsanacionComponent,
     TarjetaIdentidadProveedorModule,
   ],
