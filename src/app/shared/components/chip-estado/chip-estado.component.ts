@@ -20,5 +20,8 @@ export class ChipEstadoComponent {
     this.meta = ESTADOS_CHIP[estado];
   }
 
+  /** Etiqueta real del catálogo cuando difiere del estado interno del MF. */
+  @Input() etiqueta?: string | null;
+
   meta!: EstadoSolicitudMeta;
 }

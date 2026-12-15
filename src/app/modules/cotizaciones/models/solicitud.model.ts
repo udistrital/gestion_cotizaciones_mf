@@ -18,7 +18,11 @@ import { ItemSolicitud, TipoNecesidadSolicitud } from "./items.model";
 import type { DecisionSolicitud } from "./decision.model";
 import type { Subsanacion } from "./subsanacion.model";
 
-export type TipoCotizacion = "BIEN" | "SERVICIO" | "BIEN_Y_SERVICIO";
+export type TipoCotizacion =
+  | "BIEN"
+  | "SERVICIO"
+  | "BIEN_Y_SERVICIO"
+  | "SIN_CLASIFICAR";
 
 /** Datos de auditoría de una cancelación (el motivo es de uso interno). */
 export interface DatosCancelacionSolicitud {
@@ -33,10 +37,12 @@ export interface DatosCancelacionSolicitud {
 
 /** Modelo mínimo de una solicitud para el listado S-01 (y futuras pantallas). */
 export interface Solicitud {
-  /** Identificador en URL; se usa también como número visible (SOL-2026-0042). */
+  /** Identificador en URL; para filas del MID es el Id de la versión. */
   readonly id: string;
+  /** Número visible de la solicitud; null mientras el MID no lo asigne (Borrador). */
+  readonly numeroSolicitud?: string | null;
   readonly vigencia: number;
-  /** Código del catálogo (`RECTORIA`/`IDEXUD`); la etiqueta se resuelve con `etiquetaUnidadEjecutora`. */
+  /** Código o nombre de la unidad ejecutora; el catálogo real se resuelve al mapear. */
   readonly unidadEjecutora: string;
   readonly titulo: string;
   /** Formato dd/MM/yyyy; null en borradores (la tabla muestra "-"). */
@@ -45,6 +51,15 @@ export interface Solicitud {
   readonly dependencia: string;
   readonly tipoCotizacion: TipoCotizacion;
   readonly estado: EstadoSolicitud;
+  /**
+   * Estado real del catálogo EST_SOL_COT. `estado` conserva el mapeo al
+   * vocabulario interno para permisos y acciones; este campo permite mostrar
+   * la etiqueta real del catálogo en el listado.
+   */
+  readonly estadoCatalogo?: {
+    readonly codigo: string;
+    readonly etiqueta: string;
+  } | null;
   /** Versión visible del expediente ("v1.0"); las filas antiguas la omiten. */
   readonly version?: string;
   /** Número de revisión monotónico; arranca en 1. */
@@ -158,7 +173,7 @@ export const VIGENCIAS: readonly { valor: string; etiqueta: string }[] = [
   { valor: "2026", etiqueta: "2026 (Predeterminada)" },
   { valor: "2025", etiqueta: "2025" },
   { valor: "2024", etiqueta: "2024" },
-  { valor: "historico", etiqueta: "Histórico consolidado" },
+  { valor: "historico", etiqueta: "Todas las vigencias" },
 ];
 
 export const TIPOS_COTIZACION_FILTRO: readonly {
@@ -180,6 +195,8 @@ export function etiquetaTipoCotizacion(tipo: TipoCotizacion): string {
       return "SERVICIO";
     case "BIEN_Y_SERVICIO":
       return "BIEN Y SERVICIO";
+    case "SIN_CLASIFICAR":
+      return "SIN CLASIFICAR";
   }
 }
 
@@ -198,6 +215,8 @@ export function tipoNecesidad(tipo: TipoCotizacion): TipoNecesidadSolicitud {
       return "mixta";
     case "BIEN":
       return "bienes";
+    case "SIN_CLASIFICAR":
+      return "mixta";
   }
 }
 

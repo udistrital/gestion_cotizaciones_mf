@@ -38,7 +38,7 @@
     <!-- 2. Filtros -->
     <listado-filtros
       [campos]="camposFiltro"
-      nota="Por defecto solo se muestra la vigencia actual (2026). Seleccione otra vigencia o el histórico consolidado para consultar solicitudes de años anteriores."
+      nota="Por defecto solo se muestra la vigencia actual (2026). Seleccione otra vigencia o todas las vigencias para consultar solicitudes de años anteriores."
       (filtrar)="filtrar($event)"
       (limpiar)="limpiar()"
     />
@@ -68,7 +68,7 @@
             <button
               class="listado__boton-estado"
               type="button"
-              (click)="cargar()"
+              (click)="reintentar()"
             >
               <mat-icon aria-hidden="true">refresh</mat-icon>
               <span>Reintentar</span>
@@ -140,7 +140,7 @@
                 @for (fila of filasVisibles; track fila.id) {
                   <tr class="listado__fila">
                     <td class="listado__td listado__td--numero">
-                      <span class="listado__numero">{{ fila.id }}</span>
+                      <span class="listado__numero">{{ fila.numeroSolicitud || "---" }}</span>
                       @if (fila.version || fila.revision) {
                         <span class="listado__version">
                           {{ versionDe(fila) }}
@@ -174,7 +174,10 @@
                       </span>
                     </td>
                     <td class="listado__td">
-                      <chip-estado [estado]="fila.estado" />
+                      <chip-estado
+                        [estado]="fila.estado"
+                        [etiqueta]="fila.estadoCatalogo?.etiqueta"
+                      />
                       @if (fila.modificacionPendiente) {
                         <span class="listado__pendiente">
                           <mat-icon aria-hidden="true">hourglass_top</mat-icon>
