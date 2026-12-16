@@ -3,7 +3,11 @@ import { NO_ERRORS_SCHEMA } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { FormControl, FormGroup } from "@angular/forms";
 import { of, throwError } from "rxjs";
-import { DocumentoOferente } from "src/app/modules/cotizaciones/models/documentos.model";
+import {
+  AnexoSolicitud,
+  DocumentoOferente,
+  NOMBRE_ORIGINAL_NO_DISPONIBLE,
+} from "src/app/modules/cotizaciones/models/documentos.model";
 import { RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
 import {
   DocumentoRequeridoRemoto,
@@ -49,15 +53,17 @@ describe("PasoDocumentosComponent · documentos requeridos", () => {
     eliminar: jest.Mock;
   };
   let alerta: { showAlert: jest.Mock };
+  let documentosAnexos: { listar: jest.Mock };
 
   function montar(opciones: {
     idSolicitud?: number | null;
     borrador?: readonly DocumentoOferente[];
+    borradorAnexos?: readonly AnexoSolicitud[];
   } = {}): void {
     fixture = TestBed.createComponent(PasoDocumentosComponent);
     componente = fixture.componentInstance;
     componente.form = new FormGroup({
-      anexos: new FormControl([]),
+      anexos: new FormControl(opciones.borradorAnexos ?? []),
       requeridos: new FormControl(opciones.borrador ?? []),
     });
     componente.idSolicitud =
@@ -99,6 +105,7 @@ describe("PasoDocumentosComponent · documentos requeridos", () => {
       actualizar: jest.fn(),
       eliminar: jest.fn(),
     };
+    documentosAnexos = { listar: jest.fn(() => of([])) };
     alerta = { showAlert: jest.fn() };
 
     TestBed.configureTestingModule({
@@ -106,7 +113,7 @@ describe("PasoDocumentosComponent · documentos requeridos", () => {
       providers: [
         { provide: DocumentosRequeridosService, useValue: requeridos },
         { provide: AlertService, useValue: alerta },
-        { provide: DocumentosSolicitudService, useValue: {} },
+        { provide: DocumentosSolicitudService, useValue: documentosAnexos },
         {
           provide: RegistroPersonaJuridicaCatalogosService,
           useValue: {
@@ -180,6 +187,54 @@ describe("PasoDocumentosComponent · documentos requeridos", () => {
 
       expect(requeridos.listar).not.toHaveBeenCalled();
       expect(componente.documentos().length).toBeGreaterThan(0);
+    });
+
+    it("prioriza el nombre remoto y conserva solo filas locales no consolidadas", () => {
+      documentosAnexos.listar.mockReturnValue(
+        of([{ Id: 41, Nombre: "persistido.pdf" }]),
+      );
+      const asociadoEnBorrador: AnexoSolicitud = {
+        id: "41",
+        documentoId: 41,
+        nombre: "nombre-antiguo.pdf",
+        pesoBytes: 1200,
+        icono: "insert_drive_file",
+        estado: "cargado",
+        progreso: 100,
+        subidoEl: "",
+        autor: "",
+      };
+      const cargaPendiente: AnexoSolicitud = {
+        id: "local",
+        nombre: "pendiente.pdf",
+        pesoBytes: 1200,
+        icono: "insert_drive_file",
+        estado: "error",
+        progreso: 0,
+        subidoEl: "",
+        autor: "",
+      };
+
+      montar({ borradorAnexos: [asociadoEnBorrador, cargaPendiente] });
+
+      expect(componente.anexos()).toHaveLength(2);
+      expect(componente.anexos()[0].nombre).toBe("persistido.pdf");
+      expect(componente.anexos()[1]).toMatchObject({
+        id: "local",
+        nombre: "pendiente.pdf",
+      });
+    });
+
+    it("presenta un fallback explícito para el nombre remoto vacío", () => {
+      documentosAnexos.listar.mockReturnValue(
+        of([{ Id: 42, Nombre: "   " }]),
+      );
+
+      montar();
+
+      expect(componente.anexos()[0].nombre).toBe(
+        NOMBRE_ORIGINAL_NO_DISPONIBLE,
+      );
     });
   });
 

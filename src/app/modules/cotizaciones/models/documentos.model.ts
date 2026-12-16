@@ -29,6 +29,17 @@ export const FORMATOS_PERMITIDOS: readonly string[] = [
 
 /** Texto legible de los formatos admitidos. */
 export const ETIQUETA_FORMATOS = "XLSX, HTML, PNG, JPG, PDF";
+export const NOMBRE_ORIGINAL_NO_DISPONIBLE =
+  "Nombre original no disponible";
+
+/** Presenta nombres desconocidos sin sustituirlos por identificadores técnicos. */
+export function nombreArchivoVisible(
+  nombre: string | null | undefined,
+): string {
+  return typeof nombre === "string" && nombre.trim() !== ""
+    ? nombre
+    : NOMBRE_ORIGINAL_NO_DISPONIBLE;
+}
 
 /** Estado de un anexo dentro de la lista del proceso. */
 export type EstadoAnexo = "cargado" | "subiendo" | "error";
@@ -65,10 +76,8 @@ export interface AnexoSolicitud {
   readonly descripcion?: string;
   /** PK documental devuelto por el MID; no es el UID del gestor documental. */
   readonly documentoId?: number;
-  /** Identificador estable para conciliar una operación interrumpida. */
-  readonly operacionId?: string;
-  /** true cuando el siguiente intento solo debe conciliar la carga previa. */
-  readonly reconciliar?: boolean;
+  /** true si el gestor recibió el archivo, pero no se confirmó su asociación. */
+  readonly cargaParcial?: boolean;
 }
 
 /* ── Matriz de documentos del oferente (sección 2) ────────────────────────── */

@@ -14,6 +14,7 @@ import {
   etiquetaClasificacion,
   etiquetaFormato,
   formatoPesoTotal,
+  nombreArchivoVisible,
   resumirDocumentosOferente,
 } from "../../../../../models/documentos.model";
 import { DocumentosDetalle } from "../../../../../models/detalle-solicitud.model";
@@ -89,8 +90,8 @@ export class PestanaDocumentosComponent {
 
   constructor() {
     effect((onCleanup) => {
-      const numeroSolicitud = this.solicitud()?.id;
-      if (!numeroSolicitud) {
+      const idSolicitud = this.solicitud()?.mid?.solicitudId;
+      if (!idSolicitud) {
         this.anexos.set([]);
         this.cargandoAnexos.set(false);
         this.errorAnexos.set("");
@@ -102,14 +103,14 @@ export class PestanaDocumentosComponent {
       this.errorAnexos.set("");
       this.errorDescarga.set("");
       const subscription = this.servicioDocumentos
-        .listar(numeroSolicitud)
+        .listar(idSolicitud)
         .subscribe({
           next: (documentos) => {
             this.anexos.set(
               documentos.map((documento) => ({
                 id: String(documento.Id),
                 documentoId: documento.Id,
-                nombre: documento.Nombre,
+                nombre: nombreArchivoVisible(documento.Nombre),
                 pesoBytes: documento.TamanoBytes ?? 0,
                 icono: "insert_drive_file",
                 estado: "cargado",
@@ -164,8 +165,8 @@ export class PestanaDocumentosComponent {
     anexo: AnexoSolicitud,
     previsualizar: boolean,
   ): void {
-    const numeroSolicitud = this.solicitud()?.id;
-    if (!numeroSolicitud || !anexo.documentoId) {
+    const idSolicitud = this.solicitud()?.mid?.solicitudId;
+    if (!idSolicitud || !anexo.documentoId) {
       this.errorDescarga.set(
         "El anexo no tiene un identificador documental asociado a esta solicitud.",
       );
@@ -175,7 +176,7 @@ export class PestanaDocumentosComponent {
     this.descargando.set(anexo.id);
 
     this.servicioDocumentos
-      .descargar(numeroSolicitud, anexo.documentoId)
+      .descargar(idSolicitud, anexo.documentoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ nombre, blob }) => {
