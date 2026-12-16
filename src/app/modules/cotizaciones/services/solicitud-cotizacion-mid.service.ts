@@ -15,6 +15,7 @@ import {
   SolicitudCotizacionListadoFiltros,
   SolicitudCotizacionListadoItem,
 } from "../models/solicitud-cotizacion-mid.model";
+import type { SolicitudCotizacionDetalleData } from "../models/solicitud-cotizacion-detalle.model";
 
 /** El MID no está configurado o la respuesta no cumple el contrato. */
 export class SolicitudCotizacionMidError extends Error {
@@ -157,6 +158,33 @@ export class SolicitudCotizacionMidService {
     );
   }
 
+  /**
+   * Consulta el getOne de una versión con su detalle ensamblado. El
+   * `terceroId` de la sesión permite al MID validar la visibilidad.
+   */
+  obtenerDetalle(
+    versionId: number,
+    terceroId: number,
+  ): Observable<SolicitudCotizacionDetalleData> {
+    return defer(() => {
+      const id = this.validarId(versionId, "Id de la versión");
+      const tercero = this.validarId(terceroId, "Id del tercero");
+      const params = new HttpParams().set("terceroId", String(tercero));
+      return this.http
+        .get<unknown>(`${this.urlBase()}/solicitud/${id}`, { params })
+        .pipe(map((respuesta) => this.interpretarDetalle(respuesta)));
+    }).pipe(
+      catchError((error: unknown) =>
+        throwError(() =>
+          this.traducir(
+            error,
+            "No fue posible consultar el detalle de la solicitud.",
+          ),
+        ),
+      ),
+    );
+  }
+
   private urlBase(): string {
     return urlBaseMid();
   }
@@ -270,6 +298,70 @@ export class SolicitudCotizacionMidService {
     const item = fila as Partial<SolicitudCotizacionListadoItem>;
     this.validarId(item.Id, "Id de la solicitud");
     return item as SolicitudCotizacionListadoItem;
+  }
+
+  private interpretarDetalle(
+    respuesta: unknown,
+  ): SolicitudCotizacionDetalleData {
+    if (!respuesta || typeof respuesta !== "object" || Array.isArray(respuesta)) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una respuesta que no corresponde al envelope documentado.",
+        0,
+      );
+    }
+    const envelope = respuesta as RespuestaMidCotizaciones<unknown>;
+    if (
+      typeof envelope.Success !== "boolean" ||
+      typeof envelope.Status !== "string" ||
+      typeof envelope.Message !== "string"
+    ) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene Success, Status y Message válidos.",
+        0,
+      );
+    }
+    if (!envelope.Success || envelope.Status.startsWith("206")) {
+      throw new SolicitudCotizacionMidError(
+        envelope.Message || "El MID no pudo consultar la solicitud.",
+        Number(envelope.Status) || 0,
+        this.detalleAvisos(envelope),
+      );
+    }
+    const data = envelope.Data;
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene los datos de la solicitud.",
+        0,
+      );
+    }
+    const detalle = (data as { Detalle?: unknown }).Detalle;
+    if (!detalle || typeof detalle !== "object" || Array.isArray(detalle)) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene el detalle de la solicitud.",
+        0,
+      );
+    }
+    const valor = detalle as Partial<SolicitudCotizacionDetalleData>;
+    this.validarId(valor.Id, "Id de la versión");
+    this.validarId(valor.SolicitudId, "SolicitudId");
+    this.validarId(valor.VersionId, "VersionId");
+    for (const campo of [
+      "Items",
+      "FormasPago",
+      "ActividadesEconomicas",
+      "NucleosBasicos",
+      "DocumentosRequeridos",
+      "Documentos",
+      "Historial",
+    ] as const) {
+      if (valor[campo] !== undefined && !Array.isArray(valor[campo])) {
+        throw new SolicitudCotizacionMidError(
+          `La respuesta del MID no contiene una lista válida en Detalle.${campo}.`,
+          0,
+        );
+      }
+    }
+    return valor as SolicitudCotizacionDetalleData;
   }
 
   private detalleAvisos(envelope: RespuestaMidCotizaciones<unknown>): string {

@@ -77,27 +77,34 @@ export class PestanaContratacionPagoComponent {
     return contratacion ? resumenPagos(contratacion) : null;
   });
 
-  /** Etiqueta legible del tipo de contrato (desde el catálogo de S-02). */
+  private etiquetaOReal(
+    catalogo: typeof TIPOS_CONTRATO,
+    valor: string,
+  ): string {
+    return etiquetaCorta(catalogo, valor) || valor || "No disponible";
+  }
+
+  /** Etiqueta legible del tipo de contrato (catálogo real o valor del MID). */
   readonly tipoContrato = computed(() => {
     const contratacion = this.contratacion();
     return contratacion
-      ? etiquetaCorta(TIPOS_CONTRATO, contratacion.tipoContrato)
+      ? this.etiquetaOReal(TIPOS_CONTRATO, contratacion.tipoContrato)
       : "";
   });
 
-  /** Etiqueta legible del medio de pago (desde el catálogo de S-02). */
+  /** Etiqueta legible del medio de pago (catálogo real o valor del MID). */
   readonly medioPago = computed(() => {
     const contratacion = this.contratacion();
     return contratacion
-      ? etiquetaCorta(MEDIOS_PAGO, contratacion.medioPago)
+      ? this.etiquetaOReal(MEDIOS_PAGO, contratacion.medioPago)
       : "";
   });
 
-  /** Etiqueta legible de la forma de pago (desde el catálogo de S-02). */
+  /** Etiqueta legible de la forma de pago (catálogo real o valor del MID). */
   readonly formaPago = computed(() => {
     const contratacion = this.contratacion();
     return contratacion
-      ? etiquetaCorta(FORMAS_PAGO, contratacion.formaPago)
+      ? this.etiquetaOReal(FORMAS_PAGO, contratacion.formaPago)
       : "";
   });
 

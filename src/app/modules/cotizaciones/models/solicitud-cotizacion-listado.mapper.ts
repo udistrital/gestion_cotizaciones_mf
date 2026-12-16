@@ -34,6 +34,23 @@ const TIPO_POR_CODIGO: Readonly<Record<string, TipoCotizacion>> = {
   BIEN_Y_SERVICIO: "BIEN_Y_SERVICIO",
 };
 
+/** Estado interno del MF a partir del código del catálogo EST_SOL_COT. */
+export function estadoSolicitudDesdeCodigoMid(
+  codigo: string | null | undefined,
+): EstadoSolicitud {
+  return (
+    ESTADO_INTERNO_POR_CODIGO[(codigo ?? "").trim().toUpperCase()] ??
+    ESTADO_INTERNO_FALLBACK
+  );
+}
+
+/** Tipo de cotización a partir del código del catálogo TIP_NEC_COT. */
+export function tipoCotizacionDesdeCodigoMid(
+  codigo: string | null | undefined,
+): TipoCotizacion {
+  return TIPO_POR_CODIGO[(codigo ?? "").trim().toUpperCase()] ?? "SIN_CLASIFICAR";
+}
+
 /** Convierte una fecha `YYYY-MM-DD` (o ISO con esa fecha) a `dd/MM/yyyy`. */
 export function fechaMidADdMmYyyy(fecha: string | null | undefined): string | null {
   if (!fecha) {
@@ -98,9 +115,8 @@ export function mapearSolicitudListadoMid(
     apertura: fechaMidADdMmYyyy(item.FechaApertura),
     cierre: fechaMidADdMmYyyy(item.FechaCierre),
     dependencia,
-    tipoCotizacion: TIPO_POR_CODIGO[codigoTipo] ?? "SIN_CLASIFICAR",
-    estado:
-      ESTADO_INTERNO_POR_CODIGO[codigoEstado] ?? ESTADO_INTERNO_FALLBACK,
+    tipoCotizacion: tipoCotizacionDesdeCodigoMid(codigoTipo),
+    estado: estadoSolicitudDesdeCodigoMid(codigoEstado),
     estadoCatalogo: {
       codigo: codigoEstado || String(item.EstadoId),
       etiqueta: etiquetaEstado || "---",
