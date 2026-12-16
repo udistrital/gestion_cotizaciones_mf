@@ -130,6 +130,8 @@ export class PasoNecesidadComponent implements OnInit {
   private readonly modoLectura = signal(false);
   private readonly disparoCruce$ = new Subject<void>();
   private readonly disparoOpciones$ = new Subject<void>();
+  /** true si hay una necesidad restaurada pendiente de validar contra opciones. */
+  private necesidadRestauradaPendiente = false;
 
   /** Textos del banner según el estado del paso. */
   readonly banner = computed(() => {
@@ -236,7 +238,33 @@ export class PasoNecesidadComponent implements OnInit {
       .subscribe((opciones) => {
         this.opciones.set(opciones);
         this.cargandoOpciones.set(false);
+        if (this.necesidadRestauradaPendiente) {
+          this.necesidadRestauradaPendiente = false;
+          this.validarNecesidadRestaurada(opciones);
+        }
       });
+  }
+
+  /**
+   * Valida una necesidad restaurada de un borrador local contra las opciones
+   * reales de la unidad/vigencia. Si ya no pertenece al catálogo (por ejemplo,
+   * un borrador viejo con otra vigencia o unidad), se limpia para no lanzar un
+   * cruce inválido contra el mock de SICAPITAL.
+   */
+  private validarNecesidadRestaurada(
+    opciones: readonly NecesidadOpcion[],
+  ): void {
+    const controlNecesidad = this.control("numeroNecesidad");
+    const valor = String(controlNecesidad.value ?? "").trim();
+    if (!valor) {
+      return;
+    }
+    if (opciones.some((opcion) => opcion.valor === valor)) {
+      this.consultar();
+      return;
+    }
+    controlNecesidad.setValue("", { emitEvent: false });
+    this.reiniciarResultado();
   }
 
   ngOnInit(): void {
@@ -262,10 +290,9 @@ export class PasoNecesidadComponent implements OnInit {
       );
 
     // Restauración de borrador: los valores llegan sin pasar por el usuario.
+    // La necesidad se valida cuando llegan las opciones de la unidad/vigencia.
+    this.necesidadRestauradaPendiente = !!necesidad.value;
     this.solicitarOpciones();
-    if (necesidad.value) {
-      this.consultar();
-    }
   }
 
   /**
@@ -407,6 +434,22 @@ export class PasoNecesidadComponent implements OnInit {
     }
   }
 
+  /**
+   * Reabre el acuerdo marco cuando el solicitante intenta continuar sin
+   * haberlo aceptado. No abre un diálogo si ya está abierto ni si el acuerdo
+   * ya fue aceptado.
+   */
+  reabrirAcuerdoPendiente(): void {
+    if (this.soloLectura || this.vista() !== "cargado") {
+      return;
+    }
+    const acuerdo = this.resultado()?.acuerdoMarco;
+    if (!acuerdo || this.acuerdoAceptado() || this.dialogoAbierto()) {
+      return;
+    }
+    this.abrirDialogo(acuerdo);
+  }
+
   /** Reporta la incidencia al canal de soporte (no disponible en esta fase). */
   reportarMesaAyuda(): void {
     this.alerta.showAlert(
@@ -417,6 +460,7 @@ export class PasoNecesidadComponent implements OnInit {
 
   private alCambiarCriterio(): void {
     // Cambiar unidad o vigencia invalida la necesidad seleccionada.
+    this.necesidadRestauradaPendiente = false;
     this.control("numeroNecesidad").setValue("", { emitEvent: false });
     this.acuerdoAceptado.set(false);
     this.cambioAcuerdo.emit(false);
@@ -429,6 +473,10 @@ export class PasoNecesidadComponent implements OnInit {
     if (!criterios.unidadEjecutora || !criterios.vigencia) {
       this.opciones.set([]);
       this.cargandoOpciones.set(false);
+      if (this.necesidadRestauradaPendiente) {
+        this.necesidadRestauradaPendiente = false;
+        this.validarNecesidadRestaurada([]);
+      }
       return;
     }
     this.cargandoOpciones.set(true);

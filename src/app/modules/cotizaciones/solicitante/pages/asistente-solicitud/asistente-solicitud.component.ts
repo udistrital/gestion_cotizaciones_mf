@@ -91,7 +91,10 @@ import {
   pluralizarProveedores,
 } from "../../../models/revision.model";
 import type { ItemVerificacion } from "../../../models/revision.model";
-import { EstadoCruce } from "./paso-1-necesidad/paso-necesidad.component";
+import {
+  EstadoCruce,
+  PasoNecesidadComponent,
+} from "./paso-1-necesidad/paso-necesidad.component";
 import {
   minCaracteres,
   validadorCronograma,
@@ -222,6 +225,10 @@ export class AsistenteSolicitudComponent implements OnInit {
    * radicado), así que el paso 7 notifica el cambio de vista.
    */
   readonly vistaExitosa = signal(false);
+
+  /** Componente del paso 1; el armazón le pide reabrir el acuerdo marco. */
+  @ViewChild(PasoNecesidadComponent)
+  private pasoNecesidad?: PasoNecesidadComponent;
 
   /** Componente del paso 7; el asistente le delega el procesamiento. */
   @ViewChild(PasoRevisionComponent)
@@ -945,10 +952,12 @@ export class AsistenteSolicitudComponent implements OnInit {
    */
   get pasoValido(): boolean {
     if (this.pasoActual === PRIMER_PASO) {
+      // El acuerdo marco se exige al avanzar (continuar/irAlPaso), no para
+      // habilitar el botón: así el usuario puede pulsar Continuar y reabrir
+      // el modal si lo cerró sin aceptarlo.
       return (
         !!this.necesidadForm.valid &&
         this.estadoCruce() === "cargado" &&
-        this.acuerdoAceptado() &&
         this.opcionesUnidades().length > 0
       );
     }
@@ -1447,9 +1456,25 @@ export class AsistenteSolicitudComponent implements OnInit {
     return habiaDependenciaInvalida;
   }
 
+  /** true si existe un acuerdo marco pendiente de aceptar en el paso 1. */
+  private acuerdoMarcoPendiente(): boolean {
+    return (
+      this.pasoActual === PRIMER_PASO &&
+      !!this.resultadoCruce()?.acuerdoMarco &&
+      !this.acuerdoAceptado()
+    );
+  }
+
   /** Navega a cualquier paso dentro del rango del asistente. */
   irAlPaso(paso: number): void {
     if (paso < PRIMER_PASO || paso > ULTIMO_PASO) {
+      return;
+    }
+    if (
+      this.acuerdoMarcoPendiente() &&
+      paso > PRIMER_PASO
+    ) {
+      this.pasoNecesidad?.reabrirAcuerdoPendiente();
       return;
     }
     this.pasoActual = paso;
@@ -1470,6 +1495,10 @@ export class AsistenteSolicitudComponent implements OnInit {
    */
   async continuar(): Promise<void> {
     if (this.registrando()) {
+      return;
+    }
+    if (this.acuerdoMarcoPendiente()) {
+      this.pasoNecesidad?.reabrirAcuerdoPendiente();
       return;
     }
     if (!this.esEdicion) {
