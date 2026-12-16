@@ -8,10 +8,8 @@ import {
   OferentesService,
   OferentesServiceMock,
 } from "./services/oferentes.service";
-import {
-  SolicitudesService,
-  SolicitudesServiceMock,
-} from "./services/solicitudes.service";
+import { SolicitudesService } from "./services/solicitudes.service";
+import { SolicitudesServiceMid } from "./services/solicitudes-mid.service";
 import {
   EvaluacionService,
   EvaluacionServiceMock,
@@ -34,7 +32,8 @@ import {
   declarations: [EntradaCotizacionesComponent],
   imports: [CotizacionesRoutingModule],
   providers: [
-    { provide: SolicitudesService, useClass: SolicitudesServiceMock },
+    // El listado del solicitante sale del MID; el resto sigue simulado.
+    { provide: SolicitudesService, useClass: SolicitudesServiceMid },
     // Único punto de enlace del trámite de decisión (S-11) y de la validación
     // final (O-03).
     { provide: EvaluacionService, useClass: EvaluacionServiceMock },

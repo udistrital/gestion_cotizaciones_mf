@@ -136,7 +136,14 @@ const ACCIONES_SOLICITANTE: Partial<
     "oferentes",
     "cancelar",
   ],
-  "en-evaluacion": ["ver-detalle", "foro", "oferentes"],
+  // #34: también se puede cancelar en evaluación (además de declarar desierta).
+  "en-evaluacion": [
+    "ver-detalle",
+    "foro",
+    "oferentes",
+    "declarar-desierta",
+    "cancelar",
+  ],
   adjudicada: ["ver-detalle", "foro", "oferentes"],
   desierta: ["ver-detalle"],
   cancelada: ["ver-detalle"],
