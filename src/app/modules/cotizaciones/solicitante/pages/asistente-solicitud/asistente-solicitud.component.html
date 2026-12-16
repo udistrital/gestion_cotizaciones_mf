@@ -119,7 +119,10 @@
           </p>
         }
         <div [attr.inert]="pasoBloqueado(4) ? '' : null">
-          <paso-contratacion [form]="contratacionForm"></paso-contratacion>
+          <paso-contratacion
+            [form]="contratacionForm"
+            [numeroSolicitud]="contextoEdicion?.solicitud?.id ?? null"
+          ></paso-contratacion>
         </div>
       } @else if (pasoActual === 5) {
         @if (pasoBloqueado(5)) {
