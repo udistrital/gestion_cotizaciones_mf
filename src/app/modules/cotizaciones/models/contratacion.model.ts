@@ -37,6 +37,8 @@ export const FORMA_PAGO_CONTRAENTREGA = "contraentrega";
 export interface OpcionContratacion {
   readonly valor: string;
   readonly etiqueta: string;
+  /** ID numérico original del catálogo institucional. */
+  readonly idCatalogo?: number;
   /** Etiqueta abreviada para chips y avisos; si falta se usa `etiqueta`. */
   readonly corta?: string;
 }
@@ -53,6 +55,8 @@ export interface EtapaRequisito {
 export interface ParametroPago {
   /** Identificador interno (para el seguimiento de la tabla). */
   readonly id: string;
+  /** Identificador del registro persistido en el backend MID/CRUD. */
+  readonly idRemoto?: number;
   /** Hito o entregable que condiciona el desembolso. */
   readonly condicion: string;
   /** Porcentaje del valor pactado que se libera con la condición. */
