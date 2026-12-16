@@ -94,6 +94,10 @@ export interface GeneralDetalle {
   readonly responsable: ResponsableDetalle;
   readonly caracteristicas: CaracteristicasDetalle;
   readonly planAccion: PlanAccionDetalle;
+  /** Número de necesidad persistido en la solicitud. */
+  readonly numeroNecesidad?: string;
+  /** Justificación de selección persistida en la solicitud. */
+  readonly justificacionSeleccion?: string;
 }
 
 /* ── Pestaña 3: ítems solicitados (solo lectura) ─────────────────────────── */
@@ -371,9 +375,21 @@ export interface ProveedoresObjetivoDetalle {
  * pestaña no define un segundo modelo de documento, solo lo muestra en solo
  * lectura.
  */
+/** Referencia documental persistida y asociada a la solicitud raíz. */
+export interface DocumentoReferenciaDetalle {
+  readonly id: string;
+  readonly documentoId: number;
+  readonly nombre: string;
+  readonly tipo: string;
+  readonly fecha: string;
+  readonly autor: string;
+}
+
 export interface DocumentosDetalle {
   /** Anexos oficiales cargados por la institución. */
   readonly anexos: readonly AnexoSolicitud[];
+  /** Referencias documentales persistidas en el CRUD (sin binario). */
+  readonly referencias?: readonly DocumentoReferenciaDetalle[];
   /** Documentos exigidos al oferente al cotizar. */
   readonly requeridos: readonly DocumentoOferente[];
   /** Nota institucional sobre la obligatoriedad de los soportes. */

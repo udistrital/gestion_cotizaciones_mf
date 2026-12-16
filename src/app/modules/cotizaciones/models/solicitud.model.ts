@@ -94,6 +94,14 @@ export interface Solicitud {
    * no tiene versión en el MID.
    */
   readonly mid?: { readonly versionId: number; readonly solicitudId: number };
+  /** Id de la solicitud raíz (`mst_solicitud_cotizacion.id`) cuando viene del MID. */
+  readonly solicitudId?: number;
+  /** Id de la versión (`hist_mst_solicitud_cotizacion.id`) cuando viene del MID. */
+  readonly versionId?: number;
+  /** true si la versión consultada es la vigente; false si es histórica. */
+  readonly registroActual?: boolean;
+  /** true cuando la fila y su detalle provienen del MID real. */
+  readonly origenMid?: boolean;
 }
 
 /** Criterios del formulario de filtros de S-01. */

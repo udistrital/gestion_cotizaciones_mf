@@ -1,42 +1,29 @@
+import { Component, computed, inject } from "@angular/core";
 import {
-  Component,
-  DestroyRef,
-  computed,
-  effect,
-  inject,
-  signal,
-} from "@angular/core";
-import { HttpErrorResponse } from "@angular/common/http";
-import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
-import {
-  AnexoSolicitud,
   DocumentoOferente,
   etiquetaClasificacion,
+<<<<<<< HEAD
   etiquetaFormato,
   formatoPesoTotal,
   nombreArchivoVisible,
+=======
+>>>>>>> origin/feature/issue-105/integracion-consulta-solicitud-cotizacion
   resumirDocumentosOferente,
 } from "../../../../../models/documentos.model";
-import { DocumentosDetalle } from "../../../../../models/detalle-solicitud.model";
-import { SolicitudDetalle } from "../../../../../models/solicitud.model";
-import { formatoTamano } from "../../../../../models/items.model";
-import { DocumentosSolicitudService } from "../../../../../services/documentos-solicitud.service";
+import type {
+  DocumentoReferenciaDetalle,
+  DocumentosDetalle,
+} from "../../../../../models/detalle-solicitud.model";
+import type { SolicitudDetalle } from "../../../../../models/solicitud.model";
 import { SolicitudDetalleStore } from "../../solicitud-detalle.store";
 
 /**
  * Pestaña "Documentos" del detalle de una solicitud (S-03).
  *
- * Muestra en solo lectura el expediente documental: los anexos oficiales que
- * adjuntó la institución (sección 1) y la matriz de documentos que debe
- * presentar cada oferente al cotizar (sección 2).
- *
- * Los anexos y la matriz son los mismos del paso 6 del asistente (S-02), de
- * modo que no hay dos definiciones del mismo concepto. La solicitud la entrega
- * el armazón a través de `SolicitudDetalleStore`, así que la pestaña no repite
- * la petición.
- *
- * Ver y descargar consultan el MID documental con el número de negocio de la
- * solicitud; el UID físico del gestor no se expone a esta vista.
+ * Muestra en solo lectura las referencias documentales y la matriz de
+ * documentos requeridos que devuelve la consulta del MID. No consulta binarios
+ * ni usa la semilla simulada: si el archivo o sus metadatos no están
+ * disponibles, lo indica explícitamente.
  */
 @Component({
   selector: "app-pestana-documentos",
@@ -46,24 +33,23 @@ import { SolicitudDetalleStore } from "../../solicitud-detalle.store";
 })
 export class PestanaDocumentosComponent {
   private readonly store = inject(SolicitudDetalleStore);
-  private readonly servicioDocumentos = inject(DocumentosSolicitudService);
-  private readonly destroyRef = inject(DestroyRef);
 
   /** Solicitud resuelta por el armazón. */
   readonly solicitud = computed<SolicitudDetalle | null>(() =>
     this.store.solicitud(),
   );
 
-  /** Expediente documental; `null` cuando la solicitud aún no tiene soportes. */
+  /** Expediente documental persistido; `null` si no hay registros. */
   readonly documentos = computed<DocumentosDetalle | null>(
     () => this.solicitud()?.documentos ?? null,
   );
 
-  /** Anexos oficiales realmente asociados a la solicitud (sección 1). */
-  readonly anexos = signal<readonly AnexoSolicitud[]>([]);
-  readonly cargandoAnexos = signal(false);
+  /** Referencias documentales asociadas a la solicitud raíz. */
+  readonly referencias = computed<readonly DocumentoReferenciaDetalle[]>(
+    () => this.documentos()?.referencias ?? [],
+  );
 
-  /** Documentos exigidos al oferente (sección 2). */
+  /** Documentos exigidos al oferente (matriz documental). */
   readonly requeridos = computed<readonly DocumentoOferente[]>(
     () => this.documentos()?.requeridos ?? [],
   );
@@ -73,11 +59,9 @@ export class PestanaDocumentosComponent {
     resumirDocumentosOferente(this.requeridos()),
   );
 
-  /** Peso total legible de los anexos ("5.2 MB cargados"). */
-  readonly pesoTotal = computed(() => formatoPesoTotal(this.anexos()));
-
   /** Etiqueta legible de la clasificación de un requisito. */
   readonly etiquetaClasificacion = etiquetaClasificacion;
+<<<<<<< HEAD
 
   /** Identificador del anexo cuya consulta está en curso. */
   readonly descargando = signal<string | null>(null);
@@ -224,4 +208,6 @@ export class PestanaDocumentosComponent {
       ? error.message
       : "No fue posible consultar los anexos en el repositorio institucional.";
   }
+=======
+>>>>>>> origin/feature/issue-105/integracion-consulta-solicitud-cotizacion
 }
