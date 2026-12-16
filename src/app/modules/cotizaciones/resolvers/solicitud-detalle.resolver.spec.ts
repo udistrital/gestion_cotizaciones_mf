@@ -3,7 +3,9 @@ import { ActivatedRouteSnapshot, RouterStateSnapshot } from "@angular/router";
 import { firstValueFrom, of, throwError } from "rxjs";
 import { UserService } from "src/app/core/services/user.service";
 import type { SolicitudCotizacionDetalleData } from "../models/solicitud-cotizacion-detalle.model";
+import type { SolicitudDetalle } from "../models/solicitud.model";
 import { DependenciasService } from "../services/dependencias.service";
+import { SolicitudesService } from "../services/solicitudes.service";
 import {
   SolicitudCotizacionMidError,
   SolicitudCotizacionMidService,
@@ -34,6 +36,7 @@ describe("solicitudDetalleResolver", () => {
   };
 
   let mid: { obtenerDetalle: jest.Mock };
+  let servicioMock: { obtenerPorId: jest.Mock };
   let usuario: { getPersonaId: jest.Mock };
   let dependencias: { obtenerDependencias: jest.Mock };
 
@@ -52,6 +55,7 @@ describe("solicitudDetalleResolver", () => {
 
   beforeEach(() => {
     mid = { obtenerDetalle: jest.fn(() => of(detalle)) };
+    servicioMock = { obtenerPorId: jest.fn(() => of(null)) };
     usuario = { getPersonaId: jest.fn(() => Promise.resolve(100)) };
     dependencias = {
       obtenerDependencias: jest.fn(() =>
@@ -61,6 +65,7 @@ describe("solicitudDetalleResolver", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: SolicitudCotizacionMidService, useValue: mid },
+        { provide: SolicitudesService, useValue: servicioMock },
         { provide: UserService, useValue: usuario },
         { provide: DependenciasService, useValue: dependencias },
       ],
@@ -74,6 +79,7 @@ describe("solicitudDetalleResolver", () => {
     };
 
     expect(mid.obtenerDetalle).toHaveBeenCalledWith(20, 100);
+    expect(servicioMock.obtenerPorId).not.toHaveBeenCalled();
     expect(resultado.estado).toBe("ok");
     expect(resultado.solicitud).toMatchObject({
       solicitudId: 10,
@@ -83,9 +89,25 @@ describe("solicitudDetalleResolver", () => {
     });
   });
 
-  it("trata un Id no numérico como solicitud no encontrada sin llamar al MID", async () => {
-    const resultado = await firstValueFrom(ejecutar("abc"));
+  it("trata un Id no numérico inexistente en el mock como no encontrada sin llamar al MID", async () => {
+    const resultado = await firstValueFrom(ejecutar("SOL-2026-9999"));
     expect(resultado).toEqual({ estado: "no-encontrada" });
+    expect(servicioMock.obtenerPorId).toHaveBeenCalledWith("SOL-2026-9999");
+    expect(mid.obtenerDetalle).not.toHaveBeenCalled();
+  });
+
+  it("resuelve con el mock el detalle de una solicitud mockeada", async () => {
+    const mockSolicitud = {
+      id: "SOL-2026-0151",
+      titulo: "Solicitud de ejemplo",
+      estado: "enviada-proveedores",
+    } as unknown as SolicitudDetalle;
+    servicioMock.obtenerPorId.mockReturnValue(of(mockSolicitud));
+
+    const resultado = await firstValueFrom(ejecutar("SOL-2026-0151"));
+
+    expect(resultado).toEqual({ estado: "ok", solicitud: mockSolicitud });
+    expect(servicioMock.obtenerPorId).toHaveBeenCalledWith("SOL-2026-0151");
     expect(mid.obtenerDetalle).not.toHaveBeenCalled();
   });
 

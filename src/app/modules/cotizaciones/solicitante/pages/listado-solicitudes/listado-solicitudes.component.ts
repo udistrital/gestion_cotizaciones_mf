@@ -24,6 +24,7 @@ import {
 } from "../../../models/solicitud.model";
 import {
   CatalogosListadoMid,
+  estadoSolicitudDesdeCodigoMid,
   mapearSolicitudListadoMid,
 } from "../../../models/solicitud-cotizacion-listado.mapper";
 import { SolicitudCotizacionListadoFiltros } from "../../../models/solicitud-cotizacion-mid.model";
@@ -145,6 +146,7 @@ export class ListadoSolicitudesComponent implements OnInit {
 
   /** Mapas reales de catálogo para las opciones de filtro y las etiquetas de fila. */
   private readonly unidadesPorId = new Map<number, string>();
+  private readonly unidadesCodigoPorId = new Map<number, string>();
   private readonly dependenciasPorId = new Map<number, string>();
   private readonly estadosPorId = new Map<
     number,
@@ -196,8 +198,15 @@ export class ListadoSolicitudesComponent implements OnInit {
       .pipe(
         map((opciones) => {
           this.unidadesPorId.clear();
+          this.unidadesCodigoPorId.clear();
           const filtro = opciones.map((opcion) => {
             this.unidadesPorId.set(opcion.id, opcion.nombre);
+            if (opcion.codigo) {
+              this.unidadesCodigoPorId.set(
+                opcion.id,
+                opcion.codigo.trim().toUpperCase(),
+              );
+            }
             return { valor: String(opcion.id), etiqueta: opcion.nombre };
           });
           this.actualizarOpcionesFiltro(
@@ -350,6 +359,59 @@ export class ListadoSolicitudesComponent implements OnInit {
     return filtros;
   }
 
+  /**
+   * Traduce los criterios de la tabla al formato que espera la capa mock.
+   *
+   * El listado real envía Ids de catálogo y códigos; el mock usa códigos de
+   * unidad, estados internos y los valores `bienes`/`servicios`/`mixto`.
+   * La búsqueda se aplica localmente por título para mantener la misma regla
+   * del listado real.
+   */
+  private construirCriteriosMock(): Partial<FiltroSolicitudes> {
+    const criterios: Partial<FiltroSolicitudes> = {};
+    const vigencia = this.criterios.vigencia?.trim();
+    if (vigencia) {
+      criterios.vigencia = vigencia === "todas" ? "historico" : vigencia;
+    }
+    const unidad = this.criterios.unidadEjecutora?.trim();
+    if (unidad) {
+      const id = Number(unidad);
+      const codigo = this.unidadesCodigoPorId.get(id);
+      criterios.unidadEjecutora = codigo ?? unidad;
+    }
+    const estado = this.criterios.estado?.trim();
+    if (estado) {
+      const id = Number(estado);
+      const catalogo = this.estadosPorId.get(id);
+      if (catalogo?.codigo) {
+        criterios.estado = estadoSolicitudDesdeCodigoMid(catalogo.codigo);
+      }
+    }
+    const tipo = this.criterios.tipoCotizacion?.trim().toUpperCase();
+    if (tipo) {
+      const mapa: Readonly<Record<string, string>> = {
+        BIEN: "bienes",
+        SERVICIO: "servicios",
+        BIENES_SERVICIOS: "mixto",
+      };
+      criterios.tipoCotizacion = mapa[tipo] ?? this.criterios.tipoCotizacion;
+    }
+    return criterios;
+  }
+
+  /** Filas mock que cumplen la búsqueda por título de la tabla. */
+  private filtrarMockPorTitulo(
+    solicitudes: readonly Solicitud[],
+  ): readonly Solicitud[] {
+    const texto = this.criterios.busqueda?.trim().toLowerCase() ?? "";
+    if (!texto) {
+      return solicitudes;
+    }
+    return solicitudes.filter((solicitud) =>
+      solicitud.titulo.toLowerCase().includes(texto),
+    );
+  }
+
   cargar(): void {
     if (this.terceroId === null) {
       this.inicializar();
@@ -359,16 +421,30 @@ export class ListadoSolicitudesComponent implements OnInit {
     this.vista.set("cargando");
     this.mensajeError = "";
 
-    this.cargaActual = this.mid
-      .listarSolicitante(this.terceroId, this.construirFiltrosMid())
+    this.cargaActual = forkJoin({
+      real: this.mid.listarSolicitante(
+        this.terceroId,
+        this.construirFiltrosMid(),
+      ),
+      mock: this.servicio.listar(this.construirCriteriosMock(), 0, 1000),
+    })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (resultado) => {
+        next: ({ real, mock }) => {
           const catalogos = this.catalogosListado;
-          this.solicitudes = resultado.Data.map((fila) =>
+          const reales = real.Data.map((fila) =>
             mapearSolicitudListadoMid(fila, catalogos),
           );
-          this.total = resultado.Total;
+          const mockeadas = this.filtrarMockPorTitulo(mock.solicitudes);
+          const inicioPagina = this.pagina * this.porPagina;
+          const offsetMock = Math.max(0, inicioPagina - real.Total);
+          const espacioMock = Math.max(0, this.porPagina - reales.length);
+          const mockPagina = mockeadas.slice(
+            offsetMock,
+            offsetMock + espacioMock,
+          );
+          this.solicitudes = [...reales, ...mockPagina];
+          this.total = real.Total + mockeadas.length;
           this.vista.set("listo");
         },
         error: (error: unknown) => {
