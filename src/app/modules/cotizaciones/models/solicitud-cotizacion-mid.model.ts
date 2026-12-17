@@ -31,11 +31,35 @@ export interface SolicitudCotizacionCreacion {
   PlazoEjecucion?: string;
 }
 
-export interface SolicitudCotizacionActualizacion extends Omit<
-  SolicitudCotizacionCreacion,
-  "UsuarioCreacionId"
+export interface SolicitudCotizacionActualizacion extends Partial<
+  Omit<SolicitudCotizacionCreacion, "UsuarioCreacionId">
 > {
   UsuarioModificacionId: number;
+}
+
+/** Campos que se pueden enviar en un guardado parcial de borrador. */
+export interface CamposParcialesBorrador {
+  Vigencia?: number;
+  UnidadEjecutoraId?: number;
+  NumeroNecesidad?: string;
+  Titulo?: string;
+  Objetivo?: string;
+  Requisitos?: string;
+  Observaciones?: string;
+  PlazoEjecucion?: string;
+  OrdenadorGastoId?: number;
+  DependenciaSolicitanteId?: number;
+  DependenciaDestinoId?: number;
+  FechaApertura?: string;
+  FechaCierre?: string;
+  CriterioSeleccion?: string;
+  PlanAccion?: string;
+}
+
+/** Cuerpo de `POST /v1/solicitud/:id/cancelar`. */
+export interface SolicitudCotizacionCancelacion {
+  UsuarioModificacionId: number;
+  Justificacion: string;
 }
 
 /** Datos editables del paso 2 que viajan al MID. */
@@ -55,6 +79,43 @@ export interface SolicitudCotizacionData {
   VersionId?: number | null;
   EstadoId: number;
   Estado: string;
+}
+
+/** Filtros y paginación de `GET /v1/solicitudes-cotizacion/solicitante/:terceroId`. */
+export interface SolicitudCotizacionListadoFiltros {
+  vigencia?: number;
+  unidadEjecutora?: number;
+  estado?: number;
+  tipo?: string;
+  busqueda?: string;
+  pagina: number;
+  tamanio: number;
+}
+
+/** Fila del listado del MID. */
+export interface SolicitudCotizacionListadoItem {
+  Id: number;
+  SolicitudId?: number | null;
+  NumeroSolicitud?: string | null;
+  Vigencia?: number | null;
+  UnidadEjecutoraId?: number | null;
+  Titulo?: string | null;
+  FechaApertura?: string | null;
+  FechaCierre?: string | null;
+  DependenciaSolicitanteId?: number | null;
+  TipoBienServicioId?: number | null;
+  Tipo?: string | null;
+  EstadoId: number;
+  Estado?: string | null;
+  FechaModificacion?: string | null;
+}
+
+/** Contenido de `Data` en la respuesta del listado del MID. */
+export interface SolicitudCotizacionListadoData {
+  Total: number;
+  Pagina: number;
+  TamanioPagina: number;
+  Data: SolicitudCotizacionListadoItem[];
 }
 
 /** Envelope estándar de la OAS. */
@@ -136,6 +197,33 @@ export function construirActualizacionPaso2(
     CriterioSeleccion: datos.criterioSeleccion,
     PlanAccion: planAccion,
   };
+}
+
+/**
+ * Cuerpo del `PUT` parcial del borrador. Solo incluye los campos diligenciados:
+ * el MID conserva los omitidos, de modo que se puede guardar campo a campo.
+ */
+export function construirActualizacionParcialMid(
+  usuarioId: number,
+  campos: CamposParcialesBorrador,
+): SolicitudCotizacionActualizacion {
+  const payload: SolicitudCotizacionActualizacion = {
+    UsuarioModificacionId: usuarioId,
+  };
+  const asignar = (clave: keyof CamposParcialesBorrador, valor: string | number) => {
+    (payload as unknown as Record<string, string | number>)[clave] = valor;
+  };
+  for (const [clave, valor] of Object.entries(campos) as [
+    keyof CamposParcialesBorrador,
+    string | number | undefined,
+  ][]) {
+    if (typeof valor === "number" && Number.isFinite(valor) && valor > 0) {
+      asignar(clave, valor);
+    } else if (typeof valor === "string" && valor.trim() !== "") {
+      asignar(clave, valor);
+    }
+  }
+  return payload;
 }
 
 /** Cuerpo del `POST` cuando el paso 2 ya está diligenciado. */

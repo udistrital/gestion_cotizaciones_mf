@@ -392,6 +392,8 @@ export class PermisosSolicitudService {
       this.rol.tieneAlgunRol(ROLES_SOLICITANTE) &&
       (!!solicitud.decision ||
         solicitud.estado === "adjudicada" ||
+        solicitud.estado === "observaciones-adjudicacion" ||
+        solicitud.estado === "adjudicacion-confirmada" ||
         solicitud.estado === "desierta")
     );
   }
@@ -544,7 +546,7 @@ export class PermisosSolicitudService {
     return (
       this.rol.estaCargado() &&
       this.rol.tieneAlgunRol(ROLES_SOLICITANTE) &&
-      this.puede("oferentes", solicitud)
+      accionesComparadorPorRoles(this.rol.roles(), solicitud.estado).length > 0
     );
   }
 

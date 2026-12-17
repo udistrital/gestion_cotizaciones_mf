@@ -50,7 +50,7 @@ export const entradaCotizacionesGuard: CanActivateFn = async (_route, state) => 
     preferido === ROL_PROVEEDOR && puedeProveedor
       ? ["cotizaciones", "bandeja-solicitudes"]
       : preferido === ROL_ORDENADOR_DEL_GASTO && puedeOrdenador
-        ? ["cotizaciones", "validacion"]
+        ? ["cotizaciones", "bandeja-validacion"]
         : preferido &&
             ROLES_SOLICITANTE.includes(preferido) &&
             puedeSolicitante

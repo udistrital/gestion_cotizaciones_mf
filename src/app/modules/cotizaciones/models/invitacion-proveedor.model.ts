@@ -238,6 +238,8 @@ export function etiquetaTipoCotizacionProveedor(
       return "Servicio";
     case "BIEN_Y_SERVICIO":
       return "Bien y servicio";
+    case "SIN_CLASIFICAR":
+      return "Sin clasificar";
   }
 }
 

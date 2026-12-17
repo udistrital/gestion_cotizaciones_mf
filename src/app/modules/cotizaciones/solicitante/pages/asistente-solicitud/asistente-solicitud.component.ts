@@ -12,7 +12,6 @@ import {
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { FormBuilder, FormGroup, Validators } from "@angular/forms";
-import { MatDialog } from "@angular/material/dialog";
 import { Router } from "@angular/router";
 import { debounceTime, firstValueFrom } from "rxjs";
 import { AlertService } from "src/app/shared/services/alert.service";
@@ -27,6 +26,8 @@ import {
   SolicitudCotizacionMidService,
 } from "../../../services/solicitud-cotizacion-mid.service";
 import {
+  CamposParcialesBorrador,
+  construirActualizacionParcialMid,
   construirActualizacionPaso1,
   construirActualizacionPaso2,
   construirCreacionConPaso2,
@@ -36,10 +37,7 @@ import {
   SolicitudCotizacionData,
 } from "../../../models/solicitud-cotizacion-mid.model";
 import { textoPlanoDesdeHtml } from "src/app/shared/utils/texto-plano";
-import {
-  BorradorSolicitudNueva,
-  BorradorSolicitudService,
-} from "../../../services/borrador-solicitud.service";
+import { BorradorSolicitudService } from "../../../services/borrador-solicitud.service";
 import { CalendarioFestivosService } from "../../../services/calendario-festivos.service";
 import type {
   ContextoEdicionSolicitud,
@@ -47,17 +45,10 @@ import type {
   ModoEdicionSolicitud,
   ResumenDiferencias,
   ResultadoGuardadoSolicitud,
-  VersionEdicionSolicitud,
 } from "../../../models/edicion-solicitud.model";
 import { DiferenciasSolicitudService } from "../../../services/diferencias-solicitud.service";
-import { EdicionSolicitudService } from "../../../services/edicion-solicitud.service";
 import { ReglasEdicionSolicitudService } from "../../../services/reglas-edicion-solicitud.service";
 import { SolicitudesService } from "../../../services/solicitudes.service";
-import {
-  DialogoDescartarComponent,
-  type DialogoDescartarDatos,
-  type ResultadoDescartar,
-} from "../../../components/dialogo-descartar/dialogo-descartar.component";
 import { ResultadoCruce, formatoCop } from "../../../models/necesidad.model";
 import { aniosDelRango } from "../../../models/calendario.model";
 import {
@@ -65,7 +56,6 @@ import {
   diasHabilesEntre,
   formatoFechaLarga,
 } from "../../../models/datos-generales.model";
-import { Solicitud } from "../../../models/solicitud.model";
 import { OpcionDependencia } from "../../../models/dependencia.model";
 import { ItemSolicitud, resumirItems } from "../../../models/items.model";
 import {
@@ -91,7 +81,10 @@ import {
   pluralizarProveedores,
 } from "../../../models/revision.model";
 import type { ItemVerificacion } from "../../../models/revision.model";
-import { EstadoCruce } from "./paso-1-necesidad/paso-necesidad.component";
+import {
+  EstadoCruce,
+  PasoNecesidadComponent,
+} from "./paso-1-necesidad/paso-necesidad.component";
 import {
   minCaracteres,
   validadorCronograma,
@@ -155,10 +148,8 @@ export class AsistenteSolicitudComponent implements OnInit {
   readonly diferencias = signal<ResumenDiferencias>({ grupos: [], total: 0 });
 
   private readonly reglas = inject(ReglasEdicionSolicitudService);
-  private readonly edicionDraft = inject(EdicionSolicitudService);
   private readonly diferenciasSvc = inject(DiferenciasSolicitudService);
   private readonly solicitudes = inject(SolicitudesService);
-  private readonly dialog = inject(MatDialog);
   private readonly usuario = inject(UserService);
   private readonly catalogos = inject(RegistroPersonaJuridicaCatalogosService);
   private readonly mid = inject(SolicitudCotizacionMidService);
@@ -182,9 +173,6 @@ export class AsistenteSolicitudComponent implements OnInit {
 
   /** Resultado del cruce del paso 1; alimenta las tarjetas de solo lectura del paso 2. */
   readonly resultadoCruce = signal<ResultadoCruce | null>(null);
-
-  /** true cuando al entrar había un borrador persistido en el equipo. */
-  readonly borradorRestaurado = signal(false);
 
   /** Catálogo `UND_EJEC_COT` cargado desde Parámetros. */
   readonly unidadesEjecutoras = signal<readonly OpcionCatalogo[]>([]);
@@ -223,14 +211,18 @@ export class AsistenteSolicitudComponent implements OnInit {
    */
   readonly vistaExitosa = signal(false);
 
+  /** Componente del paso 1; el armazón le pide reabrir el acuerdo marco. */
+  @ViewChild(PasoNecesidadComponent)
+  private pasoNecesidad?: PasoNecesidadComponent;
+
   /** Componente del paso 7; el asistente le delega el procesamiento. */
   @ViewChild(PasoRevisionComponent)
   private pasoRevision?: PasoRevisionComponent;
 
   /** Textos del bloque de estado de la barra de acciones. */
-  readonly estadoMensaje = signal("Borrador de solicitud autoguardado");
+  readonly estadoMensaje = signal("Borrador sin guardar");
   readonly estadoDetalle = signal(
-    "Los cambios se guardan automáticamente en este equipo · Sesión cifrada SSL 256-bit Universidad Distrital",
+    "Pulse Guardar Borrador para persistir los cambios en el sistema",
   );
 
   constructor(
@@ -411,15 +403,19 @@ export class AsistenteSolicitudComponent implements OnInit {
     return "";
   }
 
-  /** Carga la fotografía editable (borrador local o expediente) en el formulario. */
+  /** Carga la fotografía editable del expediente en el formulario. */
   private hidratarEdicion(): void {
     const contexto = this.contextoEdicion;
     if (!contexto) {
       return;
     }
 
-    const borrador = this.edicionDraft.cargar(contexto.solicitud.id);
-    const datos = borrador?.datos ?? contexto.valores;
+    const datos = contexto.valores;
+
+    if (contexto.solicitud.origenMid && contexto.solicitud.mid) {
+      this.versionId.set(contexto.solicitud.mid.versionId);
+      this.solicitudId.set(contexto.solicitud.mid.solicitudId);
+    }
 
     this.asistenteForm.patchValue({
       necesidad: datos.necesidad,
@@ -430,29 +426,23 @@ export class AsistenteSolicitudComponent implements OnInit {
       documentos: datos.documentos,
     });
 
+    if (
+      contexto.solicitud.origenMid &&
+      this.dependencias().length > 0
+    ) {
+      this.normalizarDependencias(this.dependencias());
+    }
+
     this.resultadoCruce.set(datos.resultadoCruce);
     this.estadoCruce.set("cargado");
     this.acuerdoAceptado.set(true);
 
-    const paso = borrador?.currentStep ?? SEGUNDO_PASO;
-    this.pasoActual = Math.min(ULTIMO_PASO, Math.max(PRIMER_PASO, paso));
+    this.pasoActual = SEGUNDO_PASO;
     this.pasoAlcanzado = ULTIMO_PASO;
-    this.borradorRestaurado.set(!!borrador);
-
-    if (borrador) {
-      const guardado = new Date(borrador.savedAt);
-      this.estadoMensaje.set("Borrador de la edición restaurado");
-      this.estadoDetalle.set(
-        isNaN(guardado.getTime())
-          ? "Última edición desconocida · Sesión cifrada SSL 256-bit"
-          : `Última edición: ${guardado.toLocaleString("es-CO")} · Sesión cifrada SSL 256-bit`,
-      );
-    } else {
-      this.estadoMensaje.set("Edición en curso");
-      this.estadoDetalle.set(
-        "Los cambios se guardan automáticamente en este equipo · Sesión cifrada SSL 256-bit Universidad Distrital",
-      );
-    }
+    this.estadoMensaje.set("Edición en curso");
+    this.estadoDetalle.set(
+      "Los cambios se guardan en el sistema al pulsar Guardar avance",
+    );
 
     this.aplicarBloqueos();
     this.actualizarDiferencias();
@@ -510,21 +500,22 @@ export class AsistenteSolicitudComponent implements OnInit {
       "resultadoCruce"
     >;
 
+    const esMid = !!this.contextoEdicion?.solicitud.origenMid;
     return {
       necesidad,
-      // Los selectores guardan el `Id` de Oikos, pero la fotografía editable
-      // (mock) persiste la etiqueta visible: es la que pintan el detalle, el
-      // listado y el comparador de diferencias. El `Id` real viajará al
-      // backend cuando exista la capa HTTP.
-      datosGenerales: {
-        ...datosGenerales,
-        dependenciaSolicitante: this.etiquetaDependencia(
-          datosGenerales.dependenciaSolicitante,
-        ),
-        dependenciaDestino: this.etiquetaDependencia(
-          datosGenerales.dependenciaDestino,
-        ),
-      },
+      // El mock conserva la etiqueta visible de la dependencia; la edición
+      // real mantiene los Ids para poder persistir cambios parciales.
+      datosGenerales: esMid
+        ? datosGenerales
+        : {
+            ...datosGenerales,
+            dependenciaSolicitante: this.etiquetaDependencia(
+              datosGenerales.dependenciaSolicitante,
+            ),
+            dependenciaDestino: this.etiquetaDependencia(
+              datosGenerales.dependenciaDestino,
+            ),
+          },
       items,
       contratacion,
       proveedores,
@@ -556,46 +547,180 @@ export class AsistenteSolicitudComponent implements OnInit {
     );
   }
 
-  /** Persiste el avance de la edición en el borrador local de la solicitud. */
-  private guardarBorradorEdicion(automatico = false): void {
-    const contexto = this.contextoEdicion;
-    if (!contexto) {
-      return;
-    }
-
-    if (
-      !this.edicionDraft.guardar(
-        contexto.solicitud.id,
-        this.datosEdicionActuales(),
-        this.pasoActual,
-      )
-    ) {
-      this.estadoMensaje.set("No fue posible guardar el avance de la edición");
-      this.estadoDetalle.set(
-        "El almacenamiento del navegador no está disponible; continúe sin autoguardado.",
-      );
-      return;
-    }
-
-    const hora = new Date().toLocaleTimeString("es-CO", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    this.estadoMensaje.set(
-      automatico
-        ? "Cambios de la edición autoguardados"
-        : "Avance de la edición guardado",
-    );
-    this.estadoDetalle.set(
-      `Hoy a las ${hora} · Sesión cifrada SSL 256-bit Universidad Distrital`,
-    );
-
-    if (!automatico) {
+  /** Identificador del usuario autenticado, o null si la sesión no lo trae. */
+  private async usuarioIdSesion(): Promise<number | null> {
+    let usuarioId: number;
+    try {
+      usuarioId = await this.usuario.getPersonaId();
+    } catch {
       void this.alerta.showAlert(
-        "Avance guardado",
-        "Los cambios diligenciados quedan guardados en este equipo. La solicitud se actualiza cuando guarde los cambios desde el paso 7.",
+        "Sesión no identificada",
+        "No fue posible identificar al usuario de la sesión. Inicie sesión nuevamente.",
       );
+      return null;
     }
+    if (!Number.isSafeInteger(usuarioId) || usuarioId <= 0) {
+      void this.alerta.showAlert(
+        "Sesión no identificada",
+        "El identificador del usuario de la sesión no es válido.",
+      );
+      return null;
+    }
+    return usuarioId;
+  }
+
+  /** Campos diligenciados que viajan en el guardado parcial del borrador. */
+  private camposParcialesBorrador(): CamposParcialesBorrador {
+    const necesidad = this.necesidadForm.getRawValue() as {
+      unidadEjecutora?: string;
+      vigencia?: string;
+      numeroNecesidad?: string;
+    };
+    const general = this.datosGeneralesForm.getRawValue() as {
+      dependenciaSolicitante?: number | string | null;
+      dependenciaDestino?: number | string | null;
+      fechaApertura?: string;
+      fechaCierre?: string;
+      criterioSeleccion?: string;
+      planAccion?: string;
+    };
+    const campos: CamposParcialesBorrador = {};
+
+    const vigencia = Number(necesidad.vigencia);
+    if (Number.isSafeInteger(vigencia) && vigencia > 0) {
+      campos.Vigencia = vigencia;
+    }
+    const unidadValor = String(necesidad.unidadEjecutora ?? "").trim();
+    const unidad = this.unidadesEjecutoras().find(
+      (opcion) =>
+        (opcion.codigo ?? String(opcion.id)) === unidadValor ||
+        String(opcion.id) === unidadValor,
+    );
+    if (unidad) {
+      campos.UnidadEjecutoraId = unidad.id;
+    }
+    const numeroNecesidad = String(necesidad.numeroNecesidad ?? "").trim();
+    if (numeroNecesidad) {
+      campos.NumeroNecesidad = numeroNecesidad;
+    }
+
+    const cruce = this.resultadoCruce();
+    if (cruce) {
+      if (cruce.solicitud.titulo.trim()) {
+        campos.Titulo = cruce.solicitud.titulo;
+      }
+      const caracteristicas = cruce.caracteristicas;
+      if (caracteristicas.objetivo?.trim()) {
+        campos.Objetivo = caracteristicas.objetivo;
+      }
+      if (caracteristicas.requisitos?.trim()) {
+        campos.Requisitos = caracteristicas.requisitos;
+      }
+      if (caracteristicas.observaciones?.trim()) {
+        campos.Observaciones = caracteristicas.observaciones;
+      }
+      if (caracteristicas.plazoEjecucion?.trim()) {
+        campos.PlazoEjecucion = caracteristicas.plazoEjecucion;
+      }
+      const ordenador = cruce.responsable.ordenadorGastoId;
+      if (Number.isSafeInteger(ordenador) && ordenador > 0) {
+        campos.OrdenadorGastoId = ordenador;
+      }
+    }
+
+    const enteroPositivo = (valor: unknown): number | null => {
+      const numero = Number(valor);
+      return Number.isSafeInteger(numero) && numero > 0 ? numero : null;
+    };
+    const dependenciaSolicitante = enteroPositivo(
+      general.dependenciaSolicitante,
+    );
+    if (dependenciaSolicitante !== null) {
+      campos.DependenciaSolicitanteId = dependenciaSolicitante;
+    }
+    const dependenciaDestino = enteroPositivo(general.dependenciaDestino);
+    if (dependenciaDestino !== null) {
+      campos.DependenciaDestinoId = dependenciaDestino;
+    }
+    const fechaIso = (valor: unknown): string | null => {
+      const texto = String(valor ?? "").trim();
+      return /^\d{4}-\d{2}-\d{2}$/.test(texto) ? texto : null;
+    };
+    const apertura = fechaIso(general.fechaApertura);
+    if (apertura) {
+      campos.FechaApertura = apertura;
+    }
+    const cierre = fechaIso(general.fechaCierre);
+    if (cierre) {
+      campos.FechaCierre = cierre;
+    }
+    const criterio = String(general.criterioSeleccion ?? "");
+    if (textoPlanoDesdeHtml(criterio).trim()) {
+      campos.CriterioSeleccion = criterio;
+    }
+    const plan = String(general.planAccion ?? "");
+    if (textoPlanoDesdeHtml(plan).trim()) {
+      campos.PlanAccion = plan;
+    }
+    return campos;
+  }
+
+  /** Persiste en el MID un subconjunto de campos de la solicitud. */
+  private async guardarParcialMid(mostrarAlerta: boolean): Promise<boolean> {
+    if (this.registrando()) {
+      return false;
+    }
+    const version = this.versionId();
+    if (version === null) {
+      void this.alerta.showAlert(
+        "Borrador no creado",
+        "Complete el paso 1 y pulse Continuar para crear el borrador en el sistema.",
+      );
+      return false;
+    }
+    this.registrando.set(true);
+    try {
+      const usuarioId = await this.usuarioIdSesion();
+      if (usuarioId === null) {
+        return false;
+      }
+      const data = await firstValueFrom(
+        this.mid.actualizar(
+          version,
+          construirActualizacionParcialMid(
+            usuarioId,
+            this.camposParcialesBorrador(),
+          ),
+        ),
+      );
+      this.aplicarRespuestaMid(data);
+      this.marcarSincronizado();
+      if (mostrarAlerta) {
+        void this.alerta.showAlert(
+          "Borrador guardado",
+          "Los cambios diligenciados quedan guardados en el sistema.",
+        );
+      }
+      return true;
+    } catch (error) {
+      this.mostrarErrorMid(error, "No fue posible guardar el borrador");
+      return false;
+    } finally {
+      this.registrando.set(false);
+    }
+  }
+
+  /** Guarda el avance de la edición en el MID cuando la solicitud es real. */
+  private async guardarAvanceEdicion(): Promise<boolean> {
+    if (this.contextoEdicion?.solicitud.origenMid) {
+      this.errorGuardado.set("");
+      return this.guardarParcialMid(true);
+    }
+    this.estadoMensaje.set("Avance de la edición en memoria");
+    this.estadoDetalle.set(
+      "Los borradores de ejemplo no se persisten en base de datos",
+    );
+    return true;
   }
 
   /**
@@ -617,6 +742,12 @@ export class AsistenteSolicitudComponent implements OnInit {
     // puede no haber alcanzado a reflejar el último cambio antes de pulsar.
     this.actualizarDiferencias();
     this.errorGuardado.set("");
+
+    if (contexto.solicitud.origenMid) {
+      // En el borrador real el avance se persiste parcialmente en el MID.
+      void this.guardarParcialMid(true);
+      return;
+    }
 
     if (this.sinCambios) {
       this.errorGuardado.set(
@@ -644,7 +775,6 @@ export class AsistenteSolicitudComponent implements OnInit {
       .subscribe({
         next: (resultado) => {
           this.guardando.set(false);
-          this.edicionDraft.eliminar(contexto.solicitud.id);
           this.guardado.emit(resultado);
         },
         error: (error: Error) => {
@@ -657,92 +787,9 @@ export class AsistenteSolicitudComponent implements OnInit {
       });
   }
 
-  /** Abre la confirmación de descarte de los cambios de la edición. */
-  abrirDescartar(): void {
-    const contexto = this.contextoEdicion;
-    const modo = this.modoEdicion;
-    if (!contexto || !modo) {
-      return;
-    }
-
-    this.solicitudes
-      .historialVersiones(contexto.solicitud.id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (versiones) => this.abrirDialogoDescarte(versiones),
-        error: (error: Error) => {
-          void this.alerta.showAlert(
-            "No fue posible consultar las versiones",
-            error.message ||
-              "Vuelva al detalle e intente de nuevo el descarte de la edición.",
-          );
-        },
-      });
-  }
-
-  /**
-   * Muestra el diálogo de descarte con las versiones guardadas.
-   *
-   * El usuario puede conservar la versión vigente (solo se descarta el avance
-   * sin guardar) o volver a una anterior; en ese caso la capa de datos restaura
-   * la fotografía, la fila y la bitácora de esa versión.
-   */
-  private abrirDialogoDescarte(
-    versiones: readonly VersionEdicionSolicitud[],
-  ): void {
-    const contexto = this.contextoEdicion;
-    if (!contexto) {
-      return;
-    }
-
-    this.dialog
-      .open<
-        DialogoDescartarComponent,
-        DialogoDescartarDatos,
-        ResultadoDescartar
-      >(DialogoDescartarComponent, {
-        data: {
-          solicitudId: contexto.solicitud.id,
-          modo: this.modoEdicion ?? "completa",
-          diferencias: this.diferencias(),
-          versiones,
-        },
-        width: "680px",
-        maxWidth: "96vw",
-        autoFocus: ".dialogo__seguir",
-      })
-      .afterClosed()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((resultado) => {
-        if (!resultado) {
-          return;
-        }
-        if (!resultado.version) {
-          this.edicionDraft.eliminar(contexto.solicitud.id);
-          this.descartado.emit();
-          return;
-        }
-        this.solicitudes
-          .revertirEdicion(contexto.solicitud.id, resultado.version)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe({
-            next: () => {
-              this.edicionDraft.eliminar(contexto.solicitud.id);
-              void this.alerta.showSuccessAlert(
-                `La solicitud volvió a la versión ${resultado.version}. Los cambios guardados posteriores se descartaron.`,
-                "Versión restaurada",
-              );
-              this.descartado.emit();
-            },
-            error: (error: Error) => {
-              void this.alerta.showAlert(
-                "No fue posible restaurar la versión",
-                error.message ||
-                  "Los cambios de la edición se conservan; intente nuevamente.",
-              );
-            },
-          });
-      });
+  /** Sale de la edición sin guardar y vuelve al detalle de la solicitud. */
+  salirEdicion(): void {
+    this.descartado.emit();
   }
 
   ngOnInit(): void {
@@ -788,23 +835,27 @@ export class AsistenteSolicitudComponent implements OnInit {
       });
     // La hidratación ocurre antes de que los pasos se instancien (el
     // `ngOnInit` del padre corre antes del de sus hijos), así que el paso 1 ya
-    // encuentra los valores del expediente o del borrador restaurado.
+    // encuentra los valores del expediente.
     if (this.esEdicion) {
       this.hidratarEdicion();
     } else {
-      this.restaurarBorrador();
+      // La creación siempre arranca desde cero; cualquier borrador anterior
+      // quedó eliminado del almacenamiento local.
+      this.borrador.eliminar();
+      this.estadoMensaje.set("Borrador sin guardar");
+      this.estadoDetalle.set(
+        "Pulse Guardar Borrador para persistir los cambios en el sistema",
+      );
     }
 
     this.asistenteForm.valueChanges
       .pipe(debounceTime(800), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
-        if (this.esEdicion) {
-          this.errorGuardado.set("");
-          this.guardarBorradorEdicion(true);
-          this.actualizarDiferencias();
+        if (!this.esEdicion) {
           return;
         }
-        this.guardarBorrador(true);
+        this.errorGuardado.set("");
+        this.actualizarDiferencias();
       });
 
     // Las fechas del cronograma determinan los años del calendario: al
@@ -945,10 +996,12 @@ export class AsistenteSolicitudComponent implements OnInit {
    */
   get pasoValido(): boolean {
     if (this.pasoActual === PRIMER_PASO) {
+      // El acuerdo marco se exige al avanzar (continuar/irAlPaso), no para
+      // habilitar el botón: así el usuario puede pulsar Continuar y reabrir
+      // el modal si lo cerró sin aceptarlo.
       return (
         !!this.necesidadForm.valid &&
         this.estadoCruce() === "cargado" &&
-        this.acuerdoAceptado() &&
         this.opcionesUnidades().length > 0
       );
     }
@@ -1447,9 +1500,25 @@ export class AsistenteSolicitudComponent implements OnInit {
     return habiaDependenciaInvalida;
   }
 
+  /** true si existe un acuerdo marco pendiente de aceptar en el paso 1. */
+  private acuerdoMarcoPendiente(): boolean {
+    return (
+      this.pasoActual === PRIMER_PASO &&
+      !!this.resultadoCruce()?.acuerdoMarco &&
+      !this.acuerdoAceptado()
+    );
+  }
+
   /** Navega a cualquier paso dentro del rango del asistente. */
   irAlPaso(paso: number): void {
     if (paso < PRIMER_PASO || paso > ULTIMO_PASO) {
+      return;
+    }
+    if (
+      this.acuerdoMarcoPendiente() &&
+      paso > PRIMER_PASO
+    ) {
+      this.pasoNecesidad?.reabrirAcuerdoPendiente();
       return;
     }
     this.pasoActual = paso;
@@ -1472,6 +1541,10 @@ export class AsistenteSolicitudComponent implements OnInit {
     if (this.registrando()) {
       return;
     }
+    if (this.acuerdoMarcoPendiente()) {
+      this.pasoNecesidad?.reabrirAcuerdoPendiente();
+      return;
+    }
     if (!this.esEdicion) {
       if (this.pasoActual === PRIMER_PASO) {
         if (!(await this.sincronizarPaso1())) {
@@ -1487,10 +1560,8 @@ export class AsistenteSolicitudComponent implements OnInit {
     this.pasoAlcanzado = Math.max(this.pasoAlcanzado, this.pasoActual);
     if (this.esEdicion) {
       this.actualizarDiferencias();
-      this.guardarBorradorEdicion(true);
       return;
     }
-    this.guardarBorrador(true);
   }
 
   /**
@@ -1523,8 +1594,6 @@ export class AsistenteSolicitudComponent implements OnInit {
               ),
             );
       this.aplicarRespuestaMid(data);
-      this.guardarBorrador(true);
-      this.actualizarFilaListado(contexto);
       this.marcarSincronizado();
       return true;
     } catch (error) {
@@ -1567,8 +1636,6 @@ export class AsistenteSolicitudComponent implements OnInit {
               ),
             );
       this.aplicarRespuestaMid(data);
-      this.guardarBorrador(true);
-      this.actualizarFilaListado(contexto);
       this.marcarSincronizado();
       return true;
     } catch (error) {
@@ -1662,9 +1729,9 @@ export class AsistenteSolicitudComponent implements OnInit {
   }
 
   private marcarSincronizado(): void {
-    this.estadoMensaje.set("Solicitud sincronizada con el sistema");
+    this.estadoMensaje.set("Borrador guardado en el sistema");
     this.estadoDetalle.set(
-      "Borrador registrado en estado BORRADOR · Sesión cifrada SSL 256-bit Universidad Distrital",
+      "Cambios parciales persistidos en estado BORRADOR · Sesión cifrada SSL 256-bit Universidad Distrital",
     );
   }
 
@@ -1676,68 +1743,6 @@ export class AsistenteSolicitudComponent implements OnInit {
     this.estadoMensaje.set("No fue posible sincronizar el borrador");
     this.estadoDetalle.set(mensaje);
     void this.alerta.showAlert(titulo, mensaje);
-  }
-
-  /** Refleja el borrador en la tabla mock del listado. */
-  private actualizarFilaListado(contexto: ContextoPaso1Mid): void {
-    const version = this.versionId();
-    const solicitudMid = this.solicitudId();
-    if (version === null || solicitudMid === null) {
-      return;
-    }
-    const datos = this.datosGeneralesForm.getRawValue() as {
-      dependenciaSolicitante?: number | null;
-      fechaApertura?: string;
-      fechaCierre?: string;
-    };
-    const dependencia =
-      this.dependencias().find(
-        (opcion) => opcion.valor === datos.dependenciaSolicitante,
-      )?.etiqueta ??
-      contexto.cruce.presupuesto.disponibilidades[0]?.dependencia ??
-      "";
-    const unidad = String(
-      this.necesidadForm.get("unidadEjecutora")?.value ?? "",
-    );
-    const fila: Solicitud = {
-      id: `SOL-${contexto.cruce.necesidad.vigencia}-${1000 + version}`,
-      vigencia: contexto.cruce.necesidad.vigencia,
-      unidadEjecutora: unidad,
-      titulo: contexto.cruce.solicitud.titulo,
-      apertura: this.fechaListado(datos.fechaApertura),
-      cierre: this.fechaListado(datos.fechaCierre),
-      dependencia,
-      // El tipo definitivo lo fija la clasificación de los ítems (paso 3).
-      tipoCotizacion: "BIEN",
-      estado: "borrador",
-      version: "v1.0",
-      mid: { versionId: version, solicitudId: solicitudMid },
-    };
-    this.solicitudes.registrarBorradorCreado(fila);
-  }
-
-  private fechaListado(valor: string | undefined): string | null {
-    if (!valor || !/^\d{4}-\d{2}-\d{2}$/.test(valor)) {
-      return null;
-    }
-    const [anio, mes, dia] = valor.split("-");
-    return `${dia}/${mes}/${anio}`;
-  }
-
-  /** Sincroniza el botón "Guardar Borrador" cuando el paso está completo. */
-  private async sincronizarBorradorManual(): Promise<void> {
-    if (this.esEdicion) {
-      return;
-    }
-    if (this.pasoActual === PRIMER_PASO) {
-      if (this.pasoValido) {
-        await this.sincronizarPaso1();
-      }
-      return;
-    }
-    if (this.pasoActual === SEGUNDO_PASO && this.datosGeneralesForm.valid) {
-      await this.sincronizarPaso2();
-    }
   }
 
   /** Revalida el paso 3 tras una actualización de ítems desde su componente. */
@@ -1755,7 +1760,7 @@ export class AsistenteSolicitudComponent implements OnInit {
       return;
     }
     if (this.esEdicion) {
-      this.abrirDescartar();
+      this.salirEdicion();
       return;
     }
     void this.router.navigate(["cotizaciones", "solicitudes"]);
@@ -1829,7 +1834,6 @@ export class AsistenteSolicitudComponent implements OnInit {
       radicado: radicacion.numeroCotizacion,
       radicada: true,
     });
-    this.guardarBorrador(true);
   }
 
   /** Sincroniza la vista del paso 7 (revisión ↔ éxito). */
@@ -1856,120 +1860,32 @@ export class AsistenteSolicitudComponent implements OnInit {
     this.cargarCalendario();
   }
 
-  guardarBorrador(automatico = false): void {
+  /**
+   * Guarda el borrador en el MID.
+   *
+   * En creación, la primera vez crea la solicitud con los mínimos del paso 1
+   * (POST) y después cada pulsación envía un PUT parcial con los campos
+   * diligenciados. En edición de un borrador real guarda el avance sobre la
+   * misma versión. No se usa almacenamiento local.
+   */
+  async guardarBorrador(): Promise<void> {
+    if (this.registrando()) {
+      return;
+    }
     if (this.esEdicion) {
-      this.guardarBorradorEdicion(automatico);
+      await this.guardarAvanceEdicion();
       return;
     }
-
-    const versionId = this.versionId();
-    const solicitudId = this.solicitudId();
-    const borrador: BorradorSolicitudNueva = {
-      version: 1,
-      currentStep: this.pasoActual,
-      savedAt: new Date().toISOString(),
-      formValue: this.asistenteForm.getRawValue() as Record<string, unknown>,
-      ...(versionId !== null && solicitudId !== null
-        ? { mid: { versionId, solicitudId } }
-        : {}),
-    };
-
-    if (!this.borrador.guardar(borrador)) {
-      this.estadoMensaje.set("No fue posible guardar el borrador");
-      this.estadoDetalle.set(
-        "El almacenamiento del navegador no está disponible; continúe sin autoguardado.",
-      );
+    if (this.versionId() === null) {
+      const ok = await this.sincronizarPaso1();
+      if (ok) {
+        void this.alerta.showAlert(
+          "Borrador guardado",
+          "La solicitud quedó registrada en estado Borrador en el sistema.",
+        );
+      }
       return;
     }
-
-    const hora = new Date().toLocaleTimeString("es-CO", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-    this.estadoMensaje.set(
-      automatico
-        ? "Borrador de solicitud autoguardado"
-        : "Borrador de solicitud guardado",
-    );
-    this.estadoDetalle.set(
-      `Hoy a las ${hora} · Sesión cifrada SSL 256-bit Universidad Distrital`,
-    );
-
-    if (!automatico) {
-      void this.alerta.showAlert(
-        "Borrador guardado",
-        "Puede cerrar el asistente y retomarlo más tarde: el avance y los datos diligenciados quedan guardados en este equipo.",
-      );
-      void this.sincronizarBorradorManual();
-    }
-  }
-
-  /** Borra el borrador restaurado y vuelve al estado inicial del paso 1. */
-  descartarBorrador(): void {
-    this.borrador.eliminar();
-    this.asistenteForm.reset({
-      necesidad: { unidadEjecutora: "", vigencia: "", numeroNecesidad: "" },
-      datosGenerales: {
-        dependenciaSolicitante: null,
-        dependenciaDestino: null,
-        fechaApertura: "",
-        fechaCierre: "",
-        criterioSeleccion: "",
-        planAccion: "",
-      },
-      items: {
-        modo: "individual",
-        archivo: "",
-        procesado: false,
-        registros: [],
-      },
-      contratacion: {
-        tipoContrato: "",
-        medioPago: "",
-        formaPago: "",
-        parametros: [],
-      },
-      proveedores: { actividades: [], areaSnies: "", nucleoSnies: "" },
-      documentos: { anexos: [], requeridos: [] },
-      revision: { radicado: "", radicada: false },
-    });
-
-    this.pasoActual = PRIMER_PASO;
-    this.pasoAlcanzado = PRIMER_PASO;
-    this.estadoCruce.set("inicial");
-    this.acuerdoAceptado.set(false);
-    this.resultadoCruce.set(null);
-    this.borradorRestaurado.set(false);
-    this.versionId.set(null);
-    this.solicitudId.set(null);
-    this.estadoMensaje.set("Borrador de solicitud autoguardado");
-    this.estadoDetalle.set(
-      "Los cambios se guardan automáticamente en este equipo · Sesión cifrada SSL 256-bit Universidad Distrital",
-    );
-  }
-
-  private restaurarBorrador(): void {
-    const borrador = this.borrador.cargar();
-    if (!borrador) {
-      return;
-    }
-
-    this.asistenteForm.patchValue(borrador.formValue);
-    this.versionId.set(borrador.mid?.versionId ?? null);
-    this.solicitudId.set(borrador.mid?.solicitudId ?? null);
-    this.pasoAlcanzado = Math.min(
-      ULTIMO_PASO,
-      Math.max(PRIMER_PASO, borrador.currentStep || PRIMER_PASO),
-    );
-    this.pasoActual = PRIMER_PASO;
-    this.borradorRestaurado.set(true);
-
-    const guardado = new Date(borrador.savedAt);
-    this.estadoMensaje.set("Borrador de solicitud restaurado");
-    this.estadoDetalle.set(
-      isNaN(guardado.getTime())
-        ? "Última edición desconocida · Sesión cifrada SSL 256-bit"
-        : `Última edición: ${guardado.toLocaleString("es-CO")} · Sesión cifrada SSL 256-bit`,
-    );
+    await this.guardarParcialMid(true);
   }
 }

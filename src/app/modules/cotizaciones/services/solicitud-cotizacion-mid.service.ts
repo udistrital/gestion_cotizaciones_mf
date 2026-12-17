@@ -1,13 +1,22 @@
-import { HttpClient, HttpErrorResponse } from "@angular/common/http";
+import {
+  HttpClient,
+  HttpErrorResponse,
+  HttpParams,
+} from "@angular/common/http";
 import { Injectable, inject } from "@angular/core";
 import { catchError, defer, map, Observable, throwError } from "rxjs";
 import { environment } from "src/environments/environment";
 import {
   RespuestaMidCotizaciones,
   SolicitudCotizacionActualizacion,
+  SolicitudCotizacionCancelacion,
   SolicitudCotizacionCreacion,
   SolicitudCotizacionData,
+  SolicitudCotizacionListadoData,
+  SolicitudCotizacionListadoFiltros,
+  SolicitudCotizacionListadoItem,
 } from "../models/solicitud-cotizacion-mid.model";
+import type { SolicitudCotizacionDetalleData } from "../models/solicitud-cotizacion-detalle.model";
 
 /** El MID no está configurado o la respuesta no cumple el contrato. */
 export class SolicitudCotizacionMidError extends Error {
@@ -49,11 +58,11 @@ export function urlBaseMid(): string {
 }
 
 /**
- * Cliente HTTP de los primeros endpoints de la solicitud de cotización.
+ * Cliente HTTP de los endpoints de la solicitud de cotización.
  *
- * Solo expone creación y actualización. El listado, el detalle y los pasos
- * posteriores siguen en la capa simulada hasta que el MID publique esas
- * operaciones.
+ * Expone creación, actualización y el listado del solicitante. El detalle y
+ * los pasos posteriores siguen en la capa simulada hasta que el MID publique
+ * esas operaciones.
  */
 @Injectable({ providedIn: "root" })
 export class SolicitudCotizacionMidService {
@@ -79,6 +88,127 @@ export class SolicitudCotizacionMidService {
         .put<unknown>(`${this.urlBase()}/solicitud/${id}`, payload)
         .pipe(map((respuesta) => this.interpretar(respuesta))),
     ).pipe(catchError((error: unknown) => throwError(() => this.traducir(error))));
+  }
+
+  /**
+   * Cancela una versión en estado Borrador. El MID valida que el usuario sea
+   * el creador o el ordenador del gasto.
+   */
+  cancelar(
+    versionId: number,
+    payload: SolicitudCotizacionCancelacion,
+  ): Observable<SolicitudCotizacionData> {
+    const id = this.validarId(versionId, "Id de la versión");
+    return defer(() =>
+      this.http
+        .post<unknown>(`${this.urlBase()}/solicitud/${id}/cancelar`, payload)
+        .pipe(map((respuesta) => this.interpretar(respuesta))),
+    ).pipe(
+      catchError((error: unknown) =>
+        throwError(() =>
+          this.traducir(
+            error,
+            "No fue posible cancelar la solicitud de cotización.",
+          ),
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Lista las solicitudes creadas por el tercero, con filtros y paginación
+   * base 0. No envía filtros vacíos ni la vigencia "todas" (`undefined`).
+   */
+  listarSolicitante(
+    terceroId: number,
+    filtros: SolicitudCotizacionListadoFiltros,
+  ): Observable<SolicitudCotizacionListadoData> {
+    return defer(() => {
+      const tercero = this.validarId(terceroId, "Id del tercero");
+      let params = new HttpParams()
+        .set(
+          "pagina",
+          String(this.validarEntero(filtros.pagina, "pagina", 0)),
+        )
+        .set(
+          "tamanio",
+          String(this.validarEntero(filtros.tamanio, "tamanio", 1, 100)),
+        );
+      if (filtros.vigencia != null) {
+        params = params.set(
+          "vigencia",
+          String(this.validarEntero(filtros.vigencia, "vigencia", 1)),
+        );
+      }
+      if (filtros.unidadEjecutora != null) {
+        params = params.set(
+          "unidadEjecutora",
+          String(
+            this.validarEntero(
+              filtros.unidadEjecutora,
+              "unidadEjecutora",
+              1,
+            ),
+          ),
+        );
+      }
+      if (filtros.estado != null) {
+        params = params.set(
+          "estado",
+          String(this.validarEntero(filtros.estado, "estado", 1)),
+        );
+      }
+      const tipo = filtros.tipo?.trim();
+      if (tipo) {
+        params = params.set("tipo", tipo);
+      }
+      const busqueda = filtros.busqueda?.trim();
+      if (busqueda) {
+        params = params.set("busqueda", busqueda);
+      }
+      return this.http
+        .get<unknown>(
+          `${this.urlBase()}/solicitudes-cotizacion/solicitante/${tercero}`,
+          { params },
+        )
+        .pipe(map((respuesta) => this.interpretarListado(respuesta)));
+    }).pipe(
+      catchError((error: unknown) =>
+        throwError(() =>
+          this.traducir(
+            error,
+            "No fue posible consultar las solicitudes de cotización.",
+          ),
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Consulta el getOne de una versión con su detalle ensamblado. El
+   * `terceroId` de la sesión permite al MID validar la visibilidad.
+   */
+  obtenerDetalle(
+    versionId: number,
+    terceroId: number,
+  ): Observable<SolicitudCotizacionDetalleData> {
+    return defer(() => {
+      const id = this.validarId(versionId, "Id de la versión");
+      const tercero = this.validarId(terceroId, "Id del tercero");
+      const params = new HttpParams().set("terceroId", String(tercero));
+      return this.http
+        .get<unknown>(`${this.urlBase()}/solicitud/${id}`, { params })
+        .pipe(map((respuesta) => this.interpretarDetalle(respuesta)));
+    }).pipe(
+      catchError((error: unknown) =>
+        throwError(() =>
+          this.traducir(
+            error,
+            "No fue posible consultar el detalle de la solicitud.",
+          ),
+        ),
+      ),
+    );
   }
 
   private urlBase(): string {
@@ -128,9 +258,139 @@ export class SolicitudCotizacionMidService {
     };
   }
 
-  private detalleAvisos(
-    envelope: RespuestaMidCotizaciones<SolicitudCotizacionData>,
-  ): string {
+  private interpretarListado(
+    respuesta: unknown,
+  ): SolicitudCotizacionListadoData {
+    if (!respuesta || typeof respuesta !== "object" || Array.isArray(respuesta)) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una respuesta que no corresponde al envelope documentado.",
+        0,
+      );
+    }
+    const envelope = respuesta as RespuestaMidCotizaciones<unknown>;
+    if (
+      typeof envelope.Success !== "boolean" ||
+      typeof envelope.Status !== "string" ||
+      typeof envelope.Message !== "string"
+    ) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene Success, Status y Message válidos.",
+        0,
+      );
+    }
+    if (!envelope.Success || envelope.Status.startsWith("206")) {
+      throw new SolicitudCotizacionMidError(
+        envelope.Message || "El MID no pudo consultar las solicitudes.",
+        Number(envelope.Status) || 0,
+        this.detalleAvisos(envelope),
+      );
+    }
+    const data = envelope.Data;
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene los datos del listado.",
+        0,
+      );
+    }
+    const lista = data as Partial<SolicitudCotizacionListadoData>;
+    const total = this.validarEnteroNoNegativo(lista.Total, "Total");
+    const pagina = this.validarEnteroNoNegativo(lista.Pagina, "Pagina");
+    const tamanioPagina = this.validarEnteroNoNegativo(
+      lista.TamanioPagina,
+      "TamanioPagina",
+    );
+    if (!Array.isArray(lista.Data)) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene la lista de solicitudes.",
+        0,
+      );
+    }
+    const filas = lista.Data.map((fila) => this.validarFilaListado(fila));
+    return {
+      Total: total,
+      Pagina: pagina,
+      TamanioPagina: tamanioPagina,
+      Data: filas,
+    };
+  }
+
+  private validarFilaListado(fila: unknown): SolicitudCotizacionListadoItem {
+    if (!fila || typeof fila !== "object" || Array.isArray(fila)) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una fila inválida en el listado.",
+        0,
+      );
+    }
+    const item = fila as Partial<SolicitudCotizacionListadoItem>;
+    this.validarId(item.Id, "Id de la solicitud");
+    return item as SolicitudCotizacionListadoItem;
+  }
+
+  private interpretarDetalle(
+    respuesta: unknown,
+  ): SolicitudCotizacionDetalleData {
+    if (!respuesta || typeof respuesta !== "object" || Array.isArray(respuesta)) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una respuesta que no corresponde al envelope documentado.",
+        0,
+      );
+    }
+    const envelope = respuesta as RespuestaMidCotizaciones<unknown>;
+    if (
+      typeof envelope.Success !== "boolean" ||
+      typeof envelope.Status !== "string" ||
+      typeof envelope.Message !== "string"
+    ) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene Success, Status y Message válidos.",
+        0,
+      );
+    }
+    if (!envelope.Success || envelope.Status.startsWith("206")) {
+      throw new SolicitudCotizacionMidError(
+        envelope.Message || "El MID no pudo consultar la solicitud.",
+        Number(envelope.Status) || 0,
+        this.detalleAvisos(envelope),
+      );
+    }
+    const data = envelope.Data;
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene los datos de la solicitud.",
+        0,
+      );
+    }
+    const detalle = (data as { Detalle?: unknown }).Detalle;
+    if (!detalle || typeof detalle !== "object" || Array.isArray(detalle)) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene el detalle de la solicitud.",
+        0,
+      );
+    }
+    const valor = detalle as Partial<SolicitudCotizacionDetalleData>;
+    this.validarId(valor.Id, "Id de la versión");
+    this.validarId(valor.SolicitudId, "SolicitudId");
+    this.validarId(valor.VersionId, "VersionId");
+    for (const campo of [
+      "Items",
+      "FormasPago",
+      "ActividadesEconomicas",
+      "NucleosBasicos",
+      "DocumentosRequeridos",
+      "Documentos",
+      "Historial",
+    ] as const) {
+      if (valor[campo] !== undefined && !Array.isArray(valor[campo])) {
+        throw new SolicitudCotizacionMidError(
+          `La respuesta del MID no contiene una lista válida en Detalle.${campo}.`,
+          0,
+        );
+      }
+    }
+    return valor as SolicitudCotizacionDetalleData;
+  }
+
+  private detalleAvisos(envelope: RespuestaMidCotizaciones<unknown>): string {
     const avisos = envelope.MetaData?.Errors ?? [];
     return avisos
       .map((aviso) => aviso.message ?? "")
@@ -138,16 +398,17 @@ export class SolicitudCotizacionMidService {
       .join(" · ");
   }
 
-  private traducir(error: unknown): SolicitudCotizacionMidError {
+  private traducir(
+    error: unknown,
+    mensajePorDefecto = "No fue posible registrar la solicitud de cotización.",
+  ): SolicitudCotizacionMidError {
     if (error instanceof SolicitudCotizacionMidError) {
       return error;
     }
     if (error instanceof HttpErrorResponse) {
       const cuerpo = error.error;
       if (cuerpo && typeof cuerpo === "object" && !Array.isArray(cuerpo)) {
-        const envelope = cuerpo as Partial<
-          RespuestaMidCotizaciones<SolicitudCotizacionData>
-        >;
+        const envelope = cuerpo as Partial<RespuestaMidCotizaciones<unknown>>;
         if (typeof envelope.Message === "string" && envelope.Message.trim()) {
           return new SolicitudCotizacionMidError(
             envelope.Message,
@@ -162,15 +423,43 @@ export class SolicitudCotizacionMidService {
           0,
         );
       }
-      return new SolicitudCotizacionMidError(
-        "No fue posible registrar la solicitud de cotización.",
-        error.status,
+      return new SolicitudCotizacionMidError(mensajePorDefecto, error.status);
+    }
+    return new SolicitudCotizacionMidError(mensajePorDefecto, 0);
+  }
+
+  private validarEnteroNoNegativo(valor: unknown, campo: string): number {
+    if (
+      typeof valor !== "number" ||
+      !Number.isSafeInteger(valor) ||
+      valor < 0
+    ) {
+      throw new SolicitudCotizacionMidError(
+        `El MID devolvió un ${campo} inválido.`,
+        0,
       );
     }
-    return new SolicitudCotizacionMidError(
-      "No fue posible registrar la solicitud de cotización.",
-      0,
-    );
+    return valor;
+  }
+
+  private validarEntero(
+    valor: number,
+    campo: string,
+    minimo: number,
+    maximo?: number,
+  ): number {
+    if (
+      typeof valor !== "number" ||
+      !Number.isSafeInteger(valor) ||
+      valor < minimo ||
+      (maximo !== undefined && valor > maximo)
+    ) {
+      throw new SolicitudCotizacionMidError(
+        `El parámetro ${campo} del listado no es válido.`,
+        0,
+      );
+    }
+    return valor;
   }
 
   private validarId(valor: unknown, campo: string): number {
