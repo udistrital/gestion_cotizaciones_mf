@@ -1,29 +1,35 @@
-import { Component, computed, inject } from "@angular/core";
 import {
-  DocumentoOferente,
+  Component,
+  DestroyRef,
+  computed,
+  effect,
+  inject,
+  signal,
+} from "@angular/core";
+import { HttpErrorResponse } from "@angular/common/http";
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
+import {
   etiquetaClasificacion,
-<<<<<<< HEAD
-  etiquetaFormato,
-  formatoPesoTotal,
   nombreArchivoVisible,
-=======
->>>>>>> origin/feature/issue-105/integracion-consulta-solicitud-cotizacion
   resumirDocumentosOferente,
+} from "../../../../../models/documentos.model";
+import type {
+  AnexoSolicitud,
+  DocumentoOferente,
 } from "../../../../../models/documentos.model";
 import type {
   DocumentoReferenciaDetalle,
   DocumentosDetalle,
 } from "../../../../../models/detalle-solicitud.model";
 import type { SolicitudDetalle } from "../../../../../models/solicitud.model";
+import { DocumentosSolicitudService } from "../../../../../services/documentos-solicitud.service";
 import { SolicitudDetalleStore } from "../../solicitud-detalle.store";
 
 /**
  * Pestaña "Documentos" del detalle de una solicitud (S-03).
  *
- * Muestra en solo lectura las referencias documentales y la matriz de
- * documentos requeridos que devuelve la consulta del MID. No consulta binarios
- * ni usa la semilla simulada: si el archivo o sus metadatos no están
- * disponibles, lo indica explícitamente.
+ * Muestra las referencias y la matriz que devuelve el MID. Consulta por
+ * separado los anexos informativos disponibles para ofrecer vista y descarga.
  */
 @Component({
   selector: "app-pestana-documentos",
@@ -33,6 +39,8 @@ import { SolicitudDetalleStore } from "../../solicitud-detalle.store";
 })
 export class PestanaDocumentosComponent {
   private readonly store = inject(SolicitudDetalleStore);
+  private readonly servicioDocumentos = inject(DocumentosSolicitudService);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Solicitud resuelta por el armazón. */
   readonly solicitud = computed<SolicitudDetalle | null>(() =>
@@ -49,6 +57,10 @@ export class PestanaDocumentosComponent {
     () => this.documentos()?.referencias ?? [],
   );
 
+  /** Anexos informativos disponibles para vista previa o descarga. */
+  readonly anexos = signal<readonly AnexoSolicitud[]>([]);
+  readonly cargandoAnexos = signal(false);
+
   /** Documentos exigidos al oferente (matriz documental). */
   readonly requeridos = computed<readonly DocumentoOferente[]>(
     () => this.documentos()?.requeridos ?? [],
@@ -61,16 +73,11 @@ export class PestanaDocumentosComponent {
 
   /** Etiqueta legible de la clasificación de un requisito. */
   readonly etiquetaClasificacion = etiquetaClasificacion;
-<<<<<<< HEAD
 
-  /** Identificador del anexo cuya consulta está en curso. */
+  /** Estado y mensajes de las consultas documentales. */
   readonly descargando = signal<string | null>(null);
-
-  /** Mensaje del último error al ver o descargar un archivo. */
-  readonly errorDescarga = signal<string>("");
-
-  /** Mensaje del último error al consultar la lista de anexos. */
-  readonly errorAnexos = signal<string>("");
+  readonly errorDescarga = signal("");
+  readonly errorAnexos = signal("");
 
   constructor() {
     effect((onCleanup) => {
@@ -114,37 +121,24 @@ export class PestanaDocumentosComponent {
     });
   }
 
-  /** Etiqueta del formato de un archivo ("PDF", "DOCX"). */
-  formato(nombre: string): string {
-    return etiquetaFormato(nombre);
+  /** Solo habilita acciones para documentos informativos activos del MID. */
+  anexoPara(documentoId: number): AnexoSolicitud | undefined {
+    return this.anexos().find((anexo) => anexo.documentoId === documentoId);
   }
 
-  /** Peso legible de un anexo ("2.4 MB"). */
-  peso(anexo: AnexoSolicitud): string {
-    return anexo.pesoBytes > 0
-      ? formatoTamano(anexo.pesoBytes)
-      : "No informado";
-  }
-
-  /** Abre los formatos compatibles; descarga los demás formatos admitidos. */
   verDocumento(anexo: AnexoSolicitud): void {
     this.resolverDocumento(anexo, true);
   }
 
-  /** Descarga un anexo. */
   descargarDocumento(anexo: AnexoSolicitud): void {
     this.resolverDocumento(anexo, false);
   }
 
-  /** Cierra el aviso de error de la última consulta. */
   cerrarError(): void {
     this.errorDescarga.set("");
     this.errorAnexos.set("");
   }
 
-  /**
-   * Pide el documento al MID y traduce el resultado a la vista.
-   */
   private resolverDocumento(
     anexo: AnexoSolicitud,
     previsualizar: boolean,
@@ -156,9 +150,9 @@ export class PestanaDocumentosComponent {
       );
       return;
     }
+
     this.errorDescarga.set("");
     this.descargando.set(anexo.id);
-
     this.servicioDocumentos
       .descargar(idSolicitud, anexo.documentoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -208,6 +202,4 @@ export class PestanaDocumentosComponent {
       ? error.message
       : "No fue posible consultar los anexos en el repositorio institucional.";
   }
-=======
->>>>>>> origin/feature/issue-105/integracion-consulta-solicitud-cotizacion
 }

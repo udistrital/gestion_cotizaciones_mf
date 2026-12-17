@@ -115,7 +115,8 @@
         "test": {
           "builder": "@angular-builders/jest:run",
           "options": {
-            "configPath": "jest.config.ts",
+            "config": "jest.config.ts",
+            "zoneless": false,
             "tsConfig": "tsconfig.spec.json"
           }
         },

@@ -11,7 +11,7 @@ import {
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { AbstractControl, FormGroup } from "@angular/forms";
-import { map } from "rxjs";
+import { map, switchMap } from "rxjs";
 import { AlertService } from "src/app/shared/services/alert.service";
 import {
   AnexoSolicitud,
@@ -39,7 +39,6 @@ import {
   DocumentosRequeridosService,
 } from "src/app/modules/cotizaciones/services/documentos-requeridos.service";
 import { HttpErrorResponse } from "@angular/common/http";
-import { environment } from "src/environments/environment";
 
 /** Icono por defecto de un requisito nuevo de la matriz. */
 const ICONO_REQUISITO = "note_add";
@@ -349,8 +348,16 @@ export class PasoDocumentosComponent implements OnInit {
     }
 
     const idSolicitud = this.idSolicitud;
-    this.servicioRequeridos
-      .crear(idSolicitud, this.aEntrada(nuevo))
+    this.servicioDocumentos
+      .resolverTipoDocumentoId(this.codigoTipoDocumento(nuevo))
+      .pipe(
+        switchMap((tipoDocumentoId) =>
+          this.servicioRequeridos.crear(
+            idSolicitud,
+            this.aEntrada(nuevo, tipoDocumentoId),
+          ),
+        ),
+      )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (remoto) => {
@@ -515,13 +522,21 @@ export class PasoDocumentosComponent implements OnInit {
     if (!documento.documentoId || !this.idSolicitud) {
       return;
     }
+    const idSolicitud = this.idSolicitud;
+    const documentoId = documento.documentoId;
     const id = documento.id;
     this.marcarEnProceso(id, true);
-    this.servicioRequeridos
-      .actualizar(
-        this.idSolicitud,
-        documento.documentoId,
-        this.aEntrada({ ...documento, ...cambios }),
+    const actualizado = { ...documento, ...cambios };
+    this.servicioDocumentos
+      .resolverTipoDocumentoId(this.codigoTipoDocumento(actualizado))
+      .pipe(
+        switchMap((tipoDocumentoId) =>
+          this.servicioRequeridos.actualizar(
+            idSolicitud,
+            documentoId,
+            this.aEntrada(actualizado, tipoDocumentoId),
+          ),
+        ),
       )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -613,11 +628,18 @@ export class PasoDocumentosComponent implements OnInit {
    * Convierte una fila de la matriz en el cuerpo que espera el MID. El nombre
    * no se envía: el MID identifica el documento por `TipoDocumentoId`.
    */
-  private aEntrada(documento: DocumentoOferente): DocumentoRequeridoEntrada {
+  private codigoTipoDocumento(
+    documento: DocumentoOferente,
+  ): "DOC_REQ" | "DOC_COMP" {
+    return documento.clasificacion === "obligatorio" ? "DOC_REQ" : "DOC_COMP";
+  }
+
+  private aEntrada(
+    documento: DocumentoOferente,
+    tipoDocumentoId: number,
+  ): DocumentoRequeridoEntrada {
     return {
-      // Provisional hasta que la matriz tenga catálogo de tipos documentales.
-      TipoDocumentoId:
-        documento.tipoDocumentoId ?? environment.TIPO_DOCUMENTO_REQUERIDO_ID,
+      TipoDocumentoId: tipoDocumentoId,
       Descripcion: documento.instruccion.trim(),
       Obligatorio: documento.clasificacion === "obligatorio",
     };
@@ -665,8 +687,10 @@ export class PasoDocumentosComponent implements OnInit {
 
   /** Construye un anexo válido que arranca la carga documental real. */
   private anexoEnSubida(archivo: File): AnexoSolicitud {
+    const operacionId = crypto.randomUUID();
     return {
-      id: crypto.randomUUID(),
+      id: operacionId,
+      operacionId,
       nombre: archivo.name,
       pesoBytes: archivo.size,
       icono: iconoPorFormato(archivo.name),
@@ -708,7 +732,7 @@ export class PasoDocumentosComponent implements OnInit {
       return;
     }
     this.servicioDocumentos
-      .cargar(this.idSolicitud, archivo)
+      .cargar(this.idSolicitud, archivo, anexo.operacionId ?? id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (documento) => {
@@ -777,8 +801,20 @@ export class PasoDocumentosComponent implements OnInit {
           if (secuenciaConsulta !== this.secuenciaConsultaAnexos) {
             return;
           }
-          const persistidos: AnexoSolicitud[] = documentos.map((documento) => {
-            const anexoGuardado = anexosGuardados.find(
+          const anexosActuales = this.anexos();
+          const idsAlConsultar = new Set(
+            anexosGuardados.map((anexo) => anexo.documentoId).filter(
+              (id): id is number => id !== undefined,
+            ),
+          );
+          const idsActuales = new Set(
+            anexosActuales.map((anexo) => anexo.documentoId),
+          );
+          const persistidos: AnexoSolicitud[] = documentos.filter(
+            (documento) =>
+              !idsAlConsultar.has(documento.Id) || idsActuales.has(documento.Id),
+          ).map((documento) => {
+            const anexoGuardado = anexosActuales.find(
               (anexo) => anexo.documentoId === documento.Id,
             );
             const nombre = nombreArchivoVisible(documento.Nombre);
@@ -799,8 +835,14 @@ export class PasoDocumentosComponent implements OnInit {
               cargaParcial: false,
             };
           });
-          const noConfirmados = anexosGuardados.filter(
-            (anexo) => !anexo.documentoId,
+          const idsPersistidos = new Set(
+            persistidos.map((anexo) => anexo.documentoId),
+          );
+          const noConfirmados = anexosActuales.filter(
+            (anexo) =>
+              !anexo.documentoId ||
+              (!idsAlConsultar.has(anexo.documentoId) &&
+                !idsPersistidos.has(anexo.documentoId)),
           );
           this.anexos.set([...persistidos, ...noConfirmados]);
           this.sincronizar();
@@ -901,7 +943,21 @@ export class PasoDocumentosComponent implements OnInit {
   private restaurarOSembrar(): void {
     const anexosGuardados = this.controlOpcional("anexos")?.value;
     if (Array.isArray(anexosGuardados)) {
-      this.anexos.set(anexosGuardados as readonly AnexoSolicitud[]);
+      this.anexos.set(
+        (anexosGuardados as readonly AnexoSolicitud[]).map((anexo) =>
+          anexo.estado === "subiendo"
+            ? {
+                ...anexo,
+                estado: "error",
+                error: "carga",
+                progreso: 0,
+                cargaParcial: true,
+                detalle:
+                  "La carga se interrumpió y su resultado es desconocido. No vuelva a cargar el archivo hasta verificarlo.",
+              }
+            : anexo,
+        ),
+      );
     }
 
     const requeridosGuardados = this.controlOpcional("requeridos")?.value;

@@ -106,6 +106,7 @@ interface OpcionesParametro {
   codigoArea?: string;
   soloRaiz?: boolean;
   exigirCodigo?: boolean;
+  codigoActivoRequerido?: string;
 }
 
 @Injectable({ providedIn: "root" })
@@ -128,6 +129,7 @@ export class RegistroPersonaJuridicaCatalogosService {
   obtenerCatalogoParametro(
     codigoTipo: string,
     codigoArea?: string,
+    opciones: { codigoActivoRequerido?: string } = {},
   ): Observable<OpcionCatalogo[]> {
     const memo = new Map<string, Observable<RegistroCatalogo[]>>();
     const memorizar = (
@@ -144,7 +146,7 @@ export class RegistroPersonaJuridicaCatalogosService {
 
     return this.obtenerParametrosPorTipo(
       codigoTipo,
-      codigoArea ? { codigoArea } : {},
+      { ...opciones, ...(codigoArea ? { codigoArea } : {}) },
       memorizar,
     );
   }
@@ -292,6 +294,18 @@ export class RegistroPersonaJuridicaCatalogosService {
     );
 
     const aOpcionesFinales = (registros: RegistroCatalogo[]) => {
+      if (
+        opciones.codigoActivoRequerido &&
+        registros.some(
+          (registro) =>
+            registro.CodigoAbreviacion === opciones.codigoActivoRequerido &&
+            registro.Activo !== true,
+        )
+      ) {
+        throw new Error(
+          `El parámetro "${opciones.codigoActivoRequerido}" no tiene estado activo explícito.`,
+        );
+      }
       const filtrados = opciones.soloRaiz
         ? registros.filter(
             (registro) =>
@@ -344,13 +358,19 @@ export class RegistroPersonaJuridicaCatalogosService {
           areas
             .filter(
               (area) =>
-                area.Activo !== false && area.CodigoAbreviacion === codigoArea,
+                (opciones.codigoActivoRequerido
+                  ? area.Activo === true
+                  : area.Activo !== false) &&
+                area.CodigoAbreviacion === codigoArea,
             )
             .map((area) => area.Id),
         );
         const tiposPorCodigo = tipos.filter(
           (tipo) =>
-            tipo.Activo !== false && tipo.CodigoAbreviacion === codigoTipo,
+            (opciones.codigoActivoRequerido
+              ? tipo.Activo === true
+              : tipo.Activo !== false) &&
+            tipo.CodigoAbreviacion === codigoTipo,
         );
         for (const tipo of tiposPorCodigo) {
           if (!tipo.AreaTipoId) {

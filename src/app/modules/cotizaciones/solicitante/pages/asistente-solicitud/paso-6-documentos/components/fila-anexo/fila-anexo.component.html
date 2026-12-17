@@ -66,6 +66,9 @@
             </span>
           </div>
           <p class="anexo__meta">{{ peso }} • {{ anexo.subidoEl }}</p>
+          @if (anexo.operacionId) {
+            <p class="anexo__meta">Operación: {{ anexo.operacionId }}</p>
+          }
         </div>
       </div>
     </div>
@@ -120,6 +123,9 @@
           </span>
         </div>
         <p class="anexo__detalle">{{ anexo.detalle }}</p>
+        @if (anexo.cargaParcial && anexo.operacionId) {
+          <p class="anexo__detalle">Operación: {{ anexo.operacionId }}</p>
+        }
       </div>
     </div>
 

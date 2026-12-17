@@ -34,13 +34,4 @@ export const environment = {
     SOLICITUD: ["JEFE_DEPENDENCIA", "ORDENADOR_DEL_GASTO"],
   },
 
-  /*
-   * Tipo documental (`TipoDocumentoId`) con el que se guardan los documentos
-   * que debe presentar el oferente (paso 6, tarjeta 2).
-   *
-   * PROVISIONAL: la matriz todavía captura el nombre como texto libre y no
-   * tiene un catálogo de tipos. Cuando exista, el tipo saldrá de la opción
-   * elegida y esta variable se retira.
-   */
-  TIPO_DOCUMENTO_REQUERIDO_ID: 1,
 };

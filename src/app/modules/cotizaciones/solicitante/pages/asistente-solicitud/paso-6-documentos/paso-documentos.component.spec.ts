@@ -2,7 +2,7 @@ import { HttpErrorResponse } from "@angular/common/http";
 import { NO_ERRORS_SCHEMA } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { FormControl, FormGroup } from "@angular/forms";
-import { of, throwError } from "rxjs";
+import { Subject, of, throwError } from "rxjs";
 import {
   AnexoSolicitud,
   DocumentoOferente,
@@ -15,7 +15,6 @@ import {
 } from "src/app/modules/cotizaciones/services/documentos-requeridos.service";
 import { DocumentosSolicitudService } from "src/app/modules/cotizaciones/services/documentos-solicitud.service";
 import { AlertService } from "src/app/shared/services/alert.service";
-import { environment } from "src/environments/environment";
 import { PasoDocumentosComponent } from "./paso-documentos.component";
 
 /**
@@ -29,7 +28,7 @@ describe("PasoDocumentosComponent · documentos requeridos", () => {
   const remoto: DocumentoRequeridoRemoto = {
     Id: 7,
     SolicitudCotizacionId: ID_SOLICITUD,
-    TipoDocumentoId: 1,
+    TipoDocumentoId: 5,
     Descripcion: "RUT con fecha reciente",
     Obligatorio: true,
     Activo: true,
@@ -53,7 +52,12 @@ describe("PasoDocumentosComponent · documentos requeridos", () => {
     eliminar: jest.Mock;
   };
   let alerta: { showAlert: jest.Mock };
-  let documentosAnexos: { listar: jest.Mock };
+  let documentosAnexos: {
+    listar: jest.Mock;
+    cargar: jest.Mock;
+    retirar: jest.Mock;
+    resolverTipoDocumentoId: jest.Mock;
+  };
 
   function montar(opciones: {
     idSolicitud?: number | null;
@@ -105,7 +109,14 @@ describe("PasoDocumentosComponent · documentos requeridos", () => {
       actualizar: jest.fn(),
       eliminar: jest.fn(),
     };
-    documentosAnexos = { listar: jest.fn(() => of([])) };
+    documentosAnexos = {
+      listar: jest.fn(() => of([])),
+      cargar: jest.fn(),
+      retirar: jest.fn(),
+      resolverTipoDocumentoId: jest.fn((codigo: string) =>
+        of(codigo === "DOC_REQ" ? 5 : 6),
+      ),
+    };
     alerta = { showAlert: jest.fn() };
 
     TestBed.configureTestingModule({
@@ -138,10 +149,153 @@ describe("PasoDocumentosComponent · documentos requeridos", () => {
         id: "7",
         instruccion: "RUT con fecha reciente",
         clasificacion: "obligatorio",
-        tipoDocumentoId: 1,
+        tipoDocumentoId: 5,
         fijo: false,
       });
       expect(componente.documentos().some((doc) => doc.fijo)).toBe(true);
+    });
+
+    describe("consultas concurrentes de anexos", () => {
+        it("conserva una carga iniciada después de consultar y muestra su error parcial", () => {
+          const consulta = new Subject<readonly { Id: number; Nombre: string }[]>();
+          const carga = new Subject<never>();
+          documentosAnexos.listar.mockReturnValue(consulta);
+          documentosAnexos.cargar.mockReturnValue(carga);
+          montar();
+
+          const archivo = new File(["a".repeat(1000)], "nuevo.pdf", {
+            type: "application/pdf",
+          });
+          componente.alElegirArchivos({
+            target: { files: [archivo], value: "" },
+          } as unknown as Event);
+          expect(componente.anexos()[0].estado).toBe("subiendo");
+          expect(documentosAnexos.cargar).toHaveBeenCalledWith(
+            ID_SOLICITUD, archivo, componente.anexos()[0].operacionId,
+          );
+          expect(componente.anexos()[0].operacionId).toBe(componente.anexos()[0].id);
+
+          consulta.next([]);
+          consulta.complete();
+          expect(componente.anexos()).toHaveLength(1);
+          carga.error(new HttpErrorResponse({
+            status: 502,
+            error: {
+              Message: "Asociación no confirmada",
+              Data: { ResultadoParcial: true },
+            },
+          }));
+          expect(componente.anexos()[0]).toMatchObject({
+            nombre: "nuevo.pdf",
+            estado: "error",
+            cargaParcial: true,
+            detalle: "Asociación no confirmada",
+          });
+          componente.descartarAnexo(componente.anexos()[0].id);
+          expect(componente.anexos()).toHaveLength(1);
+        });
+
+        it("no restaura una asociación retirada mientras la consulta estaba pendiente", () => {
+          const consulta = new Subject<readonly { Id: number; Nombre: string }[]>();
+          documentosAnexos.listar.mockReturnValue(consulta);
+          documentosAnexos.retirar.mockReturnValue(of(undefined));
+          montar({
+            borradorAnexos: [{
+              id: "41",
+              documentoId: 41,
+              nombre: "retirado.pdf",
+              pesoBytes: 1200,
+              icono: "insert_drive_file",
+              estado: "cargado",
+              progreso: 100,
+              subidoEl: "",
+              autor: "",
+            }],
+          });
+
+          componente.eliminarAnexo("41");
+          consulta.next([{ Id: 41, Nombre: "retirado.pdf" }]);
+          consulta.complete();
+
+          expect(componente.anexos()).toHaveLength(0);
+        });
+
+        it("ignora la respuesta anterior al terminar una carga y conserva la fila confirmada", () => {
+          const anterior = new Subject<readonly { Id: number; Nombre: string }[]>();
+          const posterior = new Subject<readonly { Id: number; Nombre: string }[]>();
+          const carga = new Subject<{ Id: number; Nombre: string }>();
+          documentosAnexos.listar
+            .mockReturnValueOnce(anterior)
+            .mockReturnValueOnce(posterior);
+          documentosAnexos.cargar.mockReturnValue(carga);
+          montar();
+
+          componente.alElegirArchivos({
+            target: {
+              files: [new File(["a".repeat(1000)], "nuevo.pdf", { type: "application/pdf" })],
+              value: "",
+            },
+          } as unknown as Event);
+          carga.next({ Id: 42, Nombre: "nuevo.pdf" });
+          carga.complete();
+          anterior.next([{ Id: 41, Nombre: "respuesta-antigua.pdf" }]);
+          posterior.next([{ Id: 42, Nombre: "nuevo.pdf" }]);
+
+          expect(componente.anexos()).toHaveLength(1);
+          expect(componente.anexos()[0]).toMatchObject({
+            documentoId: 42,
+            nombre: "nuevo.pdf",
+            estado: "cargado",
+          });
+        });
+
+        it("mantiene el UUID y no reintenta si se pierde la respuesta del MID", () => {
+          const carga = new Subject<never>();
+          documentosAnexos.cargar.mockReturnValue(carga);
+          montar();
+          const archivo = new File(["a".repeat(1000)], "nuevo.pdf", {
+            type: "application/pdf",
+          });
+          componente.alElegirArchivos({
+            target: { files: [archivo], value: "" },
+          } as unknown as Event);
+          const operacionId = componente.anexos()[0].operacionId;
+
+          carga.error(new HttpErrorResponse({ status: 0 }));
+          expect(componente.anexos()[0]).toMatchObject({
+            operacionId,
+            estado: "error",
+            cargaParcial: true,
+          });
+          expect(componente.anexos()[0].detalle).toContain("no lo vuelva a cargar");
+          componente.reintentarAnexo(componente.anexos()[0].id);
+          expect(documentosAnexos.cargar).toHaveBeenCalledTimes(1);
+        });
+
+        it("restaura una carga interrumpida como incierta sin volver a enviarla", () => {
+          const operacionId = "e72a6e9a-b951-4e51-95bd-68e47f30f308";
+          montar({
+            borradorAnexos: [{
+              id: operacionId,
+              operacionId,
+              nombre: "nuevo.pdf",
+              pesoBytes: 1000,
+              icono: "picture_as_pdf",
+              estado: "subiendo",
+              progreso: 0,
+              subidoEl: "",
+              autor: "",
+            }],
+          });
+          expect(componente.anexos()[0]).toMatchObject({
+            operacionId,
+            estado: "error",
+            cargaParcial: true,
+          });
+          expect(componente.anexos()[0].detalle).toContain("resultado es desconocido");
+          componente.reintentarAnexo(operacionId);
+          expect(documentosAnexos.cargar).not.toHaveBeenCalled();
+        });
     });
 
     it("traduce Obligatorio=false a complementario", () => {
@@ -246,10 +400,13 @@ describe("PasoDocumentosComponent · documentos requeridos", () => {
       componente.agregarRequerido();
 
       expect(requeridos.crear).toHaveBeenCalledWith(ID_SOLICITUD, {
-        TipoDocumentoId: environment.TIPO_DOCUMENTO_REQUERIDO_ID,
+        TipoDocumentoId: 5,
         Descripcion: "Describa la instrucción para el oferente.",
         Obligatorio: true,
       });
+      expect(documentosAnexos.resolverTipoDocumentoId).toHaveBeenCalledWith(
+        "DOC_REQ",
+      );
       expect(requeridos.crear.mock.calls[0][1]).not.toHaveProperty("nombre");
       expect(fila(8)).toBeDefined();
     });
@@ -295,7 +452,7 @@ describe("PasoDocumentosComponent · documentos requeridos", () => {
 
     it("al terminar envía el PUT y aplica lo que confirma el MID", () => {
       requeridos.actualizar.mockReturnValue(
-        of({ ...remoto, Descripcion: "RUT vigencia 2026" }),
+        of({ ...remoto, TipoDocumentoId: 5, Descripcion: "RUT vigencia 2026" }),
       );
       montar();
       const campo = document.createElement("textarea");
@@ -303,7 +460,7 @@ describe("PasoDocumentosComponent · documentos requeridos", () => {
       componente.guardarInstruccion("7", eventoCon(campo, "  RUT vigencia 2026 "));
 
       expect(requeridos.actualizar).toHaveBeenCalledWith(ID_SOLICITUD, 7, {
-        TipoDocumentoId: 1,
+        TipoDocumentoId: 5,
         Descripcion: "RUT vigencia 2026",
         Obligatorio: true,
       });
@@ -353,14 +510,16 @@ describe("PasoDocumentosComponent · documentos requeridos", () => {
 
   describe("cambiar la clasificación", () => {
     it("envía el PUT y cambia la tabla solo cuando el MID confirma", () => {
-      requeridos.actualizar.mockReturnValue(of({ ...remoto, Obligatorio: false }));
+      requeridos.actualizar.mockReturnValue(
+        of({ ...remoto, TipoDocumentoId: 6, Obligatorio: false }),
+      );
       montar();
       const selector = selectorClasificacion("obligatorio");
 
       componente.cambiarClasificacion("7", eventoCon(selector, "complementario"));
 
       expect(requeridos.actualizar).toHaveBeenCalledWith(ID_SOLICITUD, 7, {
-        TipoDocumentoId: 1,
+        TipoDocumentoId: 6,
         Descripcion: "RUT con fecha reciente",
         Obligatorio: false,
       });

@@ -76,6 +76,8 @@ export interface AnexoSolicitud {
   readonly descripcion?: string;
   /** PK documental devuelto por el MID; no es el UID del gestor documental. */
   readonly documentoId?: number;
+  /** Identificador de trazabilidad de la carga; no garantiza idempotencia. */
+  readonly operacionId?: string;
   /** true si el gestor recibió el archivo, pero no se confirmó su asociación. */
   readonly cargaParcial?: boolean;
 }
