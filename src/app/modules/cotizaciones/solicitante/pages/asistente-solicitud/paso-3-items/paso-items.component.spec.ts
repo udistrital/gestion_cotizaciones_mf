@@ -701,11 +701,70 @@ describe("PasoItemsComponent · escritura en el MID", () => {
         total: 2,
       });
       expect(componente.balance()?.rechazos).toEqual([
-        { fila: 4, motivo: "valor no encontrado en el catálogo" },
+        { fila: 4, columna: "", valor: null, motivo: "valor no encontrado en el catálogo" },
       ]);
       expect(fixture.nativeElement.textContent).toContain(
         "valor no encontrado en el catálogo",
       );
+    });
+
+    it("cuenta el balance por filas: una fila con dos errores es un solo rechazado", async () => {
+      montar({ versionId: 7 });
+      mid.cargarPlantilla.mockReturnValue(
+        of({
+          estado: 206,
+          lote: {
+            Correctos: LOTE_EXITO.Correctos,
+            Erróneos: [
+              { Idx: 4, Columna: "C", Valor: "Bienes y servicios", Error: "tipo no permitido para un ítem" },
+              { Idx: 4, Columna: "F", Valor: "QUILO", Error: "valor no encontrado en el catálogo" },
+            ],
+          },
+        }),
+      );
+
+      await elegirYCargar(archivoPlantilla([CABECERA, FILA_VALIDA, FILA_VALIDA]));
+
+      expect(componente.balance()).toMatchObject({
+        estado: "observaciones",
+        aceptados: 1,
+        rechazados: 1,
+        total: 2,
+      });
+      expect(componente.balance()?.rechazos).toEqual([
+        { fila: 4, columna: "C", valor: "Bienes y servicios", motivo: "tipo no permitido para un ítem" },
+        { fila: 4, columna: "F", valor: "QUILO", motivo: "valor no encontrado en el catálogo" },
+      ]);
+      const texto = fixture.nativeElement.textContent;
+      expect(texto).toContain("Columna F");
+      expect(texto).toContain('"QUILO"');
+      expect(texto).toContain("1 filas inválidas");
+    });
+
+    it("muestra (vacío) para un valor vacío y un guion cuando el valor no se muestra", async () => {
+      montar({ versionId: 7 });
+      mid.cargarPlantilla.mockReturnValue(
+        of({
+          estado: 206,
+          lote: {
+            Correctos: LOTE_EXITO.Correctos,
+            Erróneos: [
+              { Idx: 4, Columna: "G", Valor: "", Error: "cantidad no válida" },
+              { Idx: 5, Columna: "B", Valor: null, Error: "nombre de más de 300 caracteres" },
+            ],
+          },
+        }),
+      );
+
+      await elegirYCargar(archivoPlantilla([CABECERA, FILA_VALIDA, FILA_VALIDA]));
+
+      const texto = fixture.nativeElement.textContent;
+      expect(texto).toContain("(vacío)");
+      expect(texto).toContain("Columna B");
+      expect(componente.balance()?.rechazos).toEqual([
+        { fila: 4, columna: "G", valor: "", motivo: "cantidad no válida" },
+        { fila: 5, columna: "B", valor: null, motivo: "nombre de más de 300 caracteres" },
+      ]);
     });
 
     it("muestra cargue exitoso cuando todas las filas se crean", async () => {

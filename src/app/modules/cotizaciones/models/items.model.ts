@@ -103,6 +103,10 @@ export const PLANTILLA_MASIVA = "Plantilla Oficial ÁGORA v3.4 (2025)";
 export interface RechazoMasivo {
   /** Número de fila en el archivo, contando título y encabezado. */
   readonly fila: number;
+  /** Letra de la columna del archivo con el error. Vacía en un motivo de lote. */
+  readonly columna: string;
+  /** Texto de la celda. Null cuando no se muestra. */
+  readonly valor: string | null;
   readonly motivo: string;
 }
 

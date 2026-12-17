@@ -53,6 +53,7 @@ import {
   prepararCargue,
 } from "src/app/modules/cotizaciones/services/cargue-masivo-plantilla";
 import { ResultadoCargueMasivo } from "src/app/modules/cotizaciones/models/cargue-masivo.model";
+import { filasRechazadas, rechazosDesdeLote } from "./rechazos-cargue";
 import { environment } from "src/environments/environment";
 import {
   AccionItem,
@@ -758,7 +759,7 @@ export class PasoItemsComponent implements OnInit {
   /** Muestra el balance del lote con el estado que corresponde a sus filas. */
   private mostrarResultado(resultado: ResultadoCargueMasivo, archivo: File): void {
     const aceptados = resultado.lote.Correctos.length;
-    const rechazados = resultado.lote.Erróneos.length;
+    const rechazados = filasRechazadas(resultado.lote.Erróneos);
     let estado: BalanceMasivo["estado"] = "observaciones";
     if (aceptados === 0) {
       estado = "fallido";
@@ -772,10 +773,7 @@ export class PasoItemsComponent implements OnInit {
       total: aceptados + rechazados,
       archivo: archivo.name,
       tamano: formatoTamano(archivo.size),
-      rechazos: resultado.lote.Erróneos.map((fila) => ({
-        fila: fila.Idx,
-        motivo: fila.Error,
-      })),
+      rechazos: rechazosDesdeLote(resultado.lote.Erróneos),
       creados: resultado.lote.Correctos.map((fila) => ({
         fila: fila.Idx,
         detalleId: fila.DetSolicitudCotizacionId,

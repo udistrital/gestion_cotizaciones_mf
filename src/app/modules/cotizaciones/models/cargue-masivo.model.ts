@@ -10,6 +10,10 @@ export interface FilaCreadaCargue {
 /** Fila que no se creó, con el motivo que muestra el MID. */
 export interface FilaRechazadaCargue {
   Idx: number;
+  /** Letra de la columna del archivo donde está el error. Vacía en un motivo de lote o en respuestas anteriores. */
+  Columna?: string;
+  /** Texto original de la celda. Null cuando no se muestra; ausente en respuestas anteriores. */
+  Valor?: string | null;
   Error: string;
 }
 

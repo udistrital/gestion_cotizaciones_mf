@@ -502,7 +502,7 @@
             <span class="rechazos__punto" aria-hidden="true"></span>
             <h4>Detalle de registros no procesados</h4>
             <span class="chip chip--error">
-              {{ balance()?.rechazos?.length }} filas inválidas
+              {{ balance()?.rechazados }} filas inválidas
             </span>
           </div>
 
@@ -511,14 +511,32 @@
               <thead>
                 <tr>
                   <th scope="col">Fila de plantilla</th>
+                  <th scope="col">Columna</th>
+                  <th scope="col">Valor</th>
                   <th scope="col">Motivo del rechazo</th>
                 </tr>
               </thead>
               <tbody>
-                @for (rechazo of balance()?.rechazos; track rechazo.fila) {
+                @for (rechazo of balance()?.rechazos; track $index) {
                   <tr>
                     <td>
                       <span class="chip-codigo">{{ rechazo.fila }}</span>
+                    </td>
+                    <td>
+                      @if (rechazo.columna) {
+                        Columna {{ rechazo.columna }}
+                      } @else {
+                        —
+                      }
+                    </td>
+                    <td>
+                      @if (rechazo.valor === null) {
+                        —
+                      } @else if (rechazo.valor === "") {
+                        (vacío)
+                      } @else {
+                        "{{ rechazo.valor }}"
+                      }
                     </td>
                     <td>
                       <span class="rechazo-motivo">{{ rechazo.motivo }}</span>
