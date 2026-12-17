@@ -5,6 +5,7 @@
     descripcion="Referencias documentales y documentos exigidos a cada oferente registrados en la solicitud."
   ></encabezado-pestana>
 
+<<<<<<< HEAD
   @if (errorAnexos(); as mensaje) {
     <div class="alerta-error" role="alert" aria-live="assertive">
       <mat-icon class="alerta-error__icono" aria-hidden="true">
@@ -68,6 +69,22 @@
     </div>
   </div>
 
+=======
+  <div class="bloque-icono bloque-icono--neutro" role="note">
+    <mat-icon class="bloque-icono__icono" aria-hidden="true">info</mat-icon>
+    <div class="bloque-icono__texto">
+      <span class="bloque-icono__texto--fuerte">
+        Contenido y metadatos de archivos no disponibles
+      </span>
+      <p class="bloque-icono__texto bloque-icono__texto--suave">
+        La consulta actual muestra las referencias y la matriz documental
+        persistidas. La vista previa y descarga de archivos se habilitará cuando
+        el gestor documental esté integrado.
+      </p>
+    </div>
+  </div>
+
+>>>>>>> origin/feature/issue-105/integracion-consulta-solicitud-cotizacion
   <!-- ───────────── 1. Referencias documentales ───────────── -->
   <tarjeta-seccion
     icono="attachment"
@@ -92,14 +109,20 @@
             <th scope="col" class="tabla-detalle__th">Nombre</th>
             <th scope="col" class="tabla-detalle__th">Fecha de registro</th>
             <th scope="col" class="tabla-detalle__th">Registrado por</th>
+<<<<<<< HEAD
             <th scope="col" class="tabla-detalle__th tabla-detalle__th--numero">
               Acciones
             </th>
+=======
+>>>>>>> origin/feature/issue-105/integracion-consulta-solicitud-cotizacion
           </tr>
         </thead>
         <tbody>
           @for (referencia of referencias(); track referencia.id) {
+<<<<<<< HEAD
             @let anexo = anexoPara(referencia.documentoId);
+=======
+>>>>>>> origin/feature/issue-105/integracion-consulta-solicitud-cotizacion
             <tr class="tabla-detalle__fila">
               <td class="tabla-detalle__td">
                 <span class="chip chip--formato">
@@ -108,6 +131,7 @@
                 </span>
               </td>
               <td class="tabla-detalle__td tabla-detalle__celda-titulo">
+<<<<<<< HEAD
                 {{ anexo?.nombre ?? referencia.nombre }}
               </td>
               <td class="tabla-detalle__td">{{ referencia.fecha }}</td>
@@ -141,16 +165,30 @@
                     </button>
                   </div>
                 }
+=======
+                {{ referencia.nombre }}
+>>>>>>> origin/feature/issue-105/integracion-consulta-solicitud-cotizacion
               </td>
+              <td class="tabla-detalle__td">{{ referencia.fecha }}</td>
+              <td class="tabla-detalle__td">{{ referencia.autor }}</td>
             </tr>
           } @empty {
             <tr>
+<<<<<<< HEAD
               <td colspan="5" class="tabla-detalle__vacio">
                 <mat-icon aria-hidden="true">folder_open</mat-icon>
                 <span>
                   Esta solicitud no tiene referencias documentales registradas.
                   Las acciones de archivo aparecen solo cuando el servicio
                   documental confirma una referencia informativa activa.
+=======
+              <td colspan="4" class="tabla-detalle__vacio">
+                <mat-icon aria-hidden="true">folder_open</mat-icon>
+                <span>
+                  Esta solicitud no tiene referencias documentales registradas.
+                  Los metadatos y el archivo no están disponibles en esta
+                  consulta.
+>>>>>>> origin/feature/issue-105/integracion-consulta-solicitud-cotizacion
                 </span>
               </td>
             </tr>
@@ -180,7 +218,14 @@
     </ng-container>
 
     <div class="tabla-detalle__scroll">
+<<<<<<< HEAD
       <table class="tabla-detalle" aria-label="Documentos exigidos al oferente">
+=======
+      <table
+        class="tabla-detalle"
+        aria-label="Documentos exigidos al oferente"
+      >
+>>>>>>> origin/feature/issue-105/integracion-consulta-solicitud-cotizacion
         <thead>
           <tr>
             <th scope="col" class="tabla-detalle__th">Documento requerido</th>

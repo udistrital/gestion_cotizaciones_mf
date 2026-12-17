@@ -30,37 +30,6 @@
       </section>
     }
 
-    @if (borradorRestaurado()) {
-      <section class="aviso-borrador" role="status" aria-live="polite">
-        <div class="aviso-borrador__texto">
-          <strong>
-            {{
-              esEdicion
-                ? "Se restauró el avance de esta edición."
-                : "Se restauró un borrador anterior."
-            }}
-          </strong>
-          <span>
-            @if (esEdicion) {
-              Se recuperan los cambios diligenciados en este equipo. La
-              solicitud se actualiza solo cuando guarde los cambios desde el
-              paso 7.
-            } @else {
-              Se recuperan los datos diligenciados; el cruce con SICAPITAL se
-              vuelve a ejecutar con la necesidad seleccionada.
-            }
-          </span>
-        </div>
-        <button
-          class="aviso-borrador__descartar"
-          type="button"
-          (click)="esEdicion ? abrirDescartar() : descartarBorrador()"
-        >
-          {{ esEdicion ? "Descartar cambios" : "Descartar borrador" }}
-        </button>
-      </section>
-    }
-
     <p class="asistente__descripcion">
       @if (esEdicion) {
         Revise y ajuste la información del expediente. Los cambios se comparan
@@ -119,7 +88,10 @@
           </p>
         }
         <div [attr.inert]="pasoBloqueado(4) ? '' : null">
-          <paso-contratacion [form]="contratacionForm"></paso-contratacion>
+          <paso-contratacion
+            [form]="contratacionForm"
+            [numeroSolicitud]="contextoEdicion?.solicitud?.id ?? null"
+          ></paso-contratacion>
         </div>
       } @else if (pasoActual === 5) {
         @if (pasoBloqueado(5)) {
@@ -180,7 +152,6 @@
           (vistaExitosa)="alCambiarVistaExitosa($event)"
           (irAMisSolicitudes)="irAMisSolicitudes()"
           (guardarEdicion)="guardarCambios($event)"
-          (descartarEdicion)="abrirDescartar()"
         ></paso-revision>
       }
     </form>
@@ -189,17 +160,15 @@
       @if (pasoActual < 7) {
         <barra-acciones-formulario
           [mostrarRegreso]="true"
-          [tituloRegresar]="pasoActual > 1 ? 'Regresar' : 'Descartar cambios'"
+          [tituloRegresar]="'Regresar'"
           [mostrarGuardar]="true"
           [tituloGuardar]="'Guardar avance'"
-          [mostrarDescartar]="true"
           [estadoMensaje]="estadoMensaje()"
           [estadoDetalle]="estadoDetalle()"
           [deshabilitarContinuar]="!pasoValido"
           [ayudaContinuar]="ayudaContinuar"
           (regreso)="regresar()"
           (guardar)="guardarBorrador()"
-          (descartar)="abrirDescartar()"
           (continuar)="continuar()"
         ></barra-acciones-formulario>
       }

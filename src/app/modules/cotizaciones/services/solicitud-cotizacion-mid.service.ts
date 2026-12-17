@@ -9,6 +9,7 @@ import { environment } from "src/environments/environment";
 import {
   RespuestaMidCotizaciones,
   SolicitudCotizacionActualizacion,
+  SolicitudCotizacionCancelacion,
   SolicitudCotizacionCreacion,
   SolicitudCotizacionData,
   SolicitudCotizacionListadoData,
@@ -87,6 +88,31 @@ export class SolicitudCotizacionMidService {
         .put<unknown>(`${this.urlBase()}/solicitud/${id}`, payload)
         .pipe(map((respuesta) => this.interpretar(respuesta))),
     ).pipe(catchError((error: unknown) => throwError(() => this.traducir(error))));
+  }
+
+  /**
+   * Cancela una versión en estado Borrador. El MID valida que el usuario sea
+   * el creador o el ordenador del gasto.
+   */
+  cancelar(
+    versionId: number,
+    payload: SolicitudCotizacionCancelacion,
+  ): Observable<SolicitudCotizacionData> {
+    const id = this.validarId(versionId, "Id de la versión");
+    return defer(() =>
+      this.http
+        .post<unknown>(`${this.urlBase()}/solicitud/${id}/cancelar`, payload)
+        .pipe(map((respuesta) => this.interpretar(respuesta))),
+    ).pipe(
+      catchError((error: unknown) =>
+        throwError(() =>
+          this.traducir(
+            error,
+            "No fue posible cancelar la solicitud de cotización.",
+          ),
+        ),
+      ),
+    );
   }
 
   /**
