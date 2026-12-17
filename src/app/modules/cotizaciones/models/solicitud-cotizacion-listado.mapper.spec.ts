@@ -18,15 +18,15 @@ const itemBase: SolicitudCotizacionListadoItem = {
   TipoBienServicioId: 8213,
   Tipo: "BIEN",
   EstadoId: 8194,
-  Estado: "BORRADOR",
+  Estado: "BORRADOR_COT",
 };
 
 const catalogos: CatalogosListadoMid = {
   unidadesPorId: new Map([[8454, "Rectoría"]]),
   dependenciasPorId: new Map([[10, "Facultad de Ingeniería"]]),
   estadosPorId: new Map([
-    [8194, { codigo: "BORRADOR", nombre: "Borrador" }],
-    [8195, { codigo: "PUBLICADA", nombre: "Publicada" }],
+    [8194, { codigo: "BORRADOR_COT", nombre: "Borrador" }],
+    [8195, { codigo: "ENVIADA_PROV_COT", nombre: "Enviada a proveedores" }],
   ]),
   tiposPorId: new Map([
     [8213, "BIEN"],
@@ -66,12 +66,41 @@ describe("solicitud-cotizacion-listado.mapper", () => {
       dependencia: "Facultad de Ingeniería",
       tipoCotizacion: "BIEN",
       estado: "borrador",
-      estadoCatalogo: { codigo: "BORRADOR", etiqueta: "Borrador" },
+      estadoCatalogo: { codigo: "BORRADOR_COT", etiqueta: "Borrador" },
       mid: { versionId: 15, solicitudId: 10 },
     });
   });
 
-  it("mapea los códigos del catálogo EST_SOL_COT al estado interno", () => {
+  it("mapea los 13 códigos canónicos del catálogo EST_SOL_COT", () => {
+    const casos: [string, string][] = [
+      ["BORRADOR_COT", "borrador"],
+      ["ENVIADA_PROV_COT", "enviada-proveedores"],
+      ["MODIFICANDO_SOL_COT", "modificando-solicitud"],
+      ["EN_REVISION_ORD_COT", "en-revision-ordenador"],
+      ["MODIF_RECHAZADA_COT", "modificacion-rechazada"],
+      ["ENVIADA_PROV_MOD_COT", "enviada-con-modificaciones"],
+      ["EN_EVALUACION_COT", "en-evaluacion"],
+      ["APROBACION_ORD_COT", "aprobacion-ordenador"],
+      ["ADJUDICADA_COT", "adjudicada"],
+      ["OBS_ADJUDICACION_COT", "observaciones-adjudicacion"],
+      ["ADJUDICADA_CONF_COT", "adjudicacion-confirmada"],
+      ["DESIERTA_COT", "desierta"],
+      ["CANCELADA_COT", "cancelada"],
+    ];
+    for (const [codigo, esperado] of casos) {
+      const solicitud = mapearSolicitudListadoMid(
+        { ...itemBase, Estado: codigo, EstadoId: 1 },
+        {},
+      );
+      expect(solicitud.estado).toBe(esperado);
+      expect(solicitud.estadoCatalogo).toEqual({
+        codigo,
+        etiqueta: codigo,
+      });
+    }
+  });
+
+  it("admite alias históricos solo como compatibilidad de lectura", () => {
     const casos: [string, string][] = [
       ["BORRADOR", "borrador"],
       ["PUBLICADA", "enviada-proveedores"],
@@ -89,34 +118,31 @@ describe("solicitud-cotizacion-listado.mapper", () => {
         {},
       );
       expect(solicitud.estado).toBe(esperado);
-      expect(solicitud.estadoCatalogo).toEqual({
-        codigo,
-        etiqueta: codigo,
-      });
+      expect(solicitud.estadoCatalogo?.codigo).toBe(codigo);
     }
   });
 
-  it("conserva la etiqueta real del catálogo y usa fallback en estado desconocido", () => {
+  it("conserva la etiqueta real del catálogo y deja los códigos nuevos fuera del fallback", () => {
     const solicitud = mapearSolicitudListadoMid(
-      { ...itemBase, EstadoId: 8195, Estado: "PUBLICADA" },
+      { ...itemBase, EstadoId: 8195, Estado: "ENVIADA_PROV_COT" },
       {
         ...catalogos,
         estadosPorId: new Map([
-          [8195, { codigo: "PUBLICADA", nombre: "Publicada" }],
+          [8195, { codigo: "ENVIADA_PROV_COT", nombre: "Enviada a proveedores" }],
         ]),
       },
     );
     expect(solicitud.estado).toBe("enviada-proveedores");
     expect(solicitud.estadoCatalogo).toEqual({
-      codigo: "PUBLICADA",
-      etiqueta: "Publicada",
+      codigo: "ENVIADA_PROV_COT",
+      etiqueta: "Enviada a proveedores",
     });
 
     const desconocido = mapearSolicitudListadoMid(
       { ...itemBase, EstadoId: 999, Estado: "NUEVO_ESTADO" },
       {},
     );
-    expect(desconocido.estado).toBe("cancelada");
+    expect(desconocido.estado).toBe("desconocido");
     expect(desconocido.estadoCatalogo?.etiqueta).toBe("NUEVO_ESTADO");
   });
 

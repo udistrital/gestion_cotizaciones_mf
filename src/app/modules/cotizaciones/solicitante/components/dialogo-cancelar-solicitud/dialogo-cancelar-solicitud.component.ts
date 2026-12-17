@@ -12,6 +12,7 @@ import {
 } from "src/app/shared/validators/justificacion.validator";
 import { textoPlanoDesdeHtml } from "src/app/shared/utils/texto-plano";
 import { mapearSolicitudDetalleMid } from "../../../models/solicitud-cotizacion-detalle.mapper";
+import { estadoSolicitudDesdeCodigoMid } from "../../../models/solicitud-cotizacion-listado.mapper";
 import { SolicitudDetalle } from "../../../models/solicitud.model";
 import {
   SolicitudCotizacionMidError,
@@ -240,9 +241,12 @@ export class DialogoCancelarSolicitudComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: () => {
+        next: (respuestaMid) => {
           const actual = this.solicitud();
           if (actual) {
+            const codigo =
+              respuestaMid.Estado?.trim().toUpperCase() || "CANCELADA_COT";
+            const estado = estadoSolicitudDesdeCodigoMid(codigo);
             const fecha = new Date().toLocaleString("es-CO", {
               day: "2-digit",
               month: "2-digit",
@@ -252,10 +256,11 @@ export class DialogoCancelarSolicitudComponent implements OnInit {
             });
             this.solicitud.set({
               ...actual,
-              estado: "cancelada",
+              estado,
               estadoCatalogo: {
-                codigo: "CANCELADA",
-                etiqueta: "Cancelada",
+                codigo,
+                etiqueta:
+                  estado === "cancelada" ? "Cancelada" : codigo,
               },
               cancelacion: {
                 estadoAnterior: actual.estado,

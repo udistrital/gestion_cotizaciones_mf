@@ -1,9 +1,11 @@
 import { Injectable } from "@angular/core";
 import { Observable, of, throwError, delay } from "rxjs";
 import {
+  ESTADOS_SOLICITUD,
   EstadoModificacionOrdenador,
   EstadoSolicitud,
 } from "src/app/core/constants/estados-solicitud.const";
+import { codigoCatalogoDesdeEstado } from "../models/solicitud-cotizacion-listado.mapper";
 import {
   ACCIONES_DECISION_POR_ESTADO,
   ACCIONES_SOLICITUD_POR_ESTADO,
@@ -270,7 +272,7 @@ export abstract class SolicitudesService {
   /**
    * Registra el envío a validación de una oferta (S-11).
    *
-   * Deja la solicitud en `en-aprobacion`, guarda la justificación y la
+   * Deja la solicitud en `aprobacion-ordenador`, guarda la justificación y la
    * notificación simulada, y agrega el evento a la bitácora. No cambia la
    * invitación a `aceptada`/`rechazada`: eso ocurre cuando las vistas del
    * Ordenador del Gasto registren la validación final.
@@ -399,8 +401,8 @@ export abstract class SolicitudesService {
    * Guarda una edición de la solicitud (S-04).
    *
    * - Edición completa: aplica los cambios y mantiene el borrador.
-   * - Edición restringida: registra la propuesta y pasa a `en-aprobacion`;
-   *   los datos no cambian hasta que S-08 la apruebe.
+   * - Edición restringida: registra la propuesta y pasa a
+   *   `en-revision-ordenador`; los datos no cambian hasta que S-08 la apruebe.
    *
    * `justificacion` es el motivo que el paso 7 exige antes de guardar. Se
    * conserva junto a la propuesta pendiente (S-08) y en la versión guardada
@@ -412,6 +414,18 @@ export abstract class SolicitudesService {
     modo: ModoEdicionSolicitud,
     justificacion?: string,
   ): Observable<ResultadoGuardadoSolicitud>;
+
+  /**
+   * Marca el inicio de una edición restringida antes de radicar la propuesta.
+   *
+   * Solo se invoca desde la acción explícita de edición; nunca desde una
+   * consulta. Si la solicitud ya está en `modificando-solicitud`, reanuda sin
+   * sobrescribir el estado al que debe volver si se descarta.
+   */
+  abstract iniciarEdicionRestringida(id: string): Observable<SolicitudDetalle>;
+
+  /** Restaura el estado previo cuando se abandona la edición sin radicarla. */
+  abstract descartarEdicionRestringida(id: string): void;
 
   /** Cancela una solicitud permitida por la matriz y registra su auditoría. */
   abstract cancelarSolicitud(
@@ -688,7 +702,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     cierre: "05/11/2026",
     dependencia: "DIRTEI - División de Recursos Tecnológicos e Informáticos",
     tipoCotizacion: "BIEN",
-    estado: "adjudicada",
+    estado: "adjudicacion-confirmada",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: "07/11/2026 09:40 COT",
@@ -773,7 +787,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     cierre: "06/11/2026",
     dependencia: "Vicerrectoría Académica",
     tipoCotizacion: "BIEN",
-    estado: "en-aprobacion",
+    estado: "aprobacion-ordenador",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: "07/11/2026 11:20 COT",
@@ -799,7 +813,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     cierre: fechaCortaRelativa(-3),
     dependencia: "Laboratorios de Telemática",
     tipoCotizacion: "BIEN",
-    estado: "en-aprobacion",
+    estado: "aprobacion-ordenador",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: `${fechaCortaRelativa(-1)} 14:30 COT`,
@@ -825,7 +839,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     cierre: fechaCortaRelativa(-2),
     dependencia: "Dirección de TI / Redes",
     tipoCotizacion: "SERVICIO",
-    estado: "en-aprobacion",
+    estado: "aprobacion-ordenador",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: `${fechaCortaRelativa(-1)} 10:15 COT`,
@@ -971,7 +985,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     cierre: fechaCortaRelativa(12),
     dependencia: "División de TI",
     tipoCotizacion: "SERVICIO",
-    estado: "en-aprobacion",
+    estado: "aprobacion-ordenador",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: `${fechaCortaRelativa(-1)} 08:00 COT`,
@@ -997,7 +1011,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     cierre: fechaCortaRelativa(-6),
     dependencia: "IDEXUD",
     tipoCotizacion: "BIEN",
-    estado: "en-aprobacion",
+    estado: "aprobacion-ordenador",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: `${fechaCortaRelativa(-5)} 15:00 COT`,
@@ -1056,7 +1070,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     cierre: fechaCortaRelativa(1),
     dependencia: "DIRTEI - División de Recursos Tecnológicos e Informáticos",
     tipoCotizacion: "BIEN",
-    estado: "en-aprobacion",
+    estado: "en-revision-ordenador",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: `${fechaCortaRelativa(-1)} 09:45 COT`,
@@ -1073,7 +1087,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     cierre: fechaCortaRelativa(-3),
     dependencia: "Oficina de Infraestructura y Servicios",
     tipoCotizacion: "SERVICIO",
-    estado: "en-aprobacion",
+    estado: "en-revision-ordenador",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: `${fechaCortaRelativa(-2)} 16:20 COT`,
@@ -1090,7 +1104,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     cierre: fechaCortaRelativa(-2),
     dependencia: "Facultad de Ciencias y Educación",
     tipoCotizacion: "BIEN",
-    estado: "en-aprobacion",
+    estado: "en-revision-ordenador",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: `${fechaCortaRelativa(-6)} 14:30 COT`,
@@ -1107,7 +1121,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     cierre: fechaCortaRelativa(6),
     dependencia: "Facultad de Ingeniería",
     tipoCotizacion: "SERVICIO",
-    estado: "en-aprobacion",
+    estado: "en-revision-ordenador",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: `${fechaCortaRelativa(-4)} 11:05 COT`,
@@ -1124,7 +1138,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     cierre: fechaCortaRelativa(-2),
     dependencia: "IDEXUD",
     tipoCotizacion: "BIEN",
-    estado: "en-aprobacion",
+    estado: "en-revision-ordenador",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: `${fechaCortaRelativa(-2)} 08:15 COT`,
@@ -1190,7 +1204,8 @@ const DATOS_MOCK: readonly Solicitud[] = [
     cierre: "11/02/2026",
     dependencia: "Facultad de Ingeniería",
     tipoCotizacion: "BIEN",
-    estado: "enviada-proveedores",
+    estado: "modificando-solicitud",
+    estadoModificacionOrigen: "enviada-proveedores",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: "02/02/2026 08:52 COT",
@@ -1220,7 +1235,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
     cierre: "20/02/2026",
     dependencia: "División de TI",
     tipoCotizacion: "SERVICIO",
-    estado: "en-aprobacion",
+    estado: "en-revision-ordenador",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: "19/02/2026 15:05 COT",
@@ -1296,7 +1311,7 @@ const DATOS_MOCK: readonly Solicitud[] = [
     cierre: "14/01/2026",
     dependencia: "Editorial Universidad Distrital",
     tipoCotizacion: "BIEN_Y_SERVICIO",
-    estado: "adjudicada",
+    estado: "observaciones-adjudicacion",
     version: "v1.1",
     revision: 2,
     ultimaModificacion: "14/01/2026 17:45 COT",
@@ -1657,7 +1672,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
     cierre: fechaCortaRelativa(4),
     dependencia: "División de Planta Física",
     tipoCotizacion: "SERVICIO",
-    estado: "en-aprobacion",
+    estado: "en-revision-ordenador",
     fechaLimiteObservaciones: fechaLimiteRelativa(2),
     version: "v1.0",
     revision: 1,
@@ -3476,6 +3491,19 @@ interface EventoHistorialSemilla {
   readonly evidencia?: EvidenciaHistorial;
 }
 
+/** Código y etiqueta del catálogo para un estado interno de la simulación. */
+function estadoCatalogoDe(
+  estado: EstadoSolicitud,
+): { readonly codigo: string; readonly etiqueta: string } | null {
+  const codigo = codigoCatalogoDesdeEstado(estado);
+  return codigo
+    ? {
+        codigo,
+        etiqueta: ESTADOS_SOLICITUD[estado].etiqueta,
+      }
+    : null;
+}
+
 /** Fecha y hora legibles ("15 de Febrero de 2026 - 09:20 COT"). */
 function fechaLegibleHistorial(fecha: string, hora: string): string {
   const [dia, mes, anio] = fecha.split("/").map(Number);
@@ -3565,7 +3593,7 @@ function eventoEnvioDecision(
     nombreUsuario: decision.envio.autor,
     rol: decision.envio.rol,
     estadoAnterior,
-    estadoNuevo: "en-aprobacion",
+    estadoNuevo: "aprobacion-ordenador",
     icono: "send",
     tono: "destacado",
     resultado: "Enviada a validación",
@@ -3633,7 +3661,6 @@ function eventoDecisionModificacion(
   const decision = resolucion.decision;
   const { fecha, hora } = partesFechaHora(decision.fecha);
   const aprobada = decision.resultado === "aprobada";
-  const estadoAnterior = resolucion.estadoAnterior ?? "enviada-proveedores";
   return eventoHistorial({
     id: `evento-${solicitudId}-modificacion-${resolucion.radicado ?? resolucion.version}`,
     fecha,
@@ -3648,8 +3675,10 @@ function eventoDecisionModificacion(
     usuario: decision.usuario,
     nombreUsuario: decision.autor,
     rol: decision.rol,
-    estadoAnterior,
-    estadoNuevo: aprobada ? "enviada-con-modificaciones" : estadoAnterior,
+    estadoAnterior: "en-revision-ordenador",
+    estadoNuevo: aprobada
+      ? "enviada-con-modificaciones"
+      : "modificacion-rechazada",
     icono: aprobada ? "edit_calendar" : "cancel",
     tono: "destacado",
     resultado: aprobada ? "Adenda emitida" : "Modificación rechazada",
@@ -3675,7 +3704,7 @@ function eventosDecisiones(solicitud: Solicitud): readonly EventoHistorial[] {
   return decisiones.flatMap((decision) => [
     eventoEnvioDecision(solicitud.id, decision, "en-evaluacion"),
     ...(decision.validacion
-      ? [eventoValidacionDecision(solicitud.id, decision, "en-aprobacion")]
+      ? [eventoValidacionDecision(solicitud.id, decision, "aprobacion-ordenador")]
       : []),
   ]);
 }
@@ -3843,23 +3872,27 @@ function eventoModificacion(
   id: string,
   fecha: string,
   hora: string,
+  estadoNuevo: EstadoSolicitud = "enviada-con-modificaciones",
+  estadoAnterior: EstadoSolicitud = "enviada-proveedores",
+  titulo = "Modificación solicitada: ampliación de fecha de cierre",
+  resultado = "En revisión por Ordenador del Gasto",
 ): EventoHistorial {
   return eventoHistorial({
     id,
     fecha,
     hora,
     tipo: "modificacion",
-    titulo: "Modificación solicitada: ampliación de fecha de cierre",
+    titulo,
     detalle:
       "Se solicitó prórroga de 2 días hábiles en el plazo de recepción de ofertas para permitir mayor concurrencia de proponentes mayoristas.",
     usuario: "raquimbayap",
     nombreUsuario: "Raúl Quimbaya",
     rol: "Solicitante / Contratista Registrado",
-    estadoAnterior: "enviada-proveedores",
-    estadoNuevo: "enviada-con-modificaciones",
+    estadoAnterior,
+    estadoNuevo,
     icono: "edit_calendar",
     tono: "destacado",
-    resultado: "En revisión por Ordenador del Gasto",
+    resultado,
     tonoResultado: "advertencia",
     evidencia: {
       icono: "fingerprint",
@@ -3902,20 +3935,22 @@ function eventoCierre(
   id: string,
   fecha: string,
   hora: string,
+  estadoNuevo: EstadoSolicitud = "adjudicada",
+  titulo = "Cierre del proceso y publicación del Acta de Adjudicación",
 ): EventoHistorial {
   return eventoHistorial({
     id,
     fecha,
     hora,
     tipo: "estado",
-    titulo: "Cierre del proceso y publicación del Acta de Adjudicación",
+    titulo,
     detalle:
       "El proceso quedó cerrado en ÁGORA con la publicación del acta de adjudicación y la carpeta de soporte archivada.",
     usuario: "sistema",
     nombreUsuario: "Sistema ÁGORA",
     rol: "Automatización institucional",
     estadoAnterior: "en-evaluacion",
-    estadoNuevo: "adjudicada",
+    estadoNuevo,
     icono: "lock",
     tono: "neutro",
     resultado: "Expediente archivado",
@@ -4095,18 +4130,57 @@ function historialPorDefecto(
     ),
   );
 
-  if (solicitud.estado === "en-aprobacion") {
-    if (solicitud.decision) {
-      eventos.push(...eventosDecisiones(solicitud));
+  if (
+    solicitud.estado === "modificando-solicitud" ||
+    solicitud.estado === "en-revision-ordenador" ||
+    solicitud.estado === "modificacion-rechazada"
+  ) {
+    if (solicitud.estado === "modificacion-rechazada") {
+      eventos.push(
+        eventoModificacion(
+          `evento-${solicitud.id}-modificacion-rechazada`,
+          sumarDiasHistorial(fechaCreacion, 3),
+          "11:30",
+          "modificacion-rechazada",
+          "en-revision-ordenador",
+          "Modificación rechazada por el Ordenador del Gasto",
+          "Modificación rechazada",
+        ),
+      );
+      return eventos;
+    }
+    if (solicitud.estado === "en-revision-ordenador") {
+      eventos.push(
+        eventoModificacion(
+          `evento-${solicitud.id}-modificacion-pendiente`,
+          sumarDiasHistorial(fechaCreacion, 3),
+          "11:30",
+          "en-revision-ordenador",
+          "enviada-proveedores",
+          "Modificación radicada para revisión del Ordenador del Gasto",
+          "En revisión del ordenador",
+        ),
+      );
       return eventos;
     }
     eventos.push(
       eventoModificacion(
-        `evento-${solicitud.id}-modificacion-pendiente`,
-        sumarDiasHistorial(fechaCreacion, 3),
-        "11:30",
+        `evento-${solicitud.id}-modificacion-en-edicion`,
+        sumarDiasHistorial(fechaCreacion, 2),
+        "16:00",
+        "modificando-solicitud",
+        "enviada-proveedores",
+        "Modificación en elaboración",
+        "En edición",
       ),
     );
+    return eventos;
+  }
+
+  if (solicitud.estado === "aprobacion-ordenador") {
+    if (solicitud.decision) {
+      eventos.push(...eventosDecisiones(solicitud));
+    }
     return eventos;
   }
 
@@ -4116,6 +4190,10 @@ function historialPorDefecto(
         `evento-${solicitud.id}-modificacion`,
         sumarDiasHistorial(fechaCreacion, 3),
         "11:30",
+        "enviada-con-modificaciones",
+        "en-revision-ordenador",
+        "Modificación aprobada y adenda publicada",
+        "Adenda publicada",
       ),
     );
     return eventos;
@@ -4134,6 +4212,32 @@ function historialPorDefecto(
 
   if (solicitud.decision || solicitud.historialDecisiones?.length) {
     eventos.push(...eventosDecisiones(solicitud));
+    return eventos;
+  }
+
+  if (solicitud.estado === "observaciones-adjudicacion") {
+    eventos.push(
+      eventoCierre(
+        `evento-${solicitud.id}-observaciones-adjudicacion`,
+        sumarDiasHistorial(fechaCreacion, 7),
+        "17:45",
+        "observaciones-adjudicacion",
+        "Observaciones a la adjudicación",
+      ),
+    );
+    return eventos;
+  }
+
+  if (solicitud.estado === "adjudicacion-confirmada") {
+    eventos.push(
+      eventoCierre(
+        `evento-${solicitud.id}-adjudicacion-confirmada`,
+        sumarDiasHistorial(fechaCreacion, 8),
+        "09:00",
+        "adjudicacion-confirmada",
+        "Adjudicación confirmada",
+      ),
+    );
     return eventos;
   }
 
@@ -4595,6 +4699,8 @@ function comoDetalle(
 
   return {
     ...solicitud,
+    estadoCatalogo:
+      solicitud.estadoCatalogo ?? estadoCatalogoDe(solicitud.estado),
     edicion,
     // La cifra sale de la misma semilla del tablero de oferentes (S-07), para
     // que el detalle, la pestaña de proveedores y el tablero coincidan. Un
@@ -4858,7 +4964,11 @@ export class SolicitudesServiceMock extends SolicitudesService {
       ...DATOS_MOCK.map(
         (solicitud) => this.filasEditadas.get(solicitud.id) ?? solicitud,
       ),
-    ];
+    ].map((solicitud): Solicitud => ({
+      ...solicitud,
+      estadoCatalogo:
+        solicitud.estadoCatalogo ?? estadoCatalogoDe(solicitud.estado),
+    }));
     const filtradas = filas.filter((solicitud) =>
       this.coincide(solicitud, criterios),
     );
@@ -5940,7 +6050,7 @@ export class SolicitudesServiceMock extends SolicitudesService {
 
     const actualizada: Solicitud = {
       ...actual,
-      estado: "en-aprobacion",
+      estado: "aprobacion-ordenador",
       decision,
       historialDecisiones,
       ultimaModificacion: fecha,
@@ -6023,6 +6133,15 @@ export class SolicitudesServiceMock extends SolicitudesService {
         () =>
           new Error(
             "La decisión ya fue validada y no admite cambios (RN-35).",
+          ),
+      ).pipe(delay(retardo));
+    }
+
+    if (actual.estado !== "aprobacion-ordenador") {
+      return throwError(
+        () =>
+          new Error(
+            "La solicitud no está pendiente de aprobación del Ordenador del Gasto.",
           ),
       ).pipe(delay(retardo));
     }
@@ -6778,12 +6897,58 @@ export class SolicitudesServiceMock extends SolicitudesService {
     return of(actualizado).pipe(delay(retardo));
   }
 
+  iniciarEdicionRestringida(id: string): Observable<SolicitudDetalle> {
+    const params = new URLSearchParams(window.location.search);
+    const retardo = Number(params.get("mockRetardo")) || 250;
+    const actual = this.fila(id);
+    if (!actual) {
+      return throwError(
+        () => new Error("La solicitud ya no existe en el expediente."),
+      ).pipe(delay(retardo));
+    }
+    if (actual.estado === "modificando-solicitud") {
+      return of(this.construirDetalle(actual)).pipe(delay(retardo));
+    }
+    if (
+      actual.estado !== "enviada-proveedores" &&
+      actual.estado !== "modificacion-rechazada" &&
+      actual.estado !== "enviada-con-modificaciones"
+    ) {
+      return throwError(
+        () =>
+          new Error(
+            "El estado actual de la solicitud no permite iniciar una modificación.",
+          ),
+      ).pipe(delay(retardo));
+    }
+    const actualizada: Solicitud = {
+      ...actual,
+      estado: "modificando-solicitud",
+      estadoModificacionOrigen: actual.estado,
+    };
+    this.filasEditadas.set(id, actualizada);
+    return of(this.construirDetalle(actualizada)).pipe(delay(retardo));
+  }
+
+  descartarEdicionRestringida(id: string): void {
+    const actual = this.fila(id);
+    if (!actual || actual.estado !== "modificando-solicitud") {
+      return;
+    }
+    const origen = actual.estadoModificacionOrigen ?? "enviada-proveedores";
+    this.filasEditadas.set(id, {
+      ...actual,
+      estado: origen,
+      estadoModificacionOrigen: undefined,
+    });
+  }
+
   /**
    * Guarda una edición (S-04).
    *
    * En modo completo aplica los cambios a la fila y a la fotografía editable;
    * en modo restringido deja la propuesta en `modificacionPendiente` y mueve la
-   * solicitud a `en-aprobacion` sin tocar los datos del expediente.
+   * solicitud a `en-revision-ordenador` sin tocar los datos del expediente.
    */
   guardarEdicion(
     id: string,
@@ -6807,6 +6972,28 @@ export class SolicitudesServiceMock extends SolicitudesService {
     if (!actual) {
       return throwError(
         () => new Error("La solicitud ya no existe en el expediente."),
+      ).pipe(delay(retardo));
+    }
+    if (
+      modo === "restringida" &&
+      actual.estado !== "enviada-proveedores" &&
+      actual.estado !== "modificando-solicitud" &&
+      actual.estado !== "modificacion-rechazada" &&
+      actual.estado !== "enviada-con-modificaciones"
+    ) {
+      return throwError(
+        () =>
+          new Error(
+            "El estado actual de la solicitud no permite solicitar una modificación.",
+          ),
+      ).pipe(delay(retardo));
+    }
+    if (modo === "completa" && actual.estado !== "borrador") {
+      return throwError(
+        () =>
+          new Error(
+            "Solo un borrador admite una edición completa.",
+          ),
       ).pipe(delay(retardo));
     }
 
@@ -6853,7 +7040,12 @@ export class SolicitudesServiceMock extends SolicitudesService {
         ? siguienteVersionBorrador(versionSolicitud(actual))
         : siguienteVersionModificacion(versionSolicitud(actual));
     const estado: EstadoSolicitud =
-      modo === "completa" ? "borrador" : "en-aprobacion";
+      modo === "completa" ? "borrador" : "en-revision-ordenador";
+    const estadoOrigenRestringida: EstadoSolicitud =
+      actual.estadoModificacionOrigen ??
+      (actual.estado === "modificando-solicitud"
+        ? "enviada-proveedores"
+        : actual.estado);
     const hash = hashIntegridad(
       `${id}-${version}-${revision}-${ahora.toISOString()}-${resumen.total}`,
     );
@@ -6909,6 +7101,7 @@ export class SolicitudesServiceMock extends SolicitudesService {
       this.filasEditadas.set(id, {
         ...actual,
         estado,
+        estadoModificacionOrigen: undefined,
         version: versionSolicitud(actual),
         revision: revisionSolicitud(actual),
         ultimaModificacion: fecha,
@@ -6920,7 +7113,7 @@ export class SolicitudesServiceMock extends SolicitudesService {
           solicitadaEl: fecha,
           solicitadaPor: "Raúl Quimbaya",
           cambios: resumen.total,
-          estadoAnterior: actual.estado,
+          estadoAnterior: estadoOrigenRestringida,
           justificacion: motivo,
           valores,
         },
@@ -7212,7 +7405,7 @@ export class SolicitudesServiceMock extends SolicitudesService {
       if (semilla.estado === "por-aprobar") {
         this.filasEditadas.set(base.id, {
           ...base,
-          estado: "en-aprobacion",
+          estado: "en-revision-ordenador",
           ultimaModificacion: semilla.solicitadaEl,
           modificacionPendiente: propuesta,
         });
@@ -7319,6 +7512,7 @@ export class SolicitudesServiceMock extends SolicitudesService {
     return {
       ...base,
       estado: "enviada-con-modificaciones",
+      estadoModificacionOrigen: undefined,
       version: propuesta.version,
       revision: propuesta.revision,
       cierre:
@@ -7342,7 +7536,8 @@ export class SolicitudesServiceMock extends SolicitudesService {
   ): Solicitud {
     return {
       ...base,
-      estado: propuesta.estadoAnterior ?? "enviada-proveedores",
+      estado: "modificacion-rechazada",
+      estadoModificacionOrigen: undefined,
       ultimaModificacion: decision.fecha,
       modificacionPendiente: undefined,
       modificacionesResueltas: [

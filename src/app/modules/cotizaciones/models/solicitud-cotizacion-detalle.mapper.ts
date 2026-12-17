@@ -338,9 +338,15 @@ function mapearHistorial(
 
   if (eventosFuente.length > 0) {
     let estadoAnterior: EstadoSolicitud = "borrador";
+    let codigoAnterior = "";
     eventosFuente.forEach((evento, indice) => {
       const tipo = indice === 0 ? "creacion" : "estado";
-      const estadoNuevo = estadoInternoEvento(evento.EstadoHist || evento.EstadoHistNombre);
+      const codigoEstadoNuevo = (
+        evento.EstadoHist ||
+        evento.EstadoHistNombre ||
+        ""
+      ).trim().toUpperCase();
+      const estadoNuevo = estadoInternoEvento(codigoEstadoNuevo);
       const fechaIso = fechaIsoDetalle(evento.FechaCreacion);
       eventos.push({
         id: `hist-${evento.Id}`,
@@ -356,13 +362,26 @@ function mapearHistorial(
         rol: "Responsable del trámite",
         estadoAnterior: indice === 0 ? estadoNuevo : estadoAnterior,
         estadoNuevo,
+        ...(codigoEstadoNuevo
+          ? {
+              estadoNuevoCatalogo: codigoEstadoNuevo,
+              estadoAnteriorCatalogo:
+                indice === 0 ? codigoEstadoNuevo : codigoAnterior,
+            }
+          : {}),
         icono: iconoTipoEvento(tipo),
         tono: tonoTipoEvento(tipo),
       });
       estadoAnterior = estadoNuevo;
+      codigoAnterior = codigoEstadoNuevo;
     });
   } else if (detalle.FechaCreacion) {
-    const estadoActual = estadoInternoEvento(detalle.Estado || detalle.EstadoNombre);
+    const codigoActual = (
+      detalle.Estado ||
+      detalle.EstadoNombre ||
+      ""
+    ).trim().toUpperCase();
+    const estadoActual = estadoInternoEvento(codigoActual);
     const fechaIso = fechaIsoDetalle(detalle.FechaCreacion);
     eventos.push({
       id: `creacion-${detalle.VersionId}`,
@@ -378,6 +397,12 @@ function mapearHistorial(
       rol: "Solicitante",
       estadoAnterior: estadoActual,
       estadoNuevo: estadoActual,
+      ...(codigoActual
+        ? {
+            estadoAnteriorCatalogo: codigoActual,
+            estadoNuevoCatalogo: codigoActual,
+          }
+        : {}),
       icono: iconoTipoEvento("creacion"),
       tono: tonoTipoEvento("creacion"),
     });
@@ -387,7 +412,12 @@ function mapearHistorial(
     detalle.FechaModificacion &&
     detalle.FechaModificacion !== detalle.FechaCreacion
   ) {
-    const estadoActual = estadoInternoEvento(detalle.Estado || detalle.EstadoNombre);
+    const codigoActual = (
+      detalle.Estado ||
+      detalle.EstadoNombre ||
+      ""
+    ).trim().toUpperCase();
+    const estadoActual = estadoInternoEvento(codigoActual);
     eventos.push({
       id: `modificacion-${detalle.VersionId}`,
       tipo: "modificacion",
@@ -402,6 +432,12 @@ function mapearHistorial(
       rol: "Usuario del sistema",
       estadoAnterior: estadoActual,
       estadoNuevo: estadoActual,
+      ...(codigoActual
+        ? {
+            estadoAnteriorCatalogo: codigoActual,
+            estadoNuevoCatalogo: codigoActual,
+          }
+        : {}),
       icono: iconoTipoEvento("modificacion"),
       tono: tonoTipoEvento("modificacion"),
     });

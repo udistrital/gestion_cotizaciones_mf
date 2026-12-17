@@ -227,12 +227,34 @@ export class EditarSolicitudComponent implements OnInit {
       return;
     }
 
-    this.contexto.set({
-      solicitud,
-      modo,
-      valores: datosEdicion,
-    });
-    this.vista.set("listo");
+    const abrirEdicion = (solicitudVigente: SolicitudDetalle): void => {
+      this.solicitud.set(solicitudVigente);
+      this.contexto.set({
+        solicitud: solicitudVigente,
+        modo,
+        valores: datosEdicion,
+      });
+      this.vista.set("listo");
+    };
+
+    if (modo === "restringida" && !solicitud.origenMid) {
+      this.solicitudes
+        .iniciarEdicionRestringida(solicitud.id)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (actualizada) => abrirEdicion(actualizada),
+          error: (error: Error) => {
+            this.mensajeError.set(
+              error.message ||
+                "No fue posible iniciar la modificación. Intente nuevamente.",
+            );
+            this.vista.set("error");
+          },
+        });
+      return;
+    }
+
+    abrirEdicion(solicitud);
   }
 
   /** Navega al detalle con el resultado del guardado (lo lee el diálogo S-04). */
@@ -244,6 +266,13 @@ export class EditarSolicitudComponent implements OnInit {
 
   /** El asistente descartó los cambios: se vuelve al detalle sin aviso. */
   alDescartar(): void {
+    const contexto = this.contexto();
+    if (
+      contexto?.modo === "restringida" &&
+      !contexto.solicitud.origenMid
+    ) {
+      this.solicitudes.descartarEdicionRestringida(contexto.solicitud.id);
+    }
     this.volverAlDetalle();
   }
 

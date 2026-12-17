@@ -32,6 +32,8 @@ export class ReglasEdicionSolicitudService {
       case "borrador":
         return "completa";
       case "enviada-proveedores":
+      case "modificando-solicitud":
+      case "modificacion-rechazada":
       case "enviada-con-modificaciones":
         return "restringida";
       default:
@@ -113,16 +115,24 @@ export class ReglasEdicionSolicitudService {
   /** Texto institucional que explica por qué la solicitud está bloqueada. */
   motivoBloqueo(estado: EstadoSolicitud): string {
     switch (estado) {
-      case "en-aprobacion":
-        return "La solicitud tiene una modificación en aprobación. Podrá editarla cuando el Ordenador del Gasto resuelva la solicitud.";
+      case "en-revision-ordenador":
+        return "La solicitud tiene una modificación en revisión del Ordenador del Gasto. Podrá corregirla cuando se resuelva.";
+      case "aprobacion-ordenador":
+        return "La oferta seleccionada está pendiente de aprobación del Ordenador del Gasto: las condiciones del pliego no admiten cambios.";
       case "en-evaluacion":
         return "La solicitud ya fue enviada a proveedores y está en evaluación: las condiciones del pliego no admiten cambios.";
       case "adjudicada":
         return "La solicitud fue adjudicada y el expediente quedó cerrado para modificaciones.";
+      case "observaciones-adjudicacion":
+        return "La adjudicación está en observaciones y el expediente queda en consulta.";
+      case "adjudicacion-confirmada":
+        return "La adjudicación fue confirmada y el expediente quedó cerrado para modificaciones.";
       case "desierta":
         return "La solicitud fue declarada desierta; el proceso no admite modificaciones.";
       case "cancelada":
         return "La solicitud fue cancelada y su expediente quedó archivado.";
+      case "desconocido":
+        return "El estado de la solicitud no se reconoce; el expediente queda en solo consulta.";
       default:
         return "El estado actual de la solicitud no permite modificaciones directas.";
     }

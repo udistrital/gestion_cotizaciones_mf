@@ -21,7 +21,7 @@ describe("DialogoCancelarSolicitudComponent · filas reales del MID", () => {
     NumeroSolicitud: null,
     Vigencia: 2026,
     EstadoId: 8194,
-    Estado: "BORRADOR",
+    Estado: "BORRADOR_COT",
     EstadoNombre: "Borrador",
     UnidadEjecutoraId: 8454,
     UnidadEjecutoraNombre: "Rectoría",
@@ -58,7 +58,7 @@ describe("DialogoCancelarSolicitudComponent · filas reales del MID", () => {
           SolicitudId: 10,
           VersionId: 20,
           EstadoId: 8196,
-          Estado: "CANCELADA",
+          Estado: "CANCELADA_COT",
         }),
       ),
     };
@@ -127,5 +127,28 @@ describe("DialogoCancelarSolicitudComponent · filas reales del MID", () => {
     });
     expect(componente.vista()).toBe("exito");
     expect(componente.solicitud()?.estado).toBe("cancelada");
+    expect(componente.solicitud()?.estadoCatalogo).toEqual({
+      codigo: "CANCELADA_COT",
+      etiqueta: "Cancelada",
+    });
+  });
+
+  it("usa el código devuelto por el MID aunque no sea el valor por defecto", async () => {
+    mid.cancelar.mockReturnValue(
+      of({
+        Id: 20,
+        SolicitudId: 10,
+        VersionId: 20,
+        EstadoId: 8202,
+        Estado: "CANCELADA_COT",
+      }),
+    );
+    componente.formulario.controls.justificacion.setValue(
+      "Ya no se requiere continuar con esta solicitud.",
+    );
+    componente.aceptado.set(true);
+    componente.confirmar();
+    await fixture.whenStable();
+    expect(componente.solicitud()?.estadoCatalogo?.codigo).toBe("CANCELADA_COT");
   });
 });

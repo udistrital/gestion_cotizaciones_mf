@@ -27,7 +27,7 @@ describe("DetalleSolicitudComponent · datos reales del MID", () => {
     dependencia: "Facultad de Ingeniería",
     tipoCotizacion: "BIEN",
     estado: "enviada-proveedores",
-    estadoCatalogo: { codigo: "PUBLICADA", etiqueta: "Publicada" },
+    estadoCatalogo: { codigo: "ENVIADA_PROV_COT", etiqueta: "Enviada a proveedores" },
     cotizacionesRecibidas: 0,
     items: [],
     contadores: { items: 0, proveedores: 0, documentos: 0 },
@@ -90,7 +90,7 @@ describe("DetalleSolicitudComponent · datos reales del MID", () => {
     expect(texto).toContain("SOL-2026-0015");
     expect(texto).toContain("ID solicitud:");
     expect(texto).toContain("ID versión:");
-    expect(componente.solicitud()?.estadoCatalogo?.etiqueta).toBe("Publicada");
+    expect(componente.solicitud()?.estadoCatalogo?.etiqueta).toBe("Enviada a proveedores");
     expect(texto).toContain("Más acciones");
     expect(texto).not.toContain("v1.0 · Rev. 1");
     expect(componente.vista()).toBe("listo");

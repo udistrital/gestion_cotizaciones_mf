@@ -43,4 +43,6 @@ export const environment = {
    * elegida y esta variable se retira.
    */
   TIPO_DOCUMENTO_REQUERIDO_ID: 1,
+
+  COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD: "EST_SOL_COT"
 };

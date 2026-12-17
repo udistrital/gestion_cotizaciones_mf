@@ -13,8 +13,8 @@ const detalleCompleto: SolicitudCotizacionDetalleData = {
   Consecutivo: 15,
   FechaProcesamiento: "2026-12-02 11:00:00",
   EstadoId: 8195,
-  Estado: "PUBLICADA",
-  EstadoNombre: "Publicada",
+  Estado: "ENVIADA_PROV_COT",
+  EstadoNombre: "Enviada a proveedores",
   UnidadEjecutoraId: 8454,
   UnidadEjecutoraNombre: "Rectoría",
   TipoBienServicioId: 8213,
@@ -128,7 +128,7 @@ const detalleCompleto: SolicitudCotizacionDetalleData = {
     {
       Id: 1,
       EstadoHistId: 8194,
-      EstadoHist: "BORRADOR",
+      EstadoHist: "BORRADOR_COT",
       EstadoHistNombre: "Borrador",
       ResponsableTerceroId: 100,
       ResponsableTerceroNombre: "Ana Creadora",
@@ -140,8 +140,8 @@ const detalleCompleto: SolicitudCotizacionDetalleData = {
     {
       Id: 2,
       EstadoHistId: 8195,
-      EstadoHist: "PUBLICADA",
-      EstadoHistNombre: "Publicada",
+      EstadoHist: "ENVIADA_PROV_COT",
+      EstadoHistNombre: "Enviada a proveedores",
       ResponsableTerceroId: 292829,
       ResponsableTerceroNombre: "Ordenador de Prueba",
       Justificacion: "Publicación",
@@ -173,7 +173,7 @@ describe("mapearSolicitudDetalleMid", () => {
       dependencia: "Facultad de Ingeniería",
       tipoCotizacion: "BIEN",
       estado: "enviada-proveedores",
-      estadoCatalogo: { codigo: "PUBLICADA", etiqueta: "Publicada" },
+      estadoCatalogo: { codigo: "ENVIADA_PROV_COT", etiqueta: "Enviada a proveedores" },
       mid: { versionId: 20, solicitudId: 10 },
     });
     expect(salida.general.numeroNecesidad).toBe("412");
@@ -247,8 +247,9 @@ describe("mapearSolicitudDetalleMid", () => {
     });
     expect(salida.historial?.eventos).toHaveLength(3);
     expect(salida.historial?.eventos[0]).toMatchObject({
-      titulo: "Cambio de estado a Publicada",
+      titulo: "Cambio de estado a Enviada a proveedores",
       estadoNuevo: "enviada-proveedores",
+      estadoNuevoCatalogo: "ENVIADA_PROV_COT",
       usuario: "Ordenador de Prueba",
     });
     expect(
@@ -267,7 +268,7 @@ describe("mapearSolicitudDetalleMid", () => {
       SolicitudId: 10,
       VersionId: 20,
       EstadoId: 8194,
-      Estado: "BORRADOR",
+      Estado: "BORRADOR_COT",
       EstadoNombre: "Borrador",
       TipoBienServicioId: null,
       Tipo: null,
@@ -285,5 +286,39 @@ describe("mapearSolicitudDetalleMid", () => {
     expect(salida.general.responsable.ordenadorGasto).toBe(SIN_DATO_MID);
     expect(salida.general.caracteristicas.objetivo).toBe(SIN_DATO_MID);
     expect(salida.numeroSolicitud).toBeNull();
+  });
+
+  it("traduce estados nuevos y mantiene desconocido en modo seguro", () => {
+    const revision = mapearSolicitudDetalleMid({
+      ...detalleCompleto,
+      EstadoId: 8462,
+      Estado: "EN_REVISION_ORD_COT",
+      EstadoNombre: "En revisión del ordenador",
+    });
+    expect(revision.estado).toBe("en-revision-ordenador");
+    expect(revision.estadoCatalogo).toEqual({
+      codigo: "EN_REVISION_ORD_COT",
+      etiqueta: "En revisión del ordenador",
+    });
+
+    const observaciones = mapearSolicitudDetalleMid({
+      ...detalleCompleto,
+      EstadoId: 8465,
+      Estado: "OBS_ADJUDICACION_COT",
+      EstadoNombre: "Observaciones a la adjudicación",
+    });
+    expect(observaciones.estado).toBe("observaciones-adjudicacion");
+
+    const desconocido = mapearSolicitudDetalleMid({
+      ...detalleCompleto,
+      EstadoId: 9999,
+      Estado: "ESTADO_FUTURO",
+      EstadoNombre: "Estado futuro",
+    });
+    expect(desconocido.estado).toBe("desconocido");
+    expect(desconocido.estadoCatalogo).toEqual({
+      codigo: "ESTADO_FUTURO",
+      etiqueta: "Estado futuro",
+    });
   });
 });

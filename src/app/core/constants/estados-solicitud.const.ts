@@ -10,12 +10,18 @@
 export type EstadoSolicitud =
   | "borrador"
   | "enviada-proveedores"
-  | "en-aprobacion"
+  | "modificando-solicitud"
+  | "en-revision-ordenador"
+  | "modificacion-rechazada"
   | "enviada-con-modificaciones"
   | "en-evaluacion"
+  | "aprobacion-ordenador"
   | "adjudicada"
+  | "observaciones-adjudicacion"
+  | "adjudicacion-confirmada"
   | "desierta"
-  | "cancelada";
+  | "cancelada"
+  | "desconocido";
 
 export type EstadoPostulacionProveedor =
   | "borrador"
@@ -248,14 +254,26 @@ export const ESTADOS_SOLICITUD: Readonly<
     icono: null,
     pulso: true,
   },
-  "en-aprobacion": {
-    etiqueta: "En aprobación",
+  "modificando-solicitud": {
+    etiqueta: "Modificando solicitud",
+    tono: "info",
+    icono: "edit_note",
+    pulso: true,
+  },
+  "en-revision-ordenador": {
+    etiqueta: "En revisión del ordenador",
     tono: "advertencia",
     icono: "hourglass_top",
     pulso: true,
   },
+  "modificacion-rechazada": {
+    etiqueta: "Modificación rechazada",
+    tono: "error",
+    icono: "cancel",
+    pulso: false,
+  },
   "enviada-con-modificaciones": {
-    etiqueta: "Enviada con modificaciones",
+    etiqueta: "Enviada a proveedores con modificaciones",
     tono: "info",
     icono: null,
     pulso: true,
@@ -266,8 +284,26 @@ export const ESTADOS_SOLICITUD: Readonly<
     icono: null,
     pulso: false,
   },
+  "aprobacion-ordenador": {
+    etiqueta: "Aprobación del ordenador",
+    tono: "advertencia",
+    icono: "hourglass_top",
+    pulso: true,
+  },
   adjudicada: {
     etiqueta: "Adjudicada",
+    tono: "exito",
+    icono: "verified",
+    pulso: false,
+  },
+  "observaciones-adjudicacion": {
+    etiqueta: "Observaciones a la adjudicación",
+    tono: "advertencia",
+    icono: "visibility",
+    pulso: false,
+  },
+  "adjudicacion-confirmada": {
+    etiqueta: "Adjudicación confirmada",
     tono: "exito",
     icono: "verified",
     pulso: false,
@@ -282,6 +318,12 @@ export const ESTADOS_SOLICITUD: Readonly<
     etiqueta: "Cancelada",
     tono: "neutro",
     icono: "cancel",
+    pulso: false,
+  },
+  desconocido: {
+    etiqueta: "Estado desconocido",
+    tono: "neutro",
+    icono: "help_outline",
     pulso: false,
   },
 };
@@ -734,10 +776,16 @@ export const ACCIONES_SOLICITUD: Readonly<
     ruta: "cotizaciones/solicitudes/:id/editar",
     etiquetaPorEstado: {
       "enviada-proveedores": "Solicitar modificación",
+      "modificando-solicitud": "Continuar modificación",
+      "modificacion-rechazada": "Corregir modificación",
       "enviada-con-modificaciones": "Solicitar modificación",
     },
     rutaPorEstado: {
       "enviada-proveedores": "cotizaciones/solicitudes/:id/solicitar-modificacion",
+      "modificando-solicitud":
+        "cotizaciones/solicitudes/:id/solicitar-modificacion",
+      "modificacion-rechazada":
+        "cotizaciones/solicitudes/:id/solicitar-modificacion",
       "enviada-con-modificaciones":
         "cotizaciones/solicitudes/:id/solicitar-modificacion",
     },
@@ -1091,12 +1139,18 @@ export const MATRIZ_SOLICITUD_PERMITE_RESPUESTA: Readonly<
 > = {
   borrador: false,
   "enviada-proveedores": true,
-  "en-aprobacion": false,
+  "modificando-solicitud": true,
+  "en-revision-ordenador": false,
+  "modificacion-rechazada": true,
   "enviada-con-modificaciones": true,
   "en-evaluacion": false,
+  "aprobacion-ordenador": false,
   adjudicada: false,
+  "observaciones-adjudicacion": false,
+  "adjudicacion-confirmada": false,
   desierta: false,
   cancelada: false,
+  desconocido: false,
 };
 
 /**
@@ -1112,22 +1166,34 @@ export const MATRIZ_SOLICITUD_PERMITE_ACTUALIZACION: Readonly<
 > = {
   borrador: false,
   "enviada-proveedores": true,
-  "en-aprobacion": false,
+  "modificando-solicitud": true,
+  "en-revision-ordenador": false,
+  "modificacion-rechazada": true,
   "enviada-con-modificaciones": true,
   "en-evaluacion": true,
+  "aprobacion-ordenador": false,
   adjudicada: false,
+  "observaciones-adjudicacion": false,
+  "adjudicacion-confirmada": false,
   desierta: false,
   cancelada: false,
+  desconocido: false,
 };
 
-/** Catálogo ordenado para poblar selects de estado. */
+/** Catálogo ordenado para construir matrices exhaustivas por estado. */
 export const ESTADOS_SOLICITUD_LISTA: readonly EstadoSolicitud[] = [
   "borrador",
   "enviada-proveedores",
-  "en-aprobacion",
+  "modificando-solicitud",
+  "en-revision-ordenador",
+  "modificacion-rechazada",
   "enviada-con-modificaciones",
   "en-evaluacion",
+  "aprobacion-ordenador",
   "adjudicada",
+  "observaciones-adjudicacion",
+  "adjudicacion-confirmada",
   "desierta",
   "cancelada",
+  "desconocido",
 ];
