@@ -176,9 +176,6 @@ export class PasoItemsComponent implements OnInit {
    */
   @Input() versionId: number | null = null;
 
-  /** true cuando la solicitud está en edición. Oculta el cargue masivo y su selector de modo. */
-  @Input() esEdicion = false;
-
   /** Notifica al asistente cuando cambia la lista que determina la validez. */
   @Output() itemsCambiados = new EventEmitter<void>();
 
@@ -672,11 +669,11 @@ export class PasoItemsComponent implements OnInit {
 
   /**
    * Procesa la plantilla elegida: valida el tope, la envía al MID y muestra el
-   * resultado. Mientras espera al MID bloquea el portal. En edición no hace nada.
+   * resultado. Mientras espera al MID bloquea el portal.
    */
   cargarItems(): void {
     const archivo = this.archivoSeleccionado;
-    if (this.esEdicion || !archivo || this.procesando()) {
+    if (!archivo || this.procesando()) {
       return;
     }
     const versionId = this.versionId;

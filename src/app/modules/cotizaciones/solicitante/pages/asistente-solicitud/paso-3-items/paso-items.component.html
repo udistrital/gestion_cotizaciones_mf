@@ -28,7 +28,6 @@
     </span>
 
     <!-- Selector de modo: dos tarjetas de radio -->
-    @if (!esEdicion) {
     <div class="modos" role="radiogroup" aria-labelledby="modo-registro-etiqueta">
       @for (modo of modos; track modo.valor) {
         <button
@@ -59,7 +58,6 @@
         </button>
       }
     </div>
-    }
   </div>
 
   <!-- ── Vista individual: formulario de un elemento ── -->
@@ -216,7 +214,7 @@
   }
 
   <!-- ── Vista masiva: parámetros y archivo de cargue ── -->
-  @if (this.modo() === "masivo" && !hayResultado && !esEdicion) {
+  @if (this.modo() === "masivo" && !hayResultado) {
     <div class="panel-masivo">
       <div class="panel-masivo__cabecera">
         <div class="panel-masivo__titulo">
@@ -380,7 +378,7 @@
   }
 
   <!-- ── Vista resultado: balance del cargue masivo ── -->
-  @if (this.modo() === "masivo" && hayResultado && !esEdicion) {
+  @if (this.modo() === "masivo" && hayResultado) {
     <div class="panel-resultado">
       <div class="resultado-cabecera">
         <div class="resultado-cabecera__titulo">

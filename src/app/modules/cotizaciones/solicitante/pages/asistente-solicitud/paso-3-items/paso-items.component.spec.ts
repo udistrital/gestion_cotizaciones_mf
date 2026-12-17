@@ -809,27 +809,36 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       expect(mid.cargarPlantilla).not.toHaveBeenCalled();
       expect(alerta.showAlert).toHaveBeenCalledWith("Guarde el borrador primero", expect.any(String));
     });
-  });
 
-  describe("edición del paso 3", () => {
-    it("no muestra el selector de modo cuando la solicitud está en edición", async () => {
-      montar();
-      componente.esEdicion = true;
+    describe("cargue disponible en edición del paso 3", () => {
+      it("muestra el selector de modo en la solicitud en edición", () => {
+        montar({ versionId: 7 });
 
-      fixture.detectChanges();
+        fixture.detectChanges();
 
-      expect(fixture.nativeElement.querySelector(".modos")).toBeNull();
-    });
+        expect(fixture.nativeElement.querySelector(".modos")).not.toBeNull();
+      });
 
-    it("no llama al MID aunque se fuerce el archivo en edición", async () => {
-      montar({ versionId: 7 });
-      componente.esEdicion = true;
-      componente.alElegirArchivo(evento(archivoPlantilla([["Tipo"], ["Bien"]])));
+      it("muestra la vista de cargue masivo en la solicitud en edición", () => {
+        montar({ versionId: 7 });
+        componente.seleccionarModo("masivo");
 
-      componente.cargarItems();
-      await esperar();
+        fixture.detectChanges();
 
-      expect(mid.cargarPlantilla).not.toHaveBeenCalled();
+        expect(fixture.nativeElement.textContent).toContain("Parámetros y archivo de cargue masivo");
+      });
+
+      it("llama al MID al cargar la plantilla en la solicitud en edición", async () => {
+        montar({ versionId: 7 });
+        mid.cargarPlantilla.mockReturnValue(of({ estado: 201, lote: LOTE_EXITO }));
+        componente.seleccionarModo("masivo");
+        componente.alElegirArchivo(evento(archivoPlantilla([CABECERA, FILA_VALIDA])));
+
+        componente.cargarItems();
+        await esperar();
+
+        expect(mid.cargarPlantilla).toHaveBeenCalledWith(7, expect.objectContaining({ base64data: expect.any(String) }));
+      });
     });
   });
 
