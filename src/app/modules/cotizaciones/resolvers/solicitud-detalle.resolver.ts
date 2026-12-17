@@ -3,10 +3,7 @@ import { ResolveFn } from "@angular/router";
 import { catchError, forkJoin, from, map, of, switchMap } from "rxjs";
 import { UserService } from "src/app/core/services/user.service";
 import { mapearSolicitudDetalleMid } from "../models/solicitud-cotizacion-detalle.mapper";
-<<<<<<< HEAD
-=======
 import { SolicitudesService } from "../services/solicitudes.service";
->>>>>>> origin/feature/issue-105/integracion-consulta-solicitud-cotizacion
 import { DependenciasService } from "../services/dependencias.service";
 import {
   SolicitudCotizacionMidError,
@@ -15,40 +12,21 @@ import {
 import type { ResultadoResolverSolicitud } from "./solicitud.resolver";
 
 /**
-<<<<<<< HEAD
- * Resolver del detalle real de una solicitud (S-03).
- *
- * Carga la versión desde el getOne del MID con el tercero de la sesión para
- * que el MID aplique la visibilidad de creador/ordenador. No consulta la capa
- * mock ni borradores locales. Las dependencias de OIKOS se cargan para resolver
- * sus nombres; si fallan, se muestran los Ids persistidos.
-=======
  * Resolver del detalle de una solicitud (S-03).
  *
- * Los Ids numéricos se cargan desde el getOne del MID con el tercero de la
- * sesión para que el MID aplique la visibilidad de creador/ordenador. Los
- * identificadores mockeados que se listan como ejemplos conservan su detalle
- * simulado. Las dependencias de OIKOS se cargan para resolver nombres; si
- * fallan, se muestran los Ids persistidos.
->>>>>>> origin/feature/issue-105/integracion-consulta-solicitud-cotizacion
+ * Carga los Ids numéricos desde el MID con el tercero de la sesión para que
+ * aplique la visibilidad de creador/ordenador. Los identificadores de ejemplo
+ * no numéricos conservan su detalle simulado. Las dependencias de OIKOS se
+ * cargan para resolver nombres; si fallan, se muestran los Ids persistidos.
  */
 export const solicitudDetalleResolver: ResolveFn<ResultadoResolverSolicitud> = (
   ruta,
 ) => {
   const idTexto = (ruta.paramMap.get("id") ?? "").trim();
-<<<<<<< HEAD
-  const versionId = /^[1-9]\d*$/.test(idTexto) ? Number(idTexto) : NaN;
-  if (!Number.isSafeInteger(versionId) || versionId <= 0) {
-    return of({ estado: "no-encontrada" } as const);
-  }
-
-=======
   const esIdVersion = /^[1-9]\d*$/.test(idTexto);
 
-  // Las solicitudes mockeadas que se listan como ejemplos usan identificadores
-  // no numéricos (por ejemplo SOL-2026-0151) y conservan su detalle simulado.
-  // Los identificadores numéricos siempre consultan el MID; nunca hay fallback
-  // de un Id real a los datos mock.
+  // Las solicitudes de ejemplo usan identificadores no numéricos y conservan
+  // su detalle simulado. Los Ids numéricos siempre consultan el MID.
   if (!esIdVersion) {
     if (!idTexto) {
       return of({ estado: "no-encontrada" } as const);
@@ -76,7 +54,6 @@ export const solicitudDetalleResolver: ResolveFn<ResultadoResolverSolicitud> = (
   if (!Number.isSafeInteger(versionId) || versionId <= 0) {
     return of({ estado: "no-encontrada" } as const);
   }
->>>>>>> origin/feature/issue-105/integracion-consulta-solicitud-cotizacion
   const mid = inject(SolicitudCotizacionMidService);
   const usuario = inject(UserService);
   const dependencias = inject(DependenciasService);
