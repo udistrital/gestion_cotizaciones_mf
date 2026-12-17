@@ -223,6 +223,7 @@ export function itemDesdeMid(
     unidad: unidad?.etiqueta ?? "",
     unidadId: remoto.UnidadMedidaId,
     cantidad: remoto.Cantidad,
+    detalleId: remoto.DetSolicitudCotizacionId,
   };
 }
 
