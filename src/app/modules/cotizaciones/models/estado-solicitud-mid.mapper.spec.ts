@@ -1,37 +1,42 @@
+import { ESTADOS_SOLICITUD_LISTA } from "src/app/core/constants/estados-solicitud.const";
 import {
   codigoMidDesdeEstado,
   codigoMidParaFiltro,
+  ESTADO_POR_CODIGO_MID,
   estadoDesdeCodigoMid,
 } from "./estado-solicitud-mid.mapper";
 
 describe("estado-solicitud-mid.mapper", () => {
-  it("traduce los cinco estados de #34 que existen en Parámetros", () => {
-    expect(estadoDesdeCodigoMid("BORRADOR")).toBe("borrador");
-    expect(estadoDesdeCodigoMid("PUBLICADA")).toBe("enviada-proveedores");
-    expect(estadoDesdeCodigoMid("EN_EVALUACION")).toBe("en-evaluacion");
-    expect(estadoDesdeCodigoMid(" desierta ")).toBe("desierta");
-    expect(estadoDesdeCodigoMid("CANCELADA")).toBe("cancelada");
+  it("traduce los estados de la máquina de estados", () => {
+    expect(estadoDesdeCodigoMid("BORRADOR_COT")).toBe("borrador");
+    expect(estadoDesdeCodigoMid("ENVIADA_PROV_COT")).toBe("enviada-proveedores");
+    expect(estadoDesdeCodigoMid("EN_REVISION_ORD_COT")).toBe("en-aprobacion");
+    expect(estadoDesdeCodigoMid("ENVIADA_PROV_MOD_COT")).toBe("enviada-con-modificaciones");
+    expect(estadoDesdeCodigoMid("APROBACION_ORD_COT")).toBe("aprobacion-ordenador");
+    expect(estadoDesdeCodigoMid(" desierta_cot ")).toBe("desierta");
+    expect(estadoDesdeCodigoMid("CANCELADA_COT")).toBe("cancelada");
   });
 
-  it("no traduce los códigos que no están en #34", () => {
-    for (const codigo of ["ABIERTA", "CERRADA", "SELECCIONADA", "VALIDADA", "", null, undefined]) {
-      expect(estadoDesdeCodigoMid(codigo)).toBeNull();
+  it("cubre todos los estados del MF, uno a uno", () => {
+    const estados = Object.values(ESTADO_POR_CODIGO_MID);
+    expect(new Set(estados).size).toBe(estados.length);
+    for (const estado of ESTADOS_SOLICITUD_LISTA) {
+      expect(codigoMidDesdeEstado(estado)).not.toBeNull();
     }
   });
 
-  it("no tiene código para los estados de #34 que faltan en Parámetros", () => {
-    expect(codigoMidDesdeEstado("en-aprobacion")).toBeNull();
-    expect(codigoMidDesdeEstado("enviada-con-modificaciones")).toBeNull();
-    expect(codigoMidDesdeEstado("adjudicada")).toBeNull();
-    expect(codigoMidDesdeEstado("enviada-proveedores")).toBe("PUBLICADA");
+  it("no traduce códigos que no están en la máquina de estados", () => {
+    for (const codigo of ["PUBLICADA", "BORRADOR", "ABIERTA", "CERRADA", "SELECCIONADA", "VALIDADA", "", null, undefined]) {
+      expect(estadoDesdeCodigoMid(codigo)).toBeNull();
+    }
   });
 
   it("interpreta el valor del filtro de estado", () => {
     expect(codigoMidParaFiltro("")).toBeUndefined();
     expect(codigoMidParaFiltro(undefined)).toBeUndefined();
-    expect(codigoMidParaFiltro("borrador")).toBe("BORRADOR");
-    expect(codigoMidParaFiltro("PUBLICADA")).toBe("PUBLICADA");
+    expect(codigoMidParaFiltro("borrador")).toBe("BORRADOR_COT");
+    expect(codigoMidParaFiltro("adjudicada")).toBe("ADJUDICADA_COT");
+    expect(codigoMidParaFiltro("ENVIADA_PROV_COT")).toBe("ENVIADA_PROV_COT");
     expect(codigoMidParaFiltro("ABIERTA")).toBeNull();
-    expect(codigoMidParaFiltro("adjudicada")).toBeNull();
   });
 });
