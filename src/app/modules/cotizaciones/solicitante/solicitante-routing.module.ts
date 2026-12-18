@@ -10,6 +10,7 @@ import { DetalleProveedorOfertaComponent } from "./pages/detalle-proveedor-ofert
 import { DecisionCotizacionComponent } from "./pages/decision-cotizacion/decision-cotizacion.component";
 import { ConfigurarSubsanacionComponent } from "./pages/subsanacion/configurar-subsanacion/configurar-subsanacion.component";
 import { HistorialSubsanacionComponent } from "./pages/subsanacion/historial-subsanacion/historial-subsanacion.component";
+import { solicitudDetalleResolver } from "../resolvers/solicitud-detalle.resolver";
 import { solicitudResolver } from "../resolvers/solicitud.resolver";
 
 /**
@@ -52,7 +53,7 @@ const routes: Routes = [
   {
     path: ":id/oferentes",
     component: TableroOferentesComponent,
-    resolve: { solicitud: solicitudResolver },
+    resolve: { solicitud: solicitudDetalleResolver },
     title: "ÁGORA · Tablero de oferentes",
   },
   {
