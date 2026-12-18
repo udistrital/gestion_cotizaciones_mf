@@ -120,24 +120,25 @@ export type MatrizAccionesPorRol = Readonly<
 const ACCIONES_SOLICITANTE: Partial<
   Record<EstadoSolicitud, readonly AccionSolicitud[]>
 > = {
+  // Máquina de estados del 16/12/2026: solo se cancela en borrador. Desierta
+  // no es una acción de ningún rol: la hace un job.
   borrador: ["ver-detalle", "modificar", "cancelar"],
-  "enviada-proveedores": [
-    "ver-detalle",
-    "modificar",
-    "foro",
-    "oferentes",
-    "cancelar",
-  ],
+  "enviada-proveedores": ["ver-detalle", "modificar", "foro", "oferentes"],
+  "modificando-solicitud": ["ver-detalle", "foro", "oferentes"],
   "en-aprobacion": ["ver-detalle", "foro", "oferentes"],
+  "modificacion-rechazada": ["ver-detalle", "foro", "oferentes"],
   "enviada-con-modificaciones": [
     "ver-detalle",
     "modificar",
     "foro",
     "oferentes",
-    "cancelar",
   ],
   "en-evaluacion": ["ver-detalle", "foro", "oferentes"],
+  "aprobacion-ordenador": ["ver-detalle", "foro", "oferentes"],
   adjudicada: ["ver-detalle", "foro", "oferentes"],
+  "observaciones-adjudicacion": ["ver-detalle", "foro", "oferentes"],
+  // El foro se cierra con el cierre definitivo de la solicitud.
+  "adjudicacion-confirmada": ["ver-detalle", "oferentes"],
   desierta: ["ver-detalle"],
   cancelada: ["ver-detalle"],
 };
@@ -165,10 +166,15 @@ export const ACCIONES_SOLICITUD_POR_ROL_Y_ESTADO: AccionesSolicitudPorRolYEstado
       // El proveedor entra por su propio módulo; aquí solo puede consultar.
       borrador: ["ver-detalle"],
       "enviada-proveedores": ["ver-detalle"],
+      "modificando-solicitud": ["ver-detalle"],
       "en-aprobacion": ["ver-detalle"],
+      "modificacion-rechazada": ["ver-detalle"],
       "enviada-con-modificaciones": ["ver-detalle"],
       "en-evaluacion": ["ver-detalle"],
+      "aprobacion-ordenador": ["ver-detalle"],
       adjudicada: ["ver-detalle"],
+      "observaciones-adjudicacion": ["ver-detalle"],
+      "adjudicacion-confirmada": ["ver-detalle"],
       desierta: ["ver-detalle"],
       cancelada: ["ver-detalle"],
     },
