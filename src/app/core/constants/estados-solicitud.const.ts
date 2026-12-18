@@ -7,13 +7,23 @@
  * acciones) y sus etiquetas, iconos y rutas.
  */
 
+/**
+ * Estados de la solicitud según la máquina de estados acordada el 15/12/2026.
+ * La traducción con los códigos de Parámetros está en
+ * `estado-solicitud-mid.mapper.ts`.
+ */
 export type EstadoSolicitud =
   | "borrador"
   | "enviada-proveedores"
+  | "modificando-solicitud"
   | "en-aprobacion"
+  | "modificacion-rechazada"
   | "enviada-con-modificaciones"
   | "en-evaluacion"
+  | "aprobacion-ordenador"
   | "adjudicada"
+  | "observaciones-adjudicacion"
+  | "adjudicacion-confirmada"
   | "desierta"
   | "cancelada";
 
@@ -99,8 +109,7 @@ export type AccionSolicitud =
   | "foro"
   | "formular-observacion"
   | "oferentes"
-  | "cancelar"
-  | "declarar-desierta";
+  | "cancelar";
 
 export type AccionInvitacionProveedor =
   | "ver-detalle-proveedor"
@@ -249,11 +258,24 @@ export const ESTADOS_SOLICITUD: Readonly<
     icono: null,
     pulso: true,
   },
+  "modificando-solicitud": {
+    etiqueta: "Modificando solicitud",
+    tono: "advertencia",
+    icono: "edit_note",
+    pulso: false,
+  },
+  // EN_REVISION_ORDENADOR: la modificación espera la decisión del OG.
   "en-aprobacion": {
-    etiqueta: "En aprobación",
+    etiqueta: "Modificación en revisión",
     tono: "advertencia",
     icono: "hourglass_top",
     pulso: true,
+  },
+  "modificacion-rechazada": {
+    etiqueta: "Modificación rechazada",
+    tono: "error",
+    icono: "undo",
+    pulso: false,
   },
   "enviada-con-modificaciones": {
     etiqueta: "Enviada con modificaciones",
@@ -267,10 +289,29 @@ export const ESTADOS_SOLICITUD: Readonly<
     icono: null,
     pulso: false,
   },
+  "aprobacion-ordenador": {
+    etiqueta: "En aprobación del ordenador",
+    tono: "advertencia",
+    icono: "how_to_reg",
+    pulso: true,
+  },
+  // Adjudicación preliminar: abierta a observaciones durante el plazo.
   adjudicada: {
     etiqueta: "Adjudicada",
     tono: "exito",
     icono: "verified",
+    pulso: false,
+  },
+  "observaciones-adjudicacion": {
+    etiqueta: "Observaciones a la adjudicación",
+    tono: "advertencia",
+    icono: "rate_review",
+    pulso: true,
+  },
+  "adjudicacion-confirmada": {
+    etiqueta: "Adjudicación confirmada",
+    tono: "exito",
+    icono: "task_alt",
     pulso: false,
   },
   desierta: {
@@ -764,17 +805,6 @@ export const ACCIONES_SOLICITUD: Readonly<
     ruta: null, // S-05
     peligro: true,
   },
-  /*
-   * #34: En Evaluación → Desierta. El JD u OG la declara con justificación
-   * cuando no se alcanzó el mínimo de ofertas o no hay ofertas válidas. Abre
-   * un diálogo (no tiene ruta) y llama al MID (acción DECLARAR_DESIERTA).
-   */
-  "declarar-desierta": {
-    etiqueta: "Declarar desierta",
-    icono: "gavel",
-    ruta: null,
-    peligro: true,
-  },
 };
 
 export interface AccionInvitacionProveedorMeta {
@@ -1103,10 +1133,15 @@ export const MATRIZ_SOLICITUD_PERMITE_RESPUESTA: Readonly<
 > = {
   borrador: false,
   "enviada-proveedores": true,
+  "modificando-solicitud": false,
   "en-aprobacion": false,
+  "modificacion-rechazada": false,
   "enviada-con-modificaciones": true,
   "en-evaluacion": false,
+  "aprobacion-ordenador": false,
   adjudicada: false,
+  "observaciones-adjudicacion": false,
+  "adjudicacion-confirmada": false,
   desierta: false,
   cancelada: false,
 };
@@ -1124,10 +1159,15 @@ export const MATRIZ_SOLICITUD_PERMITE_ACTUALIZACION: Readonly<
 > = {
   borrador: false,
   "enviada-proveedores": true,
+  "modificando-solicitud": false,
   "en-aprobacion": false,
+  "modificacion-rechazada": false,
   "enviada-con-modificaciones": true,
   "en-evaluacion": true,
+  "aprobacion-ordenador": false,
   adjudicada: false,
+  "observaciones-adjudicacion": false,
+  "adjudicacion-confirmada": false,
   desierta: false,
   cancelada: false,
 };
@@ -1136,10 +1176,15 @@ export const MATRIZ_SOLICITUD_PERMITE_ACTUALIZACION: Readonly<
 export const ESTADOS_SOLICITUD_LISTA: readonly EstadoSolicitud[] = [
   "borrador",
   "enviada-proveedores",
+  "modificando-solicitud",
   "en-aprobacion",
+  "modificacion-rechazada",
   "enviada-con-modificaciones",
   "en-evaluacion",
+  "aprobacion-ordenador",
   "adjudicada",
+  "observaciones-adjudicacion",
+  "adjudicacion-confirmada",
   "desierta",
   "cancelada",
 ];

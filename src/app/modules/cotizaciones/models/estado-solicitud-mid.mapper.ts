@@ -2,32 +2,42 @@ import type { EstadoSolicitud } from "src/app/core/constants/estados-solicitud.c
 
 /**
  * Traducción entre el código del estado en Parámetros (`EST_SOL_COT`), que es
- * el que usa el MID, y el estado del MF.
+ * el que usa el MID, y el estado del MF. Sigue la máquina de estados aprobada
+ * (versión del 16/12/2026). La traducción es uno a uno.
  *
- * Solo incluye los estados que existen a la vez en la documentación
- * (agora_documentacion#34, sección 1) y en Parámetros:
+ * | Parámetros             | MF                           |
+ * |------------------------|------------------------------|
+ * | `BORRADOR_COT`         | `borrador`                   |
+ * | `ENVIADA_PROV_COT`     | `enviada-proveedores`        |
+ * | `MODIFICANDO_SOL_COT`  | `modificando-solicitud`      |
+ * | `EN_REVISION_ORD_COT`  | `en-aprobacion`              |
+ * | `MODIF_RECHAZADA_COT`  | `modificacion-rechazada`     |
+ * | `ENVIADA_PROV_MOD_COT` | `enviada-con-modificaciones` |
+ * | `EN_EVALUACION_COT`    | `en-evaluacion`              |
+ * | `APROBACION_ORD_COT`   | `aprobacion-ordenador`       |
+ * | `ADJUDICADA_COT`       | `adjudicada`                 |
+ * | `OBS_ADJUDICACION_COT` | `observaciones-adjudicacion` |
+ * | `ADJUDICADA_CONF_COT`  | `adjudicacion-confirmada`    |
+ * | `DESIERTA_COT`         | `desierta`                   |
+ * | `CANCELADA_COT`        | `cancelada`                  |
  *
- * | #34                      | Parámetros      | MF                    |
- * |--------------------------|-----------------|-----------------------|
- * | Borrador                 | `BORRADOR`      | `borrador`            |
- * | Enviada a Proveedores    | `PUBLICADA`     | `enviada-proveedores` |
- * | En Evaluación de Ofertas | `EN_EVALUACION` | `en-evaluacion`       |
- * | Desierta                 | `DESIERTA`      | `desierta`            |
- * | Cancelada                | `CANCELADA`     | `cancelada`           |
- *
- * PENDIENTES (están en #34 y en el MF, pero no en Parámetros): `en-aprobacion`,
- * `enviada-con-modificaciones` y `adjudicada`. Se agregan aquí cuando se creen
- * sus códigos.
- *
- * NO SE USAN: `ABIERTA`, `CERRADA`, `SELECCIONADA` y `VALIDADA` existen en
- * Parámetros pero no en #34. El MID no lista solicitudes en esos estados.
+ * Los códigos que no están en la tabla (p. ej. `ABIERTA`, `VALIDADA`) no se
+ * traducen: el MID no lista solicitudes en esos estados.
  */
 export const ESTADO_POR_CODIGO_MID: Readonly<Record<string, EstadoSolicitud>> = {
-  BORRADOR: "borrador",
-  PUBLICADA: "enviada-proveedores",
-  EN_EVALUACION: "en-evaluacion",
-  DESIERTA: "desierta",
-  CANCELADA: "cancelada",
+  BORRADOR_COT: "borrador",
+  ENVIADA_PROV_COT: "enviada-proveedores",
+  MODIFICANDO_SOL_COT: "modificando-solicitud",
+  EN_REVISION_ORD_COT: "en-aprobacion",
+  MODIF_RECHAZADA_COT: "modificacion-rechazada",
+  ENVIADA_PROV_MOD_COT: "enviada-con-modificaciones",
+  EN_EVALUACION_COT: "en-evaluacion",
+  APROBACION_ORD_COT: "aprobacion-ordenador",
+  ADJUDICADA_COT: "adjudicada",
+  OBS_ADJUDICACION_COT: "observaciones-adjudicacion",
+  ADJUDICADA_CONF_COT: "adjudicacion-confirmada",
+  DESIERTA_COT: "desierta",
+  CANCELADA_COT: "cancelada",
 };
 
 /** Estado del MF para un código de Parámetros; `null` si no tiene traducción. */
@@ -47,7 +57,7 @@ export function codigoMidDesdeEstado(estado: EstadoSolicitud): string | null {
  * Código de Parámetros para el valor del filtro de estado del listado.
  *
  * El filtro puede traer el estado del MF (`borrador`) o, cuando el nombre del
- * catálogo no coincide con ninguno, el código de Parámetros (`PUBLICADA`).
+ * catálogo no coincide con ninguno, el código de Parámetros (`ENVIADA_PROV_COT`).
  *
  * @returns `undefined` si no hay filtro, el código si tiene traducción, o
  * `null` si el valor no corresponde a un estado que el MID pueda listar.

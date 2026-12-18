@@ -35,7 +35,7 @@ describe("SolicitudesServiceMid.listar", () => {
     const listadoFalso = {
       listar: (filtro: FiltroListadoMid) => {
         filtros.push(filtro);
-        return of({ Solicitudes: [fila(1, "BORRADOR"), fila(2, "VALIDADA")], Total: 2 });
+        return of({ Solicitudes: [fila(1, "BORRADOR_COT"), fila(2, "VALIDADA")], Total: 2 });
       },
     };
     TestBed.configureTestingModule({
@@ -57,11 +57,11 @@ describe("SolicitudesServiceMid.listar", () => {
 
   it("traduce el filtro de estado y no filtra la vigencia histórica", () => {
     service.listar({ vigencia: "historico", estado: "enviada-proveedores", busqueda: "papel" }, 0, 25).subscribe();
-    expect(filtros[0]).toEqual({ vigencia: undefined, estado: "PUBLICADA", busqueda: "papel", limit: 25, offset: 0 });
+    expect(filtros[0]).toEqual({ vigencia: undefined, estado: "ENVIADA_PROV_COT", busqueda: "papel", limit: 25, offset: 0 });
   });
 
   it("devuelve una lista vacía sin consultar el MID si el filtro no se puede aplicar", () => {
-    const casos = [{ estado: "adjudicada" }, { estado: "ABIERTA" }, { unidadEjecutora: "RECTORIA" }, { tipoCotizacion: "bienes" }];
+    const casos = [{ estado: "PUBLICADA" }, { estado: "ABIERTA" }, { unidadEjecutora: "RECTORIA" }, { tipoCotizacion: "bienes" }];
     for (const criterios of casos) {
       let resultado: ResultadoListado | undefined;
       service.listar(criterios, 0, 10).subscribe((r) => (resultado = r));
@@ -95,7 +95,7 @@ describe("SolicitudesServiceMid.obtenerPorId", () => {
   });
 
   it("usa la fila del último listado sin volver a consultar el MID", () => {
-    respuesta = [fila(4, "PUBLICADA")];
+    respuesta = [fila(4, "ENVIADA_PROV_COT")];
     service.listar({}, 0, 10).subscribe();
     let detalle: SolicitudDetalle | null | undefined;
     service.obtenerPorId("SOL-4").subscribe((d) => (detalle = d));
@@ -105,7 +105,7 @@ describe("SolicitudesServiceMid.obtenerPorId", () => {
   });
 
   it("consulta el MID por número si la fila no está en memoria", () => {
-    respuesta = [fila(4, "PUBLICADA")];
+    respuesta = [fila(4, "ENVIADA_PROV_COT")];
     let detalle: SolicitudDetalle | null | undefined;
     service.obtenerPorId("SOL-4").subscribe((d) => (detalle = d));
     expect(filtros[0]).toEqual({ numero: "SOL-4", limit: 1, offset: 0 });
@@ -113,7 +113,7 @@ describe("SolicitudesServiceMid.obtenerPorId", () => {
   });
 
   it("consulta el MID por Id cuando la URL trae un número entero", () => {
-    respuesta = [{ ...fila(7, "BORRADOR"), NumeroSolicitud: null }];
+    respuesta = [{ ...fila(7, "BORRADOR_COT"), NumeroSolicitud: null }];
     let detalle: SolicitudDetalle | null | undefined;
     service.obtenerPorId("7").subscribe((d) => (detalle = d));
     expect(filtros[0]).toEqual({ solicitudId: 7, limit: 1, offset: 0 });
@@ -129,7 +129,7 @@ describe("SolicitudesServiceMid.obtenerPorId", () => {
   });
 
   it("arma el detalle con las secciones vacías, sin datos de ejemplo", () => {
-    respuesta = [fila(4, "PUBLICADA")];
+    respuesta = [fila(4, "ENVIADA_PROV_COT")];
     let detalle: SolicitudDetalle | null | undefined;
     service.obtenerPorId("SOL-4").subscribe((d) => (detalle = d));
     expect(detalle).toMatchObject({
@@ -156,14 +156,14 @@ describe("SolicitudesServiceMid.cancelarSolicitud", () => {
 
   beforeEach(() => {
     filtros = [];
-    respuesta = [fila(4, "PUBLICADA")];
+    respuesta = [fila(4, "ENVIADA_PROV_COT")];
     envios = [];
     resultadoMid = of({
       SolicitudId: 4,
       VersionId: 104,
       Accion: "CANCELAR",
-      EstadoAnterior: { Id: 8004, Codigo: "PUBLICADA" },
-      EstadoNuevo: { Id: 8202, Codigo: "CANCELADA" },
+      EstadoAnterior: { Id: 8004, Codigo: "ENVIADA_PROV_COT" },
+      EstadoNuevo: { Id: 8202, Codigo: "CANCELADA_COT" },
       ResponsableTerceroId: 6635,
       Justificacion: motivo,
       Fecha: "2026-12-14T10:05:00",
@@ -237,28 +237,6 @@ describe("SolicitudesServiceMid.cancelarSolicitud", () => {
 
     service.obtenerPorId("SOL-4").subscribe();
     expect(filtros).toHaveLength(2);
-  });
-
-  it("declara desierta con la acción DECLARAR_DESIERTA", () => {
-    respuesta = [fila(6, "EN_EVALUACION")];
-    resultadoMid = of({
-      SolicitudId: 6,
-      VersionId: 106,
-      Accion: "DECLARAR_DESIERTA",
-      EstadoAnterior: { Id: 8006, Codigo: "EN_EVALUACION" },
-      EstadoNuevo: { Id: 8201, Codigo: "DESIERTA" },
-      ResponsableTerceroId: 6635,
-      Justificacion: motivo,
-      Fecha: "2026-12-14T10:05:00",
-    });
-    let detalle: SolicitudDetalle | undefined;
-    service.declararDesierta("SOL-6", motivo).subscribe((d) => (detalle = d));
-    expect(envios[0]).toEqual({
-      solicitudId: 6,
-      entrada: { Accion: "DECLARAR_DESIERTA", EstadoActualId: 8006, Justificacion: motivo },
-    });
-    expect(detalle?.estado).toBe("desierta");
-    expect(detalle?.cancelacion).toBeUndefined();
   });
 
   it("falla si la solicitud no existe en la base de datos", () => {

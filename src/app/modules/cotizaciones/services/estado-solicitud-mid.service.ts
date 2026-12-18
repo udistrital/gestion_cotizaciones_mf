@@ -42,7 +42,7 @@ export class EstadoSolicitudMidService {
             404,
           );
         }
-        if (fila.EstadoCodigo !== "BORRADOR") {
+        if (fila.EstadoCodigo !== "BORRADOR_COT") {
           throw new SolicitudCotizacionMidError(
             "La solicitud ya no está en borrador; actualice el listado para ver su estado.",
             409,

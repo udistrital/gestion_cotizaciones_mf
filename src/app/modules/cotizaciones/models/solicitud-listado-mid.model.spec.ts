@@ -9,7 +9,7 @@ const fila: SolicitudResumenMid = {
   FechaApertura: "2026-12-01",
   FechaCierre: null,
   EstadoId: 8198,
-  EstadoCodigo: "EN_EVALUACION",
+  EstadoCodigo: "EN_EVALUACION_COT",
   UnidadEjecutoraId: null,
   DependenciaSolicitanteId: 45,
   OrdenadorGastoId: null,

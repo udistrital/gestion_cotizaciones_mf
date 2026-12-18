@@ -31,10 +31,6 @@ import {
   DialogoCancelarSolicitudComponent,
   DialogoCancelarSolicitudDatos,
 } from "../../components/dialogo-cancelar-solicitud/dialogo-cancelar-solicitud.component";
-import {
-  DialogoDeclararDesiertaComponent,
-  DialogoDeclararDesiertaDatos,
-} from "../../components/dialogo-declarar-desierta/dialogo-declarar-desierta.component";
 
 type EstadoVista = "cargando" | "listo" | "error";
 
@@ -409,10 +405,6 @@ export class ListadoSolicitudesComponent implements OnInit {
       this.abrirDialogoCancelacion(solicitud);
       return;
     }
-    if (accion === "declarar-desierta") {
-      this.abrirDialogoDesierta(solicitud);
-      return;
-    }
 
     // La ruta depende del estado (borrador → /editar; enviada →
     // /solicitar-modificacion); la resuelve la matriz, no la plantilla.
@@ -451,30 +443,6 @@ export class ListadoSolicitudesComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((resultado) => {
         if (resultado?.estado === "cancelada") {
-          this.cargar();
-        }
-      });
-  }
-
-  private abrirDialogoDesierta(solicitud: Solicitud): void {
-    this.dialogo
-      .open<
-        DialogoDeclararDesiertaComponent,
-        DialogoDeclararDesiertaDatos,
-        SolicitudDetalle
-      >(DialogoDeclararDesiertaComponent, {
-        data: { solicitudId: solicitud.id, origen: "listado" },
-        width: "38rem",
-        maxWidth: "96vw",
-        autoFocus: ".dialogo__cerrar",
-        restoreFocus: true,
-        ariaLabelledBy: "dialogo-desierta-titulo",
-        ariaDescribedBy: "dialogo-desierta-descripcion",
-      })
-      .afterClosed()
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((resultado) => {
-        if (resultado?.estado === "desierta") {
           this.cargar();
         }
       });

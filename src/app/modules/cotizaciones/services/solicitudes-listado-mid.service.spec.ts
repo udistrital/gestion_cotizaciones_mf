@@ -23,13 +23,13 @@ describe("SolicitudesListadoMidService", () => {
   it("envía los filtros y devuelve el listado", () => {
     let total = -1;
     service
-      .listar({ vigencia: 2026, estado: "BORRADOR", busqueda: " papel ", limit: 10, offset: 20 })
+      .listar({ vigencia: 2026, estado: "BORRADOR_COT", busqueda: " papel ", limit: 10, offset: 20 })
       .subscribe((listado) => (total = listado.Total));
 
     const req = http.expectOne((r) => r.url === `${baseUrl}/solicitud`);
     expect(req.request.method).toBe("GET");
     expect(req.request.params.get("vigencia")).toBe("2026");
-    expect(req.request.params.get("estado")).toBe("BORRADOR");
+    expect(req.request.params.get("estado")).toBe("BORRADOR_COT");
     expect(req.request.params.get("busqueda")).toBe("papel");
     expect(req.request.params.get("limit")).toBe("10");
     expect(req.request.params.get("offset")).toBe("20");

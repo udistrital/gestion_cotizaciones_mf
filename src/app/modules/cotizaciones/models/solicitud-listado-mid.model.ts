@@ -14,7 +14,7 @@ export interface SolicitudResumenMid {
   readonly FechaApertura: string | null;
   readonly FechaCierre: string | null;
   readonly EstadoId: number;
-  /** Código del estado en Parámetros (`BORRADOR`, `PUBLICADA`...). */
+  /** Código del estado en Parámetros (`BORRADOR_COT`, `ENVIADA_PROV_COT`...). */
   readonly EstadoCodigo: string;
   readonly UnidadEjecutoraId: number | null;
   readonly DependenciaSolicitanteId: number | null;

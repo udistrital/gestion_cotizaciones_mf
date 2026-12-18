@@ -254,7 +254,10 @@ export function cierreSolicitudVencido(cierre: string | null): boolean {
 
 /** Estados terminales en los que la solicitud ya no admite participación. */
 const ESTADOS_SOLICITUD_TERMINALES = [
+  "aprobacion-ordenador",
   "adjudicada",
+  "observaciones-adjudicacion",
+  "adjudicacion-confirmada",
   "desierta",
   "cancelada",
 ] as const;

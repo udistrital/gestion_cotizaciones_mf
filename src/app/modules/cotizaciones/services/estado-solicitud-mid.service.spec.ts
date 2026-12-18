@@ -41,14 +41,14 @@ describe("EstadoSolicitudMidService", () => {
         SolicitudId: 3,
         VersionId: 3,
         Accion: "CANCELAR",
-        EstadoAnterior: { Id: 8194, Codigo: "BORRADOR" },
-        EstadoNuevo: { Id: 8202, Codigo: "CANCELADA" },
+        EstadoAnterior: { Id: 8194, Codigo: "BORRADOR_COT" },
+        EstadoNuevo: { Id: 8202, Codigo: "CANCELADA_COT" },
         ResponsableTerceroId: 6635,
         Justificacion: entrada.Justificacion,
         Fecha: "2026-12-14T10:05:00-05:00",
       },
     });
-    expect(cambio?.EstadoNuevo).toEqual({ Id: 8202, Codigo: "CANCELADA" });
+    expect(cambio?.EstadoNuevo).toEqual({ Id: 8202, Codigo: "CANCELADA_COT" });
   });
 
   it("propaga el mensaje y el código del MID cuando rechaza el cambio", () => {
@@ -74,7 +74,7 @@ describe("EstadoSolicitudMidService", () => {
       Success: true,
       Status: "200",
       Message: "ok",
-      Data: { Solicitudes: [{ SolicitudId: 3, EstadoId: 8194, EstadoCodigo: "BORRADOR" }], Total: 1 },
+      Data: { Solicitudes: [{ SolicitudId: 3, EstadoId: 8194, EstadoCodigo: "BORRADOR_COT" }], Total: 1 },
     });
 
     const envio = http.expectOne(`${baseUrl}/solicitud/3/estado`);
@@ -87,14 +87,14 @@ describe("EstadoSolicitudMidService", () => {
         SolicitudId: 3,
         VersionId: 3,
         Accion: "ENVIAR",
-        EstadoAnterior: { Id: 8194, Codigo: "BORRADOR" },
-        EstadoNuevo: { Id: 8195, Codigo: "PUBLICADA" },
+        EstadoAnterior: { Id: 8194, Codigo: "BORRADOR_COT" },
+        EstadoNuevo: { Id: 8195, Codigo: "ENVIADA_PROV_COT" },
         ResponsableTerceroId: 6635,
         Justificacion: "Envío de la solicitud a proveedores",
         Fecha: "2026-12-14T10:05:00-05:00",
       },
     });
-    expect(cambio?.EstadoNuevo.Codigo).toBe("PUBLICADA");
+    expect(cambio?.EstadoNuevo.Codigo).toBe("ENVIADA_PROV_COT");
   });
 
   it("no envía si la solicitud ya no está en borrador o no existe", () => {
@@ -104,7 +104,7 @@ describe("EstadoSolicitudMidService", () => {
       Success: true,
       Status: "200",
       Message: "ok",
-      Data: { Solicitudes: [{ SolicitudId: 4, EstadoId: 8195, EstadoCodigo: "PUBLICADA" }], Total: 1 },
+      Data: { Solicitudes: [{ SolicitudId: 4, EstadoId: 8195, EstadoCodigo: "ENVIADA_PROV_COT" }], Total: 1 },
     });
     service.enviarBorrador(5).subscribe({ error: (e) => errores.push(e) });
     http.expectOne((r) => r.url === `${baseUrl}/solicitud`).flush({

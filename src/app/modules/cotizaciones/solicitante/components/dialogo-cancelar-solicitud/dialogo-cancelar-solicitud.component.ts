@@ -78,11 +78,9 @@ export class DialogoCancelarSolicitudComponent implements OnInit {
 
   get origenEnviado(): boolean {
     const estado = this.solicitud()?.estado;
-    // En evaluación también hay proveedores invitados que deben enterarse.
     return (
       estado === "enviada-proveedores" ||
-      estado === "enviada-con-modificaciones" ||
-      estado === "en-evaluacion"
+      estado === "enviada-con-modificaciones"
     );
   }
 
