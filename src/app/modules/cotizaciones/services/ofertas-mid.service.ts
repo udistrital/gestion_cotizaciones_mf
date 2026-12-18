@@ -14,8 +14,8 @@ const MENSAJE_DETALLE = "No fue posible consultar la oferta del proveedor.";
 /**
  * Cliente de las ofertas de una solicitud en el MID. Solo lectura.
  *
- * - `GET /v1/solicitud/{id}/oferta`: invitados y resumen de su oferta vigente.
- * - `GET /v1/solicitud/{id}/oferta/{proveedorId}[?version=]`: una oferta completa.
+ * - `GET /v1/solicitud/oferta/{id}`: invitados y resumen de su oferta vigente.
+ * - `GET /v1/solicitud/oferta/{id}/{proveedorId}[?version=]`: una oferta completa.
  *
  * El MID valida el rol y la regla RN-29: antes del cierre el listado llega sin
  * ofertas y el detalle responde 403.
@@ -27,7 +27,7 @@ export class OfertasMidService {
   listar(solicitudId: string): Observable<ListadoOfertasMid> {
     return defer(() =>
       this.http
-        .get<unknown>(`${urlBaseMid()}/solicitud/${encodeURIComponent(solicitudId)}/oferta`)
+        .get<unknown>(`${urlBaseMid()}/solicitud/oferta/${encodeURIComponent(solicitudId)}`)
         .pipe(
           map((respuesta) => {
             const data = datos<ListadoOfertasMid>(respuesta, MENSAJE_LISTADO);
@@ -53,8 +53,8 @@ export class OfertasMidService {
         ? new HttpParams().set("version", String(versionId))
         : undefined;
       const url =
-        `${urlBaseMid()}/solicitud/${encodeURIComponent(solicitudId)}` +
-        `/oferta/${encodeURIComponent(proveedorId)}`;
+        `${urlBaseMid()}/solicitud/oferta/${encodeURIComponent(solicitudId)}` +
+        `/${encodeURIComponent(proveedorId)}`;
       return this.http.get<unknown>(url, { params }).pipe(
         map((respuesta) => {
           const data = datos<OfertaDetalleMid>(respuesta, MENSAJE_DETALLE);

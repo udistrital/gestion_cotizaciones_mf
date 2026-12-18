@@ -2,8 +2,8 @@
  * Contrato de las ofertas en el MID y su conversión a los modelos del tablero
  * (S-07) y del detalle del proveedor y su oferta (S-10).
  *
- * - `GET /v1/solicitud/{id}/oferta` → `ListadoOfertasMid`.
- * - `GET /v1/solicitud/{id}/oferta/{proveedorId}[?version=]` → `OfertaDetalleMid`.
+ * - `GET /v1/solicitud/oferta/{id}` → `ListadoOfertasMid`.
+ * - `GET /v1/solicitud/oferta/{id}/{proveedorId}[?version=]` → `OfertaDetalleMid`.
  *
  * El MID solo devuelve el id del proveedor: su nombre, NIT y ubicación están
  * en `gestion_proveedores_crud`, que aún no se integra. Mientras tanto se

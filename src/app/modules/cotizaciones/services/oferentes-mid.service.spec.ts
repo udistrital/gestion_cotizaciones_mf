@@ -20,7 +20,7 @@ import { SolicitudCotizacionMidError } from "./solicitud-cotizacion-mid.service"
 import { SolicitudesService } from "./solicitudes.service";
 
 const baseUrl = environment.COTIZACIONES_MID_SERVICE.replace(/\/+$/, "");
-const urlListado = `${baseUrl}/solicitud/35/oferta`;
+const urlListado = `${baseUrl}/solicitud/oferta/35`;
 
 /**
  * Solicitud tal como llega del MID: sin ítems ni proveedores objetivo. En la
@@ -292,7 +292,7 @@ describe("OferentesServiceMid", () => {
     it("carga la oferta vigente con ítems, totales, documentos e historial", () => {
       const salida = detalle("1001");
       http.expectOne(urlListado).flush(ok(listado()));
-      const req = http.expectOne(`${baseUrl}/solicitud/35/oferta/1001`);
+      const req = http.expectOne(`${baseUrl}/solicitud/oferta/35/1001`);
       expect(req.request.method).toBe("GET");
       expect(req.request.params.has("version")).toBe(false);
       req.flush(ok(detalle1001()));
@@ -352,7 +352,7 @@ describe("OferentesServiceMid", () => {
       const salida = detalle("1003");
       http.expectOne(urlListado).flush(ok(listado()));
       http
-        .expectOne(`${baseUrl}/solicitud/35/oferta/1003`)
+        .expectOne(`${baseUrl}/solicitud/oferta/35/1003`)
         .flush(
           { Success: false, Status: "404", Message: "El proveedor no ha enviado oferta" },
           { status: 404, statusText: "Not Found" },
@@ -365,7 +365,7 @@ describe("OferentesServiceMid", () => {
       const salida = detalle("1003");
       http.expectOne(urlListado).flush(ok(listado()));
       http
-        .expectOne(`${baseUrl}/solicitud/35/oferta/1003`)
+        .expectOne(`${baseUrl}/solicitud/oferta/35/1003`)
         .flush(
           { Success: false, Status: "502", Message: "No fue posible consultar las ofertas" },
           { status: 502, statusText: "Bad Gateway" },
@@ -377,7 +377,7 @@ describe("OferentesServiceMid", () => {
     it("no mezcla datos entre dos ofertas consultadas seguidas", () => {
       const primera = detalle("1001");
       http.expectOne(urlListado).flush(ok(listado()));
-      http.expectOne(`${baseUrl}/solicitud/35/oferta/1001`).flush(ok(detalle1001()));
+      http.expectOne(`${baseUrl}/solicitud/oferta/35/1001`).flush(ok(detalle1001()));
 
       const segunda = detalle("1004");
       http.expectOne(urlListado).flush(ok(listado()));
@@ -396,7 +396,7 @@ describe("OferentesServiceMid", () => {
         next: (r) => (salida = r),
         error: (e: Error) => (salida = e),
       });
-      http.expectOne(`${baseUrl}/solicitud/35/oferta/1001`).flush(ok(detalle1001()));
+      http.expectOne(`${baseUrl}/solicitud/oferta/35/1001`).flush(ok(detalle1001()));
       return salida;
     }
 
@@ -436,7 +436,7 @@ describe("OfertasMidService", () => {
 
   it("pide una versión concreta cuando se indica", () => {
     service.obtener("35", "1001", 1).subscribe();
-    const req = http.expectOne((r) => r.url === `${baseUrl}/solicitud/35/oferta/1001`);
+    const req = http.expectOne((r) => r.url === `${baseUrl}/solicitud/oferta/35/1001`);
     expect(req.request.params.get("version")).toBe("1");
     req.flush(ok(detalle1001()));
   });
