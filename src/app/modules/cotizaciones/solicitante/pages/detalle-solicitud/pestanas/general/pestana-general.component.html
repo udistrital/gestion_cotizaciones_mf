@@ -13,8 +13,10 @@
       subtitulo="Funcionario radicador y dependencias intervinientes"
     >
       <div class="datos-grid datos-grid--tres">
-        <par-etiqueta-valor etiqueta="Nombres" [valor]="r.nombres" />
-        <par-etiqueta-valor etiqueta="Apellidos" [valor]="r.apellidos" />
+        <par-etiqueta-valor etiqueta="Responsable" [valor]="r.nombres" />
+        @if (r.apellidos) {
+          <par-etiqueta-valor etiqueta="Apellidos" [valor]="r.apellidos" />
+        }
         <par-etiqueta-valor
           etiqueta="Identificación"
           [valor]="r.identificacion"
@@ -75,6 +77,18 @@
       </div>
 
       <div class="datos-grid">
+        <par-etiqueta-valor
+          etiqueta="Número de necesidad"
+          [valor]="s.general.numeroNecesidad ?? ''"
+          icono="numbers"
+        />
+        <par-etiqueta-valor
+          etiqueta="Justificación de selección"
+          [valor]="s.general.justificacionSeleccion ?? ''"
+          formato="cuerpo"
+          clase="dato--ancho"
+        />
+
         <div class="dato dato--ancho">
           <span class="dato__etiqueta">Objetivo / Tema</span>
           <div
@@ -126,9 +140,11 @@
   <!-- ─────────────── Tarjeta 3: Plan de acción relacionado ─────────────── -->
   @if (planAccion(); as p) {
     <tarjeta-seccion icono="account_tree" titulo="Plan de acción relacionado">
-      <ng-container acciones>
-        <span class="codigo-plan">{{ p.codigo }}</span>
-      </ng-container>
+      @if (p.codigo && p.codigo !== 'No disponible') {
+        <ng-container acciones>
+          <span class="codigo-plan">{{ p.codigo }}</span>
+        </ng-container>
+      }
 
       <div class="plan">
         <span class="plan__icono" aria-hidden="true">
@@ -136,21 +152,23 @@
         </span>
         <div class="plan__cuerpo">
           <span class="dato__etiqueta">
-            Descripción del Plan y Meta Estratégica
+            Plan de acción registrado
           </span>
           <div class="bloque-lectura" [innerHTML]="p.descripcion | htmlSeguro"></div>
 
-          <div class="plan__pie">
-            <span class="plan__meta">
-              <mat-icon aria-hidden="true">assured_workload</mat-icon>
-              <span>{{ p.eje }}</span>
-            </span>
-            <span class="plan__separador" aria-hidden="true">•</span>
-            <span class="plan__meta">
-              <mat-icon aria-hidden="true">calendar_today</mat-icon>
-              <span>{{ p.aprobacion }}</span>
-            </span>
-          </div>
+          @if (p.eje || p.aprobacion) {
+            <div class="plan__pie">
+              <span class="plan__meta">
+                <mat-icon aria-hidden="true">assured_workload</mat-icon>
+                <span>{{ p.eje }}</span>
+              </span>
+              <span class="plan__separador" aria-hidden="true">•</span>
+              <span class="plan__meta">
+                <mat-icon aria-hidden="true">calendar_today</mat-icon>
+                <span>{{ p.aprobacion }}</span>
+              </span>
+            </div>
+          }
         </div>
       </div>
     </tarjeta-seccion>

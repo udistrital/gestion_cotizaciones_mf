@@ -14,6 +14,20 @@ export interface CatalogosListadoMid {
 }
 
 const ESTADO_INTERNO_POR_CODIGO: Readonly<Record<string, EstadoSolicitud>> = {
+  BORRADOR_COT: "borrador",
+  ENVIADA_PROV_COT: "enviada-proveedores",
+  MODIFICANDO_SOL_COT: "modificando-solicitud",
+  EN_REVISION_ORD_COT: "en-revision-ordenador",
+  MODIF_RECHAZADA_COT: "modificacion-rechazada",
+  ENVIADA_PROV_MOD_COT: "enviada-con-modificaciones",
+  EN_EVALUACION_COT: "en-evaluacion",
+  APROBACION_ORD_COT: "aprobacion-ordenador",
+  ADJUDICADA_COT: "adjudicada",
+  OBS_ADJUDICACION_COT: "observaciones-adjudicacion",
+  ADJUDICADA_CONF_COT: "adjudicacion-confirmada",
+  DESIERTA_COT: "desierta",
+  CANCELADA_COT: "cancelada",
+  // Alias de lectura para registros y respuestas de versiones anteriores.
   BORRADOR: "borrador",
   PUBLICADA: "enviada-proveedores",
   ABIERTA: "enviada-proveedores",
@@ -25,7 +39,31 @@ const ESTADO_INTERNO_POR_CODIGO: Readonly<Record<string, EstadoSolicitud>> = {
   CANCELADA: "cancelada",
 };
 
-const ESTADO_INTERNO_FALLBACK: EstadoSolicitud = "cancelada";
+const ESTADO_INTERNO_FALLBACK: EstadoSolicitud = "desconocido";
+
+/** Código del catálogo EST_SOL_COT asociado al estado interno. */
+export const CODIGO_MID_POR_ESTADO: Readonly<
+  Partial<Record<EstadoSolicitud, string>>
+> = {
+  borrador: "BORRADOR_COT",
+  "enviada-proveedores": "ENVIADA_PROV_COT",
+  "modificando-solicitud": "MODIFICANDO_SOL_COT",
+  "en-revision-ordenador": "EN_REVISION_ORD_COT",
+  "modificacion-rechazada": "MODIF_RECHAZADA_COT",
+  "enviada-con-modificaciones": "ENVIADA_PROV_MOD_COT",
+  "en-evaluacion": "EN_EVALUACION_COT",
+  "aprobacion-ordenador": "APROBACION_ORD_COT",
+  adjudicada: "ADJUDICADA_COT",
+  "observaciones-adjudicacion": "OBS_ADJUDICACION_COT",
+  "adjudicacion-confirmada": "ADJUDICADA_CONF_COT",
+  desierta: "DESIERTA_COT",
+  cancelada: "CANCELADA_COT",
+};
+
+/** true si el estado permite escrituras de negocio. */
+export function estadoEsConocido(estado: EstadoSolicitud): boolean {
+  return estado !== "desconocido";
+}
 
 const TIPO_POR_CODIGO: Readonly<Record<string, TipoCotizacion>> = {
   BIEN: "BIEN",
@@ -33,6 +71,23 @@ const TIPO_POR_CODIGO: Readonly<Record<string, TipoCotizacion>> = {
   BIENES_SERVICIOS: "BIEN_Y_SERVICIO",
   BIEN_Y_SERVICIO: "BIEN_Y_SERVICIO",
 };
+
+/** Estado interno del MF a partir del código del catálogo EST_SOL_COT. */
+export function estadoSolicitudDesdeCodigoMid(
+  codigo: string | null | undefined,
+): EstadoSolicitud {
+  return (
+    ESTADO_INTERNO_POR_CODIGO[(codigo ?? "").trim().toUpperCase()] ??
+    ESTADO_INTERNO_FALLBACK
+  );
+}
+
+/** Tipo de cotización a partir del código del catálogo TIP_NEC_COT. */
+export function tipoCotizacionDesdeCodigoMid(
+  codigo: string | null | undefined,
+): TipoCotizacion {
+  return TIPO_POR_CODIGO[(codigo ?? "").trim().toUpperCase()] ?? "SIN_CLASIFICAR";
+}
 
 /** Convierte una fecha `YYYY-MM-DD` (o ISO con esa fecha) a `dd/MM/yyyy`. */
 export function fechaMidADdMmYyyy(fecha: string | null | undefined): string | null {
@@ -98,9 +153,8 @@ export function mapearSolicitudListadoMid(
     apertura: fechaMidADdMmYyyy(item.FechaApertura),
     cierre: fechaMidADdMmYyyy(item.FechaCierre),
     dependencia,
-    tipoCotizacion: TIPO_POR_CODIGO[codigoTipo] ?? "SIN_CLASIFICAR",
-    estado:
-      ESTADO_INTERNO_POR_CODIGO[codigoEstado] ?? ESTADO_INTERNO_FALLBACK,
+    tipoCotizacion: tipoCotizacionDesdeCodigoMid(codigoTipo),
+    estado: estadoSolicitudDesdeCodigoMid(codigoEstado),
     estadoCatalogo: {
       codigo: codigoEstado || String(item.EstadoId),
       etiqueta: etiquetaEstado || "---",
@@ -109,4 +163,11 @@ export function mapearSolicitudListadoMid(
       ? { mid: { versionId: item.Id, solicitudId } }
       : {}),
   };
+}
+
+/** Devuelve el código canónico del catálogo para un estado interno conocido. */
+export function codigoCatalogoDesdeEstado(
+  estado: EstadoSolicitud,
+): string | undefined {
+  return CODIGO_MID_POR_ESTADO[estado];
 }

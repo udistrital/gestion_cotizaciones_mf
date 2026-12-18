@@ -1,18 +1,33 @@
 import { Component, DestroyRef, OnInit, inject, signal } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router } from "@angular/router";
+import { catchError, forkJoin, from, map, of, switchMap } from "rxjs";
 import { AlertService } from "src/app/shared/services/alert.service";
+import { UserService } from "src/app/core/services/user.service";
 import { PermisosSolicitudService } from "src/app/core/services/permisos-solicitud.service";
 import type {
   ContextoEdicionSolicitud,
+  DatosEdicionSolicitud,
   ResultadoGuardadoSolicitud,
 } from "../../../models/edicion-solicitud.model";
+import { mapearValoresEdicionMid } from "../../../models/edicion-solicitud-mid.mapper";
+import { mapearSolicitudDetalleMid } from "../../../models/solicitud-cotizacion-detalle.mapper";
 import {
   etiquetaUnidadEjecutora,
   SolicitudDetalle,
 } from "../../../models/solicitud.model";
+import { RegistroPersonaJuridicaCatalogosService } from "../../../services/catalogos/registro-persona-juridica-catalogos.service";
+import { DependenciasService } from "../../../services/dependencias.service";
 import { ReglasEdicionSolicitudService } from "../../../services/reglas-edicion-solicitud.service";
+import {
+  SolicitudCotizacionMidError,
+  SolicitudCotizacionMidService,
+} from "../../../services/solicitud-cotizacion-mid.service";
 import { SolicitudesService } from "../../../services/solicitudes.service";
+
+function esIdVersionMid(id: string): boolean {
+  return /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
+}
 
 /** Estados de vista del armazón de edición (S-04). */
 type EstadoVista =
@@ -43,6 +58,12 @@ export class EditarSolicitudComponent implements OnInit {
   private readonly ruta = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly solicitudes = inject(SolicitudesService);
+  private readonly mid = inject(SolicitudCotizacionMidService);
+  private readonly usuario = inject(UserService);
+  private readonly dependencias = inject(DependenciasService);
+  private readonly catalogos = inject(
+    RegistroPersonaJuridicaCatalogosService,
+  );
   private readonly reglas = inject(ReglasEdicionSolicitudService);
   private readonly permisos = inject(PermisosSolicitudService);
   private readonly alerta = inject(AlertService);
@@ -83,6 +104,11 @@ export class EditarSolicitudComponent implements OnInit {
     this.mensajeError.set("");
     this.contexto.set(null);
 
+    if (esIdVersionMid(this.solicitudId)) {
+      this.cargarSolicitudMid(Number(this.solicitudId));
+      return;
+    }
+
     this.solicitudes
       .obtenerPorId(this.solicitudId)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -105,8 +131,65 @@ export class EditarSolicitudComponent implements OnInit {
       });
   }
 
+  /** Carga un borrador real desde el getOne del MID con el tercero de la sesión. */
+  private cargarSolicitudMid(versionId: number): void {
+    from(this.usuario.getPersonaId())
+      .pipe(
+        switchMap((terceroId) =>
+          forkJoin({
+            detalle: this.mid.obtenerDetalle(versionId, terceroId),
+            dependencias: this.dependencias
+              .obtenerDependencias()
+              .pipe(catchError(() => of([]))),
+            unidades: this.catalogos
+              .obtenerCatalogoParametro("UND_EJEC_COT", "COTIZACIONES")
+              .pipe(catchError(() => of([]))),
+          }),
+        ),
+        map(({ detalle, dependencias, unidades }) => {
+          const solicitud = mapearSolicitudDetalleMid(detalle, {
+            dependenciasPorId: new Map(
+              dependencias.map((dependencia) => [
+                Number(dependencia.valor),
+                dependencia.etiqueta,
+              ]),
+            ),
+          });
+          const valores = mapearValoresEdicionMid(
+            detalle,
+            solicitud,
+            unidades,
+          );
+          return { solicitud, valores };
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: ({ solicitud, valores }) => this.evaluar(solicitud, valores),
+        error: (error: unknown) => {
+          if (
+            error instanceof SolicitudCotizacionMidError &&
+            error.status === 404
+          ) {
+            this.solicitud.set(null);
+            this.vista.set("no-encontrada");
+            return;
+          }
+          this.mensajeError.set(
+            error instanceof Error
+              ? error.message
+              : "No fue posible consultar la solicitud. Intente nuevamente.",
+          );
+          this.vista.set("error");
+        },
+      });
+  }
+
   /** Decide si la solicitud se puede editar y en qué modo. */
-  private evaluar(solicitud: SolicitudDetalle): void {
+  private evaluar(
+    solicitud: SolicitudDetalle,
+    valores?: DatosEdicionSolicitud,
+  ): void {
     this.solicitud.set(solicitud);
 
     if (!this.reglas.puedeEditarPorRol()) {
@@ -126,7 +209,17 @@ export class EditarSolicitudComponent implements OnInit {
       return;
     }
 
-    if (!solicitud.edicion) {
+    if (solicitud.origenMid && modo === "restringida") {
+      this.tituloBloqueo.set("Modificación aún no disponible");
+      this.motivoBloqueo.set(
+        "La modificación de solicitudes ya enviadas con persistencia real se habilitará en una entrega posterior.",
+      );
+      this.vista.set("bloqueada");
+      return;
+    }
+
+    const datosEdicion = valores ?? solicitud.edicion;
+    if (!datosEdicion) {
       this.mensajeError.set(
         "La solicitud no tiene una versión editable disponible. Vuelva al detalle e intente de nuevo.",
       );
@@ -134,12 +227,34 @@ export class EditarSolicitudComponent implements OnInit {
       return;
     }
 
-    this.contexto.set({
-      solicitud,
-      modo,
-      valores: solicitud.edicion,
-    });
-    this.vista.set("listo");
+    const abrirEdicion = (solicitudVigente: SolicitudDetalle): void => {
+      this.solicitud.set(solicitudVigente);
+      this.contexto.set({
+        solicitud: solicitudVigente,
+        modo,
+        valores: datosEdicion,
+      });
+      this.vista.set("listo");
+    };
+
+    if (modo === "restringida" && !solicitud.origenMid) {
+      this.solicitudes
+        .iniciarEdicionRestringida(solicitud.id)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (actualizada) => abrirEdicion(actualizada),
+          error: (error: Error) => {
+            this.mensajeError.set(
+              error.message ||
+                "No fue posible iniciar la modificación. Intente nuevamente.",
+            );
+            this.vista.set("error");
+          },
+        });
+      return;
+    }
+
+    abrirEdicion(solicitud);
   }
 
   /** Navega al detalle con el resultado del guardado (lo lee el diálogo S-04). */
@@ -151,6 +266,13 @@ export class EditarSolicitudComponent implements OnInit {
 
   /** El asistente descartó los cambios: se vuelve al detalle sin aviso. */
   alDescartar(): void {
+    const contexto = this.contexto();
+    if (
+      contexto?.modo === "restringida" &&
+      !contexto.solicitud.origenMid
+    ) {
+      this.solicitudes.descartarEdicionRestringida(contexto.solicitud.id);
+    }
     this.volverAlDetalle();
   }
 

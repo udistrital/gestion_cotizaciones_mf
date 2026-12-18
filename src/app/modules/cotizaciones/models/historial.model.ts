@@ -120,6 +120,10 @@ export interface EventoHistorial {
   readonly estadoAnterior: EstadoSolicitud;
   /** Estado del proceso después del evento. */
   readonly estadoNuevo: EstadoSolicitud;
+  /** Código crudo del catálogo antes del evento, cuando viene del MID. */
+  readonly estadoAnteriorCatalogo?: string;
+  /** Código crudo del catálogo después del evento, cuando viene del MID. */
+  readonly estadoNuevoCatalogo?: string;
   /** Evidencia técnica de la acción. */
   readonly evidencia?: EvidenciaHistorial;
   /** Icono Material del nodo en la línea de tiempo. */

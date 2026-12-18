@@ -51,6 +51,8 @@ export interface Solicitud {
   readonly dependencia: string;
   readonly tipoCotizacion: TipoCotizacion;
   readonly estado: EstadoSolicitud;
+  /** Estado al que vuelve una edición restringida abandonada sin radicar. */
+  readonly estadoModificacionOrigen?: EstadoSolicitud;
   /**
    * Estado real del catálogo EST_SOL_COT. `estado` conserva el mapeo al
    * vocabulario interno para permisos y acciones; este campo permite mostrar
@@ -94,6 +96,14 @@ export interface Solicitud {
    * no tiene versión en el MID.
    */
   readonly mid?: { readonly versionId: number; readonly solicitudId: number };
+  /** Id de la solicitud raíz (`mst_solicitud_cotizacion.id`) cuando viene del MID. */
+  readonly solicitudId?: number;
+  /** Id de la versión (`hist_mst_solicitud_cotizacion.id`) cuando viene del MID. */
+  readonly versionId?: number;
+  /** true si la versión consultada es la vigente; false si es histórica. */
+  readonly registroActual?: boolean;
+  /** true cuando la fila y su detalle provienen del MID real. */
+  readonly origenMid?: boolean;
 }
 
 /** Criterios del formulario de filtros de S-01. */
@@ -266,8 +276,11 @@ export function cierreSolicitudVencido(cierre: string | null): boolean {
 /** Estados terminales en los que la solicitud ya no admite participación. */
 const ESTADOS_SOLICITUD_TERMINALES = [
   "adjudicada",
+  "observaciones-adjudicacion",
+  "adjudicacion-confirmada",
   "desierta",
   "cancelada",
+  "desconocido",
 ] as const;
 
 /**

@@ -104,12 +104,26 @@ export class DetalleSolicitudComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    // El resolver ya dejó el resultado en los datos de la ruta.
-    const resultado = this.ruta.snapshot.data[
-      "solicitud"
-    ] as ResultadoResolverSolicitud;
+    // El resolver deja el resultado en los datos de la ruta. Se escucha el
+    // observable para que el reintento (misma ruta con query distinta) vuelva
+    // a pintar el estado aunque Angular reutilice el componente.
+    this.ruta.data
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((datos) => {
+        const resultado = datos["solicitud"] as
+          | ResultadoResolverSolicitud
+          | undefined;
+        if (!resultado) {
+          return;
+        }
+        this.aplicarResultado(resultado);
+      });
+  }
 
+  private aplicarResultado(resultado: ResultadoResolverSolicitud): void {
     if (resultado.estado === "ok") {
+      this.mensajeError.set("");
+      this.vista.set("listo");
       this.store.establecer(resultado.solicitud);
       this.abrirConfirmacionGuardado();
       return;
@@ -117,9 +131,9 @@ export class DetalleSolicitudComponent implements OnInit {
 
     this.store.establecer(null);
     this.vista.set(resultado.estado === "error" ? "error" : "no-encontrada");
-    if (resultado.estado === "error") {
-      this.mensajeError.set(resultado.mensaje);
-    }
+    this.mensajeError.set(
+      resultado.estado === "error" ? resultado.mensaje : "",
+    );
   }
 
   /** Contador visible de una pestaña; `null` si no lleva badge. */
