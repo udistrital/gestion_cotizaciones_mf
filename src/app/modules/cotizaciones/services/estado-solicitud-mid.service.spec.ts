@@ -30,7 +30,7 @@ describe("EstadoSolicitudMidService", () => {
     let cambio: CambioEstadoMid | undefined;
     service.cambiarEstado(3, entrada).subscribe((c) => (cambio = c));
 
-    const req = http.expectOne(`${baseUrl}/solicitud/3/estado`);
+    const req = http.expectOne(`${baseUrl}/solicitud/estado/3`);
     expect(req.request.method).toBe("POST");
     expect(req.request.body).toEqual(entrada);
     req.flush({
@@ -55,7 +55,7 @@ describe("EstadoSolicitudMidService", () => {
     let error: SolicitudCotizacionMidError | undefined;
     service.cambiarEstado(3, entrada).subscribe({ error: (e) => (error = e) });
 
-    http.expectOne(`${baseUrl}/solicitud/3/estado`).flush(
+    http.expectOne(`${baseUrl}/solicitud/estado/3`).flush(
       { Success: false, Status: "409", Message: "La solicitud cambió de estado. Actualice la información", Data: null },
       { status: 409, statusText: "Conflict" },
     );
@@ -77,7 +77,7 @@ describe("EstadoSolicitudMidService", () => {
       Data: { Solicitudes: [{ SolicitudId: 3, EstadoId: 8194, EstadoCodigo: "BORRADOR_COT" }], Total: 1 },
     });
 
-    const envio = http.expectOne(`${baseUrl}/solicitud/3/estado`);
+    const envio = http.expectOne(`${baseUrl}/solicitud/estado/3`);
     expect(envio.request.body).toEqual({ Accion: "ENVIAR", EstadoActualId: 8194, Justificacion: "" });
     envio.flush({
       Success: true,
@@ -125,7 +125,7 @@ describe("EstadoSolicitudMidService", () => {
   it("rechaza una respuesta sin el nuevo estado", () => {
     let error: Error | undefined;
     service.cambiarEstado(3, entrada).subscribe({ error: (e) => (error = e) });
-    http.expectOne(`${baseUrl}/solicitud/3/estado`).flush({ Success: true, Status: "200", Message: "ok", Data: {} });
+    http.expectOne(`${baseUrl}/solicitud/estado/3`).flush({ Success: true, Status: "200", Message: "ok", Data: {} });
     expect(error?.message).toBe("La respuesta del MID no contiene el nuevo estado de la solicitud.");
   });
 });

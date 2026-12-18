@@ -12,7 +12,7 @@ import { SolicitudesListadoMidService } from "./solicitudes-listado-mid.service"
 const MENSAJE_CAMBIO = "No fue posible cambiar el estado de la solicitud. Intente nuevamente.";
 
 /**
- * Cliente de `POST /v1/solicitud/{idSolicitud}/estado` del MID.
+ * Cliente de `POST /v1/solicitud/estado/{idSolicitud}` del MID.
  *
  * El MID valida el rol (desde el token), que el estado actual coincida con el
  * que ve el usuario, la transición y la justificación; registra el historial.
@@ -66,7 +66,7 @@ export class EstadoSolicitudMidService {
         throw new SolicitudCotizacionMidError("El identificador de la solicitud no es válido.", 0);
       }
       return this.http
-        .post<unknown>(`${urlBaseMid()}/solicitud/${solicitudId}/estado`, entrada)
+        .post<unknown>(`${urlBaseMid()}/solicitud/estado/${solicitudId}`, entrada)
         .pipe(map((respuesta) => this.interpretar(respuesta)));
     }).pipe(catchError((error: unknown) => throwError(() => this.traducir(error))));
   }
