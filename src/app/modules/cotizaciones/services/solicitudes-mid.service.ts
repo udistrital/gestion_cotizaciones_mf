@@ -23,10 +23,9 @@ const MAXIMO_POR_PAGINA_MID = 100;
 /**
  * `SolicitudesService` conectado al MID.
  *
- * El listado del solicitante (`listar`), el detalle (`obtenerPorId`), la
- * cancelación (`cancelarSolicitud`) y la declaratoria de desierta
- * (`declararDesierta`) usan solo las solicitudes que existen en la base de
- * datos. Los demás métodos
+ * El listado del solicitante (`listar`), el detalle (`obtenerPorId`) y la
+ * cancelación (`cancelarSolicitud`) usan solo las solicitudes que existen en
+ * la base de datos. Los demás métodos
  * siguen en la capa simulada (`SolicitudesServiceMock`) hasta que el MID
  * publique sus operaciones.
  */
@@ -93,14 +92,6 @@ export class SolicitudesServiceMid extends SolicitudesServiceMock {
     justificacion: string,
   ): Observable<SolicitudDetalle> {
     return this.cambiarEstado(id, "CANCELAR", justificacion);
-  }
-
-  /** Declara desierta la solicitud en el MID (acción DECLARAR_DESIERTA). */
-  override declararDesierta(
-    id: string,
-    justificacion: string,
-  ): Observable<SolicitudDetalle> {
-    return this.cambiarEstado(id, "DECLARAR_DESIERTA", justificacion);
   }
 
   /**

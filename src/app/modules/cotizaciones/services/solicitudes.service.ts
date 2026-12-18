@@ -420,15 +420,6 @@ export abstract class SolicitudesService {
   ): Observable<SolicitudDetalle>;
 
   /**
-   * Declara desierta una solicitud en evaluación (#34), con justificación.
-   * Solo la implementa la capa conectada al MID.
-   */
-  abstract declararDesierta(
-    id: string,
-    justificacion: string,
-  ): Observable<SolicitudDetalle>;
-
-  /**
    * Versiones guardadas de la edición de una solicitud (S-04).
    *
    * El descarte es progresivo: la lista permite conservar la versión vigente o
@@ -6946,19 +6937,6 @@ export class SolicitudesServiceMock extends SolicitudesService {
       cambios: resumen.total,
       grupos: resumen.grupos,
     }).pipe(delay(retardo));
-  }
-
-  /** La capa simulada no declara desiertas: es una operación del MID. */
-  declararDesierta(
-    _id: string,
-    _justificacion: string,
-  ): Observable<SolicitudDetalle> {
-    return throwError(
-      () =>
-        new Error(
-          "Declarar desierta solo está disponible con el servicio de cotizaciones (MID).",
-        ),
-    );
   }
 
   cancelarSolicitud(

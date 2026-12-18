@@ -1,11 +1,20 @@
 /**
- * Acciones de `POST /v1/solicitud/{idSolicitud}/estado` del MID.
- *
- * Solo las transiciones de la documentación (#34) cuyos estados existen en
- * Parámetros. PENDIENTE: `ADJUDICAR` (solo el Ordenador del Gasto), cuando
- * Parámetros publique el estado Adjudicada.
+ * Acciones de `POST /v1/solicitud/{idSolicitud}/estado` del MID que puede pedir
+ * una persona. Las del sistema (cierre por plazo, desierta, restablecer
+ * versión, registrar observaciones, confirmar adjudicación) las ejecuta un job
+ * o su funcionalidad y no se piden desde el MF.
  */
-export type AccionEstadoMid = "ENVIAR" | "DECLARAR_DESIERTA" | "CANCELAR";
+export type AccionEstadoMid =
+  | "ENVIAR"
+  | "CANCELAR"
+  | "SOLICITAR_MODIFICACION"
+  | "ENVIAR_A_REVISION"
+  | "APROBAR_MODIFICACION"
+  | "RECHAZAR_MODIFICACION"
+  | "ENVIAR_SUGERENCIA"
+  | "ADJUDICAR"
+  | "RATIFICAR_ADJUDICACION"
+  | "REVERTIR_ADJUDICACION";
 
 /** Cuerpo del cambio de estado. */
 export interface CambioEstadoEntradaMid {

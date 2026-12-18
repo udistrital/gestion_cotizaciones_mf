@@ -39,10 +39,6 @@ import {
   DialogoCancelarSolicitudComponent,
   DialogoCancelarSolicitudDatos,
 } from "../../components/dialogo-cancelar-solicitud/dialogo-cancelar-solicitud.component";
-import {
-  DialogoDeclararDesiertaComponent,
-  DialogoDeclararDesiertaDatos,
-} from "../../components/dialogo-declarar-desierta/dialogo-declarar-desierta.component";
 
 /** Estados de vista del armazón del detalle. */
 type EstadoVista = "listo" | "no-encontrada" | "error";
@@ -240,31 +236,6 @@ export class DetalleSolicitudComponent implements OnInit {
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe((resultado) => {
           if (resultado?.estado === "cancelada") {
-            this.store.establecer(resultado);
-          }
-        });
-      return;
-    }
-
-    if (accion === "declarar-desierta" && solicitud) {
-      this.dialogo
-        .open<
-          DialogoDeclararDesiertaComponent,
-          DialogoDeclararDesiertaDatos,
-          SolicitudDetalle
-        >(DialogoDeclararDesiertaComponent, {
-          data: { solicitudId: solicitud.id, origen: "detalle" },
-          width: "38rem",
-          maxWidth: "96vw",
-          autoFocus: ".dialogo__cerrar",
-          restoreFocus: true,
-          ariaLabelledBy: "dialogo-desierta-titulo",
-          ariaDescribedBy: "dialogo-desierta-descripcion",
-        })
-        .afterClosed()
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe((resultado) => {
-          if (resultado?.estado === "desierta") {
             this.store.establecer(resultado);
           }
         });
