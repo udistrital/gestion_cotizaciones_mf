@@ -14,7 +14,7 @@ import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { FormBuilder, FormGroup, Validators } from "@angular/forms";
 import { MatDialog } from "@angular/material/dialog";
 import { Router } from "@angular/router";
-import { debounceTime, firstValueFrom } from "rxjs";
+import { debounceTime, firstValueFrom, Observable, throwError } from "rxjs";
 import { AlertService } from "src/app/shared/services/alert.service";
 import { UserService } from "src/app/core/services/user.service";
 import { DependenciasService } from "../../../services/dependencias.service";
@@ -26,6 +26,7 @@ import {
   SolicitudCotizacionMidError,
   SolicitudCotizacionMidService,
 } from "../../../services/solicitud-cotizacion-mid.service";
+import { EstadoSolicitudMidService } from "../../../services/estado-solicitud-mid.service";
 import {
   construirActualizacionPaso1,
   construirActualizacionPaso2,
@@ -162,6 +163,25 @@ export class AsistenteSolicitudComponent implements OnInit {
   private readonly usuario = inject(UserService);
   private readonly catalogos = inject(RegistroPersonaJuridicaCatalogosService);
   private readonly mid = inject(SolicitudCotizacionMidService);
+  private readonly estadoMid = inject(EstadoSolicitudMidService);
+
+  /**
+   * Envío real del paso 7 ("Procesar solicitud"): pasa la solicitud guardada
+   * en el MID de Borrador a Enviada a proveedores (acción ENVIAR, #34). Es una
+   * función flecha para entregarla como entrada al componente de revisión.
+   */
+  readonly enviarSolicitudMid = (): Observable<unknown> => {
+    const solicitudId = this.solicitudId();
+    if (solicitudId === null) {
+      return throwError(
+        () =>
+          new Error(
+            "La solicitud aún no está guardada en el servicio de cotizaciones. Vuelva al paso 1 y continúe para guardarla.",
+          ),
+      );
+    }
+    return this.estadoMid.enviarBorrador(solicitudId);
+  };
 
   readonly breadcrumb =
     "<p>Gestión Proveedor › Cotizaciones › Mis Solicitudes de Cotización › <b>Nueva solicitud</b></p>";

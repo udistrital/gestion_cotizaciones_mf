@@ -93,7 +93,15 @@ export interface Solicitud {
    * `hist_mst_id` que usan los endpoints de ítems. Ausente si la solicitud aún
    * no tiene versión en el MID.
    */
-  readonly mid?: { readonly versionId: number; readonly solicitudId: number };
+  readonly mid?: {
+    readonly versionId: number;
+    readonly solicitudId: number;
+    /**
+     * Id del estado en Parámetros, tal como lo devolvió el MID. El cambio de
+     * estado lo envía como `EstadoActualId`.
+     */
+    readonly estadoId?: number;
+  };
 }
 
 /** Criterios del formulario de filtros de S-01. */
@@ -265,7 +273,10 @@ export function cierreSolicitudVencido(cierre: string | null): boolean {
 
 /** Estados terminales en los que la solicitud ya no admite participación. */
 const ESTADOS_SOLICITUD_TERMINALES = [
+  "aprobacion-ordenador",
   "adjudicada",
+  "observaciones-adjudicacion",
+  "adjudicacion-confirmada",
   "desierta",
   "cancelada",
 ] as const;

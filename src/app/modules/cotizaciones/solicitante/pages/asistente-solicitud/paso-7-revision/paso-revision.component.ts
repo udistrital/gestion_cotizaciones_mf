@@ -12,6 +12,7 @@ import {
   signal,
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
+import type { Observable } from "rxjs";
 import { FormControl, Validators } from "@angular/forms";
 import { MatDialog } from "@angular/material/dialog";
 import { formatoFechaCorta } from "../../../../models/datos-generales.model";
@@ -143,6 +144,13 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
 
   /** Notifica que la solicitud quedó radicada (para el estado del asistente). */
   @Output() radicada = new EventEmitter<ResumenRadicacion>();
+
+  /**
+   * Envío real de la solicitud al confirmar "Procesar solicitud" (MID:
+   * Borrador → Enviada a proveedores). Si falla, se muestra el error y la
+   * solicitud sigue en revisión. `null` conserva la radicación simulada.
+   */
+  @Input() enviarSolicitud: (() => Observable<unknown>) | null = null;
 
   /** Pide al asistente volver al listado de solicitudes. */
   @Output() irAMisSolicitudes = new EventEmitter<void>();
@@ -654,8 +662,40 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
     return this.datosRevision.fechaCierreLarga;
   }
 
-  /** Ejecuta la radicación simulada y publica la vista de éxito. */
+  /**
+   * Envía la solicitud (si hay envío real) y publica la vista de éxito. Si el
+   * envío falla, la solicitud sigue en revisión y se informa el motivo.
+   */
   private radicar(): void {
+    const envio = this.enviarSolicitud;
+    if (!envio) {
+      this.radicarSimulada();
+      return;
+    }
+    this.dialogando.set(true);
+    envio()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.dialogando.set(false);
+          this.fechaRadicacion.set(new Date());
+          this.completado.set(true);
+          this.vistaExitosa.emit(true);
+          this.radicada.emit(this.radicacion());
+        },
+        error: (error: Error) => {
+          this.dialogando.set(false);
+          void this.alerta.showAlert(
+            "No fue posible enviar la solicitud",
+            error.message ||
+              "El servicio de cotizaciones no respondió. Intente nuevamente.",
+          );
+        },
+      });
+  }
+
+  /** Radicación simulada (sin envío real) y vista de éxito. */
+  private radicarSimulada(): void {
     const fecha = new Date();
     this.temporizadores.add(
       setTimeout(() => {

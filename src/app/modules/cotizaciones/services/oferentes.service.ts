@@ -381,14 +381,14 @@ export class OferentesServiceMock extends OferentesService {
   }
 }
 
-/* ── Utilidades del mock ──────────────────────────────────────────────────── */
+/* ── Utilidades del tablero (también las usa OferentesServiceMid) ─────────── */
 
 const ORDEN_GRUPO: Readonly<Record<OferenteTablero["grupo"], number>> = {
   "con-oferta": 0,
   "sin-oferta": 1,
 };
 
-function ordenar(
+export function ordenar(
   oferentes: readonly OferenteTablero[],
 ): readonly OferenteTablero[] {
   return [...oferentes].sort((a, b) => {
@@ -407,7 +407,7 @@ function ordenar(
   });
 }
 
-function ubicacionesDe(
+export function ubicacionesDe(
   oferentes: readonly OferenteTablero[],
 ): readonly string[] {
   return [
@@ -419,7 +419,7 @@ function ubicacionesDe(
   ].sort((a, b) => a.localeCompare(b, "es-CO"));
 }
 
-function coincideCriterios(
+export function coincideCriterios(
   oferente: OferenteTablero,
   criterios: Partial<FiltroOferentes>,
 ): boolean {
