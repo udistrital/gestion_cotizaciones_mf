@@ -95,7 +95,7 @@ export class SolicitudesServiceMid extends SolicitudesServiceMock {
   }
 
   /**
-   * Ejecuta una acción con `POST /solicitud/{id}/estado`.
+   * Ejecuta una acción con `POST /solicitud/estado/{id}`.
    *
    * Envía el estado que el usuario ve en pantalla (`mid.estadoId`): si en la
    * base ya es otro, el MID responde 409 y se descarta la copia en memoria

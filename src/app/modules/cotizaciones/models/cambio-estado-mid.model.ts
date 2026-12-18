@@ -1,5 +1,5 @@
 /**
- * Acciones de `POST /v1/solicitud/{idSolicitud}/estado` del MID que puede pedir
+ * Acciones de `POST /v1/solicitud/estado/{idSolicitud}` del MID que puede pedir
  * una persona. Las del sistema (cierre por plazo, desierta, restablecer
  * versión, registrar observaciones, confirmar adjudicación) las ejecuta un job
  * o su funcionalidad y no se piden desde el MF.
