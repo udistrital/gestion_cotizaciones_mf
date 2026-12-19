@@ -101,7 +101,7 @@ export class SolicitudCotizacionMidService {
     const id = this.validarId(versionId, "Id de la versión");
     return defer(() =>
       this.http
-        .post<unknown>(`${this.urlBase()}/solicitud/${id}/cancelar`, payload)
+        .post<unknown>(`${this.urlBase()}/solicitud/cancelar/${id}`, payload)
         .pipe(map((respuesta) => this.interpretar(respuesta))),
     ).pipe(
       catchError((error: unknown) =>
