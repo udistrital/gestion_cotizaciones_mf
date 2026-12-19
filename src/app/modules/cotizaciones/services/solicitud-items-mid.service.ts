@@ -55,7 +55,7 @@ function quitarPrefijoDataUrl(base64: string): string {
 }
 
 /**
- * Cliente HTTP de los ítems de una versión de solicitud (`/v1/solicitud/{id}/detalle`).
+ * Cliente HTTP de los ítems de una versión de solicitud (`/v1/solicitud/detalle/{id}`).
  *
  * Todos los métodos reciben `histMstId`, el identificador de la versión
  * (`hist_mst_solicitud_cotizacion.id`). Los errores llegan como
@@ -71,7 +71,7 @@ export class SolicitudItemsMidService {
     return this.ejecutar(() => {
       const id = this.validarId(histMstId, "Identificador de la versión");
       return this.http
-        .get<unknown>(`${urlBaseMid()}/solicitud/${id}/detalle`)
+        .get<unknown>(`${urlBaseMid()}/solicitud/detalle/${id}`)
         .pipe(map((respuesta) => this.interpretarLista(respuesta)));
     });
   }
@@ -87,7 +87,7 @@ export class SolicitudItemsMidService {
     return this.ejecutar(() => {
       const id = this.validarId(histMstId, "Identificador de la versión");
       return this.http
-        .post<unknown>(`${urlBaseMid()}/solicitud/${id}/detalle`, cuerpo)
+        .post<unknown>(`${urlBaseMid()}/solicitud/detalle/${id}`, cuerpo)
         .pipe(map((respuesta) => this.interpretarItem(respuesta)));
     });
   }
@@ -106,7 +106,7 @@ export class SolicitudItemsMidService {
       const detalle = this.validarId(histDetId, "Identificador del ítem");
       return this.http
         .put<unknown>(
-          `${urlBaseMid()}/solicitud/${id}/detalle/${detalle}`,
+          `${urlBaseMid()}/solicitud/detalle/${id}/${detalle}`,
           cuerpo,
         )
         .pipe(map((respuesta) => this.interpretarItem(respuesta)));
@@ -119,7 +119,7 @@ export class SolicitudItemsMidService {
       const id = this.validarId(histMstId, "Identificador de la versión");
       const detalle = this.validarId(histDetId, "Identificador del ítem");
       return this.http
-        .delete<unknown>(`${urlBaseMid()}/solicitud/${id}/detalle/${detalle}`)
+        .delete<unknown>(`${urlBaseMid()}/solicitud/detalle/${id}/${detalle}`)
         .pipe(
           map((respuesta) => {
             this.desenvolver(respuesta);
@@ -148,7 +148,7 @@ export class SolicitudItemsMidService {
       };
       return this.http
         .post<unknown>(
-          `${urlBaseMid()}/solicitud/${id}/detalle/cargue-masivo`,
+          `${urlBaseMid()}/solicitud/detalle/cargue-masivo/${id}`,
           envio,
           { observe: "response" },
         )

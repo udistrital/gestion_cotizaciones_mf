@@ -1,6 +1,6 @@
 /**
  * Mapeo puro entre el modelo de ítem del MF (`ItemSolicitud`) y el contrato
- * de ítems de `cotizaciones_mid` (`/v1/solicitud/{id}/detalle`).
+ * de ítems de `cotizaciones_mid` (`/v1/solicitud/detalle/{id}`).
  *
  * No depende de Angular. Valida la entrada antes de construir cada cuerpo,
  * para que el MF no envíe al MID datos que sabe que serán rechazados.
@@ -66,7 +66,7 @@ interface ItemSolicitudMidCamposComunes {
 }
 
 /**
- * Cuerpo de `POST /v1/solicitud/{id}/detalle`. `UsuarioCreacionId` es el
+ * Cuerpo de `POST /v1/solicitud/detalle/{id}`. `UsuarioCreacionId` es el
  * usuario de la sesión que registra el ítem.
  */
 export interface ItemSolicitudMidCreacion extends ItemSolicitudMidCamposComunes {
@@ -75,7 +75,7 @@ export interface ItemSolicitudMidCreacion extends ItemSolicitudMidCamposComunes 
 }
 
 /**
- * Cuerpo de `PUT /v1/solicitud/{id}/detalle/{detalleId}`. Sin
+ * Cuerpo de `PUT /v1/solicitud/detalle/{id}/{detalleId}`. Sin
  * DetSolicitudCotizacionId: el ítem se identifica por la ruta.
  * `UsuarioModificacionId` es el usuario de la sesión que edita el ítem.
  */

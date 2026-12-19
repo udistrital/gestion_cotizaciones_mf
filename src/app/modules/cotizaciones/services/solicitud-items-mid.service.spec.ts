@@ -59,11 +59,11 @@ describe("SolicitudItemsMidService", () => {
   afterEach(() => http.verify());
 
   describe("listar", () => {
-    it("consulta GET /solicitud/{id}/detalle y devuelve Data", () => {
+    it("consulta GET /solicitud/detalle/{id} y devuelve Data", () => {
       let resultado: ItemSolicitudMidRespuesta[] | undefined;
       service.listar(7).subscribe((items) => (resultado = items));
 
-      const request = http.expectOne(`${baseUrl}/solicitud/7/detalle`);
+      const request = http.expectOne(`${baseUrl}/solicitud/detalle/7`);
       expect(request.request.method).toBe("GET");
       request.flush({
         Success: true,
@@ -80,7 +80,7 @@ describe("SolicitudItemsMidService", () => {
       service.listar(7).subscribe((items) => (resultado = items));
 
       http
-        .expectOne(`${baseUrl}/solicitud/7/detalle`)
+        .expectOne(`${baseUrl}/solicitud/detalle/7`)
         .flush({ Success: true, Status: "200", Message: "", Data: null });
 
       expect(resultado).toEqual([]);
@@ -92,7 +92,7 @@ describe("SolicitudItemsMidService", () => {
         error: (e: SolicitudCotizacionMidError) => (error = e),
       });
 
-      http.expectOne(`${baseUrl}/solicitud/7/detalle`).flush({
+      http.expectOne(`${baseUrl}/solicitud/detalle/7`).flush({
         Success: false,
         Status: "500",
         Message: "Fallo interno",
@@ -109,7 +109,7 @@ describe("SolicitudItemsMidService", () => {
         error: (e: SolicitudCotizacionMidError) => (error = e),
       });
 
-      http.expectOne(`${baseUrl}/solicitud/7/detalle`).flush({
+      http.expectOne(`${baseUrl}/solicitud/detalle/7`).flush({
         Success: true,
         Status: "200",
         Message: "",
@@ -122,11 +122,11 @@ describe("SolicitudItemsMidService", () => {
   });
 
   describe("registrar", () => {
-    it("envía POST /solicitud/{id}/detalle con el cuerpo del contrato y devuelve el ítem creado", () => {
+    it("envía POST /solicitud/detalle/{id} con el cuerpo del contrato y devuelve el ítem creado", () => {
       let resultado: ItemSolicitudMidRespuesta | undefined;
       service.registrar(7, creacion).subscribe((item) => (resultado = item));
 
-      const request = http.expectOne(`${baseUrl}/solicitud/7/detalle`);
+      const request = http.expectOne(`${baseUrl}/solicitud/detalle/7`);
       expect(request.request.method).toBe("POST");
       expect(request.request.body).toEqual(creacion);
       request.flush(
@@ -143,7 +143,7 @@ describe("SolicitudItemsMidService", () => {
         error: (e: SolicitudCotizacionMidError) => (error = e),
       });
 
-      http.expectOne(`${baseUrl}/solicitud/7/detalle`).flush(
+      http.expectOne(`${baseUrl}/solicitud/detalle/7`).flush(
         {
           Success: false,
           Status: "400",
@@ -163,7 +163,7 @@ describe("SolicitudItemsMidService", () => {
         error: (e: SolicitudCotizacionMidError) => (error = e),
       });
 
-      http.expectOne(`${baseUrl}/solicitud/7/detalle`).flush(
+      http.expectOne(`${baseUrl}/solicitud/detalle/7`).flush(
         {
           Success: false,
           Status: "409",
@@ -183,7 +183,7 @@ describe("SolicitudItemsMidService", () => {
         error: (e: SolicitudCotizacionMidError) => (error = e),
       });
 
-      http.expectOne(`${baseUrl}/solicitud/7/detalle`).flush(
+      http.expectOne(`${baseUrl}/solicitud/detalle/7`).flush(
         {
           Success: false,
           Status: "502",
@@ -203,7 +203,7 @@ describe("SolicitudItemsMidService", () => {
       });
 
       http
-        .expectOne(`${baseUrl}/solicitud/7/detalle`)
+        .expectOne(`${baseUrl}/solicitud/detalle/7`)
         .error(new ProgressEvent("error"));
 
       expect(error?.status).toBe(0);
@@ -226,7 +226,7 @@ describe("SolicitudItemsMidService", () => {
       let resultado: ItemSolicitudMidRespuesta | undefined;
       service.editar(7, 501, cuerpo).subscribe((item) => (resultado = item));
 
-      const request = http.expectOne(`${baseUrl}/solicitud/7/detalle/501`);
+      const request = http.expectOne(`${baseUrl}/solicitud/detalle/7/501`);
       expect(request.request.method).toBe("PUT");
       expect(request.request.body).not.toHaveProperty(
         "DetSolicitudCotizacionId",
@@ -257,7 +257,7 @@ describe("SolicitudItemsMidService", () => {
         })
         .subscribe({ error: (e: SolicitudCotizacionMidError) => (error = e) });
 
-      http.expectOne(`${baseUrl}/solicitud/7/detalle/501`).flush(
+      http.expectOne(`${baseUrl}/solicitud/detalle/7/501`).flush(
         {
           Success: false,
           Status: "404",
@@ -284,7 +284,7 @@ describe("SolicitudItemsMidService", () => {
         .subscribe({ error: (e: SolicitudCotizacionMidError) => (error = e) });
 
       http
-        .expectOne(`${baseUrl}/solicitud/7/detalle/501`)
+        .expectOne(`${baseUrl}/solicitud/detalle/7/501`)
         .flush(
           { Success: false, Status: "409", Message: "No Borrador", Data: null },
           { status: 409, statusText: "Conflict" },
@@ -295,13 +295,13 @@ describe("SolicitudItemsMidService", () => {
   });
 
   describe("eliminar", () => {
-    it("envía DELETE /solicitud/{id}/detalle/{detalleId} y completa sin datos", () => {
+    it("envía DELETE /solicitud/detalle/{id}/{detalleId} y completa sin datos", () => {
       let completado = false;
       service
         .eliminar(7, 501)
         .subscribe({ complete: () => (completado = true) });
 
-      const request = http.expectOne(`${baseUrl}/solicitud/7/detalle/501`);
+      const request = http.expectOne(`${baseUrl}/solicitud/detalle/7/501`);
       expect(request.request.method).toBe("DELETE");
       request.flush({ Success: true, Status: "200", Message: "", Data: null });
 
@@ -315,7 +315,7 @@ describe("SolicitudItemsMidService", () => {
         .subscribe({ error: (e: SolicitudCotizacionMidError) => (error = e) });
 
       http
-        .expectOne(`${baseUrl}/solicitud/7/detalle/501`)
+        .expectOne(`${baseUrl}/solicitud/detalle/7/501`)
         .flush(
           { Success: false, Status: "404", Message: "No existe", Data: null },
           { status: 404, statusText: "Not Found" },
@@ -448,7 +448,7 @@ describe("SolicitudItemsMidService", () => {
     ],
     Erróneos: [{ Idx: 4, Error: "valor no encontrado en el catálogo" }],
   };
-  const url = `${baseUrl}/solicitud/7/detalle/cargue-masivo`;
+  const url = `${baseUrl}/solicitud/detalle/cargue-masivo/7`;
 
   it("envía base64data, enlace_plantilla y UsuarioCreacionId sin el prefijo data:", () => {
     service

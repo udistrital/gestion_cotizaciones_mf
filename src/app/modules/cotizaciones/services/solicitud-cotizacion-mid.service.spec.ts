@@ -177,7 +177,7 @@ describe("SolicitudCotizacionMidService · listado", () => {
     expect(error?.message).toContain("No fue posible conectar");
   });
 
-  it("cancela una versión en Borrador con POST /solicitud/:id/cancelar", () => {
+  it("cancela una versión en Borrador con POST /solicitud/cancelar/:id", () => {
     let resultado:
       | { Id: number; SolicitudId: number; Estado: string }
       | undefined;
@@ -188,7 +188,7 @@ describe("SolicitudCotizacionMidService · listado", () => {
       })
       .subscribe((data) => (resultado = data));
 
-    const request = http.expectOne(`${baseUrl}/solicitud/20/cancelar`);
+    const request = http.expectOne(`${baseUrl}/solicitud/cancelar/20`);
     expect(request.request.method).toBe("POST");
     expect(request.request.body).toEqual({
       UsuarioModificacionId: 100,

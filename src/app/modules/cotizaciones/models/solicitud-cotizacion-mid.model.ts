@@ -56,7 +56,7 @@ export interface CamposParcialesBorrador {
   PlanAccion?: string;
 }
 
-/** Cuerpo de `POST /v1/solicitud/:id/cancelar`. */
+/** Cuerpo de `POST /v1/solicitud/cancelar/:id`. */
 export interface SolicitudCotizacionCancelacion {
   UsuarioModificacionId: number;
   Justificacion: string;

@@ -23,7 +23,7 @@ export interface LoteCargueMasivo {
   Erróneos: FilaRechazadaCargue[];
 }
 
-/** Cuerpo de `POST /v1/solicitud/{id}/detalle/cargue-masivo`. */
+/** Cuerpo de `POST /v1/solicitud/detalle/cargue-masivo/{id}`. */
 export interface CuerpoCargueMasivo {
   /** Contenido del xlsx en base64, sin prefijo `data:`. */
   base64data: string;
