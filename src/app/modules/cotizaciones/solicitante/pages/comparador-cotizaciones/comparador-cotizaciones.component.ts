@@ -479,10 +479,13 @@ export class ComparadorCotizacionesComponent implements OnInit {
     let actual = cerrada ? 2 : 0;
     if (cerrada) {
       switch (solicitud.estado) {
-        case "en-aprobacion":
+        case "en-revision-ordenador":
+        case "aprobacion-ordenador":
           actual = 3;
           break;
         case "adjudicada":
+        case "observaciones-adjudicacion":
+        case "adjudicacion-confirmada":
         case "desierta":
         case "cancelada":
           actual = 5;

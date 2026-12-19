@@ -56,7 +56,8 @@ export const resultadoValidacionResolver: ResolveFn<
       const sinOfertas =
         !cierreSolicitudVencido(solicitud.cierre) ||
         solicitud.estado === "cancelada" ||
-        solicitud.estado === "borrador";
+        solicitud.estado === "borrador" ||
+        solicitud.estado === "desconocido";
 
       if (sinOfertas) {
         return of({

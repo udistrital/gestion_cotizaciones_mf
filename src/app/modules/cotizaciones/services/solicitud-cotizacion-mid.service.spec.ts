@@ -33,7 +33,7 @@ describe("SolicitudCotizacionMidService · listado", () => {
     TipoBienServicioId: 8213,
     Tipo: "BIEN",
     EstadoId: 8194,
-    Estado: "BORRADOR",
+    Estado: "BORRADOR_COT",
   };
 
   const respuesta: SolicitudCotizacionListadoData = {
@@ -203,14 +203,14 @@ describe("SolicitudCotizacionMidService · listado", () => {
         SolicitudId: 10,
         VersionId: 20,
         EstadoId: 8196,
-        Estado: "CANCELADA",
+        Estado: "CANCELADA_COT",
       },
     });
 
     expect(resultado).toMatchObject({
       Id: 20,
       SolicitudId: 10,
-      Estado: "CANCELADA",
+      Estado: "CANCELADA_COT",
     });
   });
 

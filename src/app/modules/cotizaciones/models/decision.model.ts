@@ -153,7 +153,11 @@ export function resultadoDecisionSolicitud(
   if (solicitud.decision?.fase === "rechazada") {
     return "rechazada";
   }
-  if (solicitud.estado === "adjudicada") {
+  if (
+    solicitud.estado === "adjudicada" ||
+    solicitud.estado === "observaciones-adjudicacion" ||
+    solicitud.estado === "adjudicacion-confirmada"
+  ) {
     return "aprobada";
   }
   if (solicitud.estado === "desierta") {
@@ -169,7 +173,11 @@ export function faseDecisionSolicitud(
   if (solicitud.decision) {
     return solicitud.decision.fase;
   }
-  if (solicitud.estado === "adjudicada") {
+  if (
+    solicitud.estado === "adjudicada" ||
+    solicitud.estado === "observaciones-adjudicacion" ||
+    solicitud.estado === "adjudicacion-confirmada"
+  ) {
     return "aprobada";
   }
   if (solicitud.estado === "desierta") {

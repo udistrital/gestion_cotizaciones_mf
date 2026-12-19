@@ -13,7 +13,7 @@ describe("edicion-solicitud-mid.mapper", () => {
     NumeroSolicitud: null,
     Vigencia: 2026,
     EstadoId: 8194,
-    Estado: "BORRADOR",
+    Estado: "BORRADOR_COT",
     EstadoNombre: "Borrador",
     UnidadEjecutoraId: 8454,
     UnidadEjecutoraNombre: "Rectoría",

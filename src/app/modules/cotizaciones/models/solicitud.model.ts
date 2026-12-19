@@ -51,6 +51,8 @@ export interface Solicitud {
   readonly dependencia: string;
   readonly tipoCotizacion: TipoCotizacion;
   readonly estado: EstadoSolicitud;
+  /** Estado al que vuelve una edición restringida abandonada sin radicar. */
+  readonly estadoModificacionOrigen?: EstadoSolicitud;
   /**
    * Estado real del catálogo EST_SOL_COT. `estado` conserva el mapeo al
    * vocabulario interno para permisos y acciones; este campo permite mostrar
@@ -274,8 +276,11 @@ export function cierreSolicitudVencido(cierre: string | null): boolean {
 /** Estados terminales en los que la solicitud ya no admite participación. */
 const ESTADOS_SOLICITUD_TERMINALES = [
   "adjudicada",
+  "observaciones-adjudicacion",
+  "adjudicacion-confirmada",
   "desierta",
   "cancelada",
+  "desconocido",
 ] as const;
 
 /**

@@ -121,25 +121,24 @@ const ACCIONES_SOLICITANTE: Partial<
   Record<EstadoSolicitud, readonly AccionSolicitud[]>
 > = {
   borrador: ["ver-detalle", "modificar", "cancelar"],
-  "enviada-proveedores": [
-    "ver-detalle",
-    "modificar",
-    "foro",
-    "oferentes",
-    "cancelar",
-  ],
-  "en-aprobacion": ["ver-detalle", "foro", "oferentes"],
+  "enviada-proveedores": ["ver-detalle", "modificar", "foro", "oferentes"],
+  "modificando-solicitud": ["ver-detalle", "modificar", "foro", "oferentes"],
+  "en-revision-ordenador": ["ver-detalle", "foro", "oferentes"],
+  "modificacion-rechazada": ["ver-detalle", "modificar", "foro", "oferentes"],
   "enviada-con-modificaciones": [
     "ver-detalle",
     "modificar",
     "foro",
     "oferentes",
-    "cancelar",
   ],
   "en-evaluacion": ["ver-detalle", "foro", "oferentes"],
+  "aprobacion-ordenador": ["ver-detalle", "foro", "oferentes"],
   adjudicada: ["ver-detalle", "foro", "oferentes"],
+  "observaciones-adjudicacion": ["ver-detalle"],
+  "adjudicacion-confirmada": ["ver-detalle"],
   desierta: ["ver-detalle"],
   cancelada: ["ver-detalle"],
+  desconocido: ["ver-detalle"],
 };
 
 export const ACCIONES_SOLICITUD_POR_ROL_Y_ESTADO: AccionesSolicitudPorRolYEstado =
@@ -154,8 +153,8 @@ export const ACCIONES_SOLICITUD_POR_ROL_Y_ESTADO: AccionesSolicitudPorRolYEstado
        * enviada a validación con proveedor seleccionado. Se agregan aquí
        * cuando existan las pantallas y sus rutas; ejemplo:
        *
-       *   "en-aprobacion": [
-       *     ...(ACCIONES_SOLICITANTE["en-aprobacion"] ?? []),
+       *   "aprobacion-ordenador": [
+       *     ...(ACCIONES_SOLICITANTE["aprobacion-ordenador"] ?? []),
        *     "validar",
        *   ],
        */
@@ -165,12 +164,18 @@ export const ACCIONES_SOLICITUD_POR_ROL_Y_ESTADO: AccionesSolicitudPorRolYEstado
       // El proveedor entra por su propio módulo; aquí solo puede consultar.
       borrador: ["ver-detalle"],
       "enviada-proveedores": ["ver-detalle"],
-      "en-aprobacion": ["ver-detalle"],
+      "modificando-solicitud": ["ver-detalle"],
+      "en-revision-ordenador": ["ver-detalle"],
+      "modificacion-rechazada": ["ver-detalle"],
       "enviada-con-modificaciones": ["ver-detalle"],
       "en-evaluacion": ["ver-detalle"],
+      "aprobacion-ordenador": ["ver-detalle"],
       adjudicada: ["ver-detalle"],
+      "observaciones-adjudicacion": ["ver-detalle"],
+      "adjudicacion-confirmada": ["ver-detalle"],
       desierta: ["ver-detalle"],
       cancelada: ["ver-detalle"],
+      desconocido: ["ver-detalle"],
     },
   };
 
@@ -299,10 +304,15 @@ const ACCIONES_COMPARADOR_BASE: Partial<
   Record<EstadoSolicitud, readonly AccionComparador[]>
 > = {
   "enviada-proveedores": ["ver-oferta", "exportar"],
+  "modificando-solicitud": ["ver-oferta", "exportar"],
+  "en-revision-ordenador": ["ver-oferta", "exportar"],
+  "modificacion-rechazada": ["ver-oferta", "exportar"],
   "enviada-con-modificaciones": ["ver-oferta", "exportar"],
   "en-evaluacion": ["ver-oferta", "exportar"],
-  "en-aprobacion": ["ver-oferta", "exportar"],
+  "aprobacion-ordenador": ["ver-oferta", "exportar"],
   adjudicada: ["ver-oferta", "exportar"],
+  "observaciones-adjudicacion": ["ver-oferta", "exportar"],
+  "adjudicacion-confirmada": ["ver-oferta", "exportar"],
   desierta: ["ver-oferta", "exportar"],
 };
 
@@ -324,10 +334,10 @@ const ACCIONES_DETALLE_PROVEEDOR_BASE: Partial<
   Record<EstadoSolicitud, readonly AccionDetalleProveedor[]>
 > = {
   "enviada-proveedores": ["continuar-decision"],
+  "modificando-solicitud": ["continuar-decision"],
+  "modificacion-rechazada": ["continuar-decision"],
   "enviada-con-modificaciones": ["continuar-decision"],
   "en-evaluacion": ["continuar-decision"],
-  "en-aprobacion": ["continuar-decision"],
-  adjudicada: [],
   desierta: ["continuar-decision"],
 };
 
@@ -355,6 +365,8 @@ const ACCIONES_DECISION_ENVIO: Partial<
   Record<EstadoSolicitud, readonly AccionDecision[]>
 > = {
   "enviada-proveedores": ["enviar-a-validacion"],
+  "modificando-solicitud": ["enviar-a-validacion"],
+  "modificacion-rechazada": ["enviar-a-validacion"],
   "enviada-con-modificaciones": ["enviar-a-validacion"],
   "en-evaluacion": ["enviar-a-validacion"],
   desierta: ["enviar-a-validacion"],
@@ -379,8 +391,11 @@ const ACCIONES_SUBSANACION_BASE: Partial<
   Record<EstadoSolicitud, readonly AccionSubsanacion[]>
 > = {
   "en-evaluacion": ["configurar", "ver-historial"],
-  "en-aprobacion": ["ver-historial"],
+  "en-revision-ordenador": ["ver-historial"],
+  "aprobacion-ordenador": ["ver-historial"],
   adjudicada: ["ver-historial"],
+  "observaciones-adjudicacion": ["ver-historial"],
+  "adjudicacion-confirmada": ["ver-historial"],
   desierta: ["ver-historial"],
 };
 

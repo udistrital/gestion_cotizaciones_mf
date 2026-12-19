@@ -247,6 +247,8 @@ function estadoResultadoProveedor(
   }
   if (
     solicitud.estado === "adjudicada" ||
+    solicitud.estado === "observaciones-adjudicacion" ||
+    solicitud.estado === "adjudicacion-confirmada" ||
     solicitud.estado === "desierta"
   ) {
     return "no-seleccionado";

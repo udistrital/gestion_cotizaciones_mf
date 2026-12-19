@@ -33,7 +33,7 @@ describe("ListadoSolicitudesComponent · integración con MID", () => {
     TipoBienServicioId: 8213,
     Tipo: "BIEN",
     EstadoId: 8195,
-    Estado: "PUBLICADA",
+    Estado: "ENVIADA_PROV_COT",
   };
 
   let fixture: ComponentFixture<ListadoSolicitudesComponent>;
@@ -101,8 +101,8 @@ describe("ListadoSolicitudesComponent · integración con MID", () => {
         }
         if (tipo === "EST_SOL_COT") {
           return of([
-            { id: 8194, codigo: "BORRADOR", nombre: "Borrador" },
-            { id: 8195, codigo: "PUBLICADA", nombre: "Publicada" },
+            { id: 8194, codigo: "BORRADOR_COT", nombre: "Borrador" },
+            { id: 8195, codigo: "ENVIADA_PROV_COT", nombre: "Enviada a proveedores" },
           ]);
         }
         if (tipo === "TIP_NEC_COT") {
@@ -183,7 +183,7 @@ describe("ListadoSolicitudesComponent · integración con MID", () => {
       dependencia: "Facultad de Ingeniería",
       tipoCotizacion: "BIEN",
       estado: "enviada-proveedores",
-      estadoCatalogo: { codigo: "PUBLICADA", etiqueta: "Publicada" },
+      estadoCatalogo: { codigo: "ENVIADA_PROV_COT", etiqueta: "Enviada a proveedores" },
     });
     const numero = fixture.nativeElement.querySelector(".listado__numero");
     expect(numero?.textContent?.trim()).toBe("---");
@@ -201,7 +201,7 @@ describe("ListadoSolicitudesComponent · integración con MID", () => {
     expect(campo("estado")?.opciones).toEqual([
       { valor: "", etiqueta: "Todos los estados" },
       { valor: "8194", etiqueta: "Borrador" },
-      { valor: "8195", etiqueta: "Publicada" },
+      { valor: "8195", etiqueta: "Enviada a proveedores" },
     ]);
     expect(campo("tipoCotizacion")?.opciones).toEqual([
       { valor: "", etiqueta: "Todos los tipos" },
@@ -213,6 +213,59 @@ describe("ListadoSolicitudesComponent · integración con MID", () => {
       "Todas las vigencias",
     );
     expect(campo("busqueda")?.etiqueta).toBe("Buscar por título");
+  });
+
+  it("ofrece los 13 estados vigentes y conserva la distinción entre revisión y aprobación", async () => {
+    const estados = [
+      { id: 8194, codigo: "BORRADOR_COT", nombre: "Borrador" },
+      { id: 8195, codigo: "ENVIADA_PROV_COT", nombre: "Enviada a proveedores" },
+      { id: 8461, codigo: "MODIFICANDO_SOL_COT", nombre: "Modificando solicitud" },
+      { id: 8462, codigo: "EN_REVISION_ORD_COT", nombre: "En revisión del ordenador" },
+      { id: 8463, codigo: "MODIF_RECHAZADA_COT", nombre: "Modificación rechazada" },
+      { id: 8464, codigo: "ENVIADA_PROV_MOD_COT", nombre: "Enviada con modificaciones" },
+      { id: 8198, codigo: "EN_EVALUACION_COT", nombre: "En evaluación" },
+      { id: 8199, codigo: "APROBACION_ORD_COT", nombre: "Aprobación del ordenador" },
+      { id: 8200, codigo: "ADJUDICADA_COT", nombre: "Adjudicada" },
+      { id: 8465, codigo: "OBS_ADJUDICACION_COT", nombre: "Observaciones a la adjudicación" },
+      { id: 8466, codigo: "ADJUDICADA_CONF_COT", nombre: "Adjudicación confirmada" },
+      { id: 8201, codigo: "DESIERTA_COT", nombre: "Desierta" },
+      { id: 8202, codigo: "CANCELADA_COT", nombre: "Cancelada" },
+    ];
+    const base = catalogos.obtenerCatalogoParametro.getMockImplementation();
+    catalogos.obtenerCatalogoParametro.mockImplementation((tipo: string) =>
+      tipo === "EST_SOL_COT" ? of(estados) : base?.(tipo) ?? of([]),
+    );
+    await montar();
+
+    const opciones =
+      componente.camposFiltro.find((campo) => campo.clave === "estado")
+        ?.opciones ?? [];
+    expect(opciones).toHaveLength(14);
+    expect(opciones[0]).toEqual({
+      valor: "",
+      etiqueta: "Todos los estados",
+    });
+    expect(opciones.slice(1).map((opcion) => opcion.valor)).toEqual(
+      estados.map((estado) => String(estado.id)),
+    );
+
+    componente.filtrar({ vigencia: "2026", estado: "8462" });
+    expect(mid.listarSolicitante).toHaveBeenLastCalledWith(
+      100,
+      expect.objectContaining({ estado: 8462 }),
+    );
+    expect(servicioMock.listar).toHaveBeenLastCalledWith(
+      expect.objectContaining({ estado: "en-revision-ordenador" }),
+      0,
+      1000,
+    );
+
+    componente.filtrar({ vigencia: "2026", estado: "8199" });
+    expect(servicioMock.listar).toHaveBeenLastCalledWith(
+      expect.objectContaining({ estado: "aprobacion-ordenador" }),
+      0,
+      1000,
+    );
   });
 
   it("envía filtros reales y omite la vigencia cuando se elige todas las vigencias", async () => {

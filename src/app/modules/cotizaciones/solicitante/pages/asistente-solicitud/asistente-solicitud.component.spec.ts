@@ -68,7 +68,7 @@ describe("AsistenteSolicitudComponent · acuerdo marco y borrador", () => {
     mid = {
       crear: jest.fn(),
       actualizar: jest.fn(() =>
-        of({ Id: 20, SolicitudId: 10, EstadoId: 8194, Estado: "BORRADOR" }),
+        of({ Id: 20, SolicitudId: 10, EstadoId: 8194, Estado: "BORRADOR_COT" }),
       ),
     };
     alerta = { showAlert: jest.fn(), showSuccessAlert: jest.fn() };
