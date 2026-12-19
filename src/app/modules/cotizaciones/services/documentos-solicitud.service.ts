@@ -1,219 +1,107 @@
-import { HttpClient } from "@angular/common/http";
 import { Injectable, inject } from "@angular/core";
-import { environment } from "src/environments/environment";
-import { Observable, defer, from, map, of, switchMap, throwError } from "rxjs";
+import { Observable, defer, map, shareReplay, switchMap } from "rxjs";
+import { nombreArchivoVisible } from "../models/documentos.model";
+import type {
+  ArchivoGestionDocumentalRemoto,
+  ReferenciaGestionDocumentalRemota,
+} from "../models/gestion-documental.model";
+import { RegistroPersonaJuridicaCatalogosService } from "./catalogos/registro-persona-juridica-catalogos.service";
+import { GestionDocumentalService } from "./gestion-documental.service";
 
-export interface AnexoSolicitudRemoto {
-  readonly Id: number;
-  readonly Nombre: string;
-  readonly TamanoBytes?: number;
-  readonly FechaCreacion?: string;
-  readonly OperacionId?: string;
-}
-
-export interface ArchivoSolicitudRemoto {
-  readonly Nombre: string;
-  readonly MimeType: string;
-  readonly File: string;
-}
-
-interface RespuestaMid<T> {
-  readonly Success: boolean;
-  readonly Message: string;
-  readonly Data: T;
-}
+export type AnexoSolicitudRemoto = ReferenciaGestionDocumentalRemota;
+export type ArchivoSolicitudRemoto = ArchivoGestionDocumentalRemoto;
+export { ErrorCargaGestionDocumental as ErrorCargaDocumentoSolicitud } from "./gestion-documental.service";
+export type CodigoTipoDocumento = "DOC_INFOR" | "DOC_REQ" | "DOC_COMP";
 
 @Injectable({ providedIn: "root" })
 export class DocumentosSolicitudService {
-  private readonly http = inject(HttpClient);
-  private readonly baseUrl = environment.COTIZACIONES_MID_SERVICE.replace(
-    /\/+$/,
-    "",
-  );
+  private readonly catalogos = inject(RegistroPersonaJuridicaCatalogosService);
+  private readonly gestionDocumental = inject(GestionDocumentalService);
+  private readonly tipoDocumentoIds$ = new Map<
+    CodigoTipoDocumento,
+    Observable<number>
+  >();
 
-  listar(numeroSolicitud: string): Observable<readonly AnexoSolicitudRemoto[]> {
-    return this.urlSolicitudObservable(numeroSolicitud)
-      .pipe(
-        switchMap((url) =>
-          this.http.get<RespuestaMid<readonly AnexoSolicitudRemoto[]>>(url),
-        ),
-      )
-      .pipe(
-        map((respuesta) => {
-          if (!respuesta.Success || !Array.isArray(respuesta.Data)) {
+  resolverTipoDocumentoId(codigo: CodigoTipoDocumento): Observable<number> {
+    let tipoDocumentoId$ = this.tipoDocumentoIds$.get(codigo);
+    if (!tipoDocumentoId$) {
+      tipoDocumentoId$ = defer(() =>
+        this.catalogos.obtenerCatalogoParametro("TIP_DOC_COT", "COTIZACIONES", {
+          codigoActivoRequerido: codigo,
+        }),
+      ).pipe(
+        map((opciones) => {
+          const coincidencias = opciones.filter(
+            (opcion) => opcion.codigo === codigo,
+          );
+          if (coincidencias.length !== 1) {
             throw new Error(
-              respuesta.Message || "La respuesta de anexos no es válida.",
+              coincidencias.length === 0
+                ? `El catálogo de tipos documentales no contiene ${codigo}.`
+                : `El catálogo de tipos documentales contiene más de un registro ${codigo}.`,
             );
           }
-          return respuesta.Data;
+          const id = coincidencias[0].id;
+          if (!Number.isInteger(id) || id <= 0) {
+            throw new Error(`El identificador del tipo ${codigo} no es válido.`);
+          }
+          return id;
         }),
+        shareReplay({ bufferSize: 1, refCount: false }),
       );
+      this.tipoDocumentoIds$.set(codigo, tipoDocumentoId$);
+    }
+    return tipoDocumentoId$;
+  }
+
+  listar(idSolicitud: number): Observable<readonly AnexoSolicitudRemoto[]> {
+    return this.resolverTipoDocumentoId("DOC_INFOR").pipe(
+      switchMap((tipoDocumentoId) =>
+        this.gestionDocumental.listar(idSolicitud, tipoDocumentoId),
+      ),
+    );
   }
 
   cargar(
-    numeroSolicitud: string,
-    archivo: File | null,
-    operacionId: string,
-    reconciliar: boolean,
+    idSolicitud: number,
+    archivo: File,
+    operacionId: string = crypto.randomUUID(),
   ): Observable<AnexoSolicitudRemoto> {
-    const archivoBase64 = archivo
-      ? this.aBase64(archivo)
-      : from(Promise.resolve(""));
-    return archivoBase64.pipe(
-      switchMap((contenido) =>
-        this.urlSolicitudObservable(numeroSolicitud).pipe(
-          switchMap((url) =>
-            this.http.post<RespuestaMid<AnexoSolicitudRemoto>>(url, {
-              Nombre: archivo?.name ?? "",
-              MimeType: archivo?.type ?? "",
-              File: contenido,
-              OperacionId: operacionId,
-              Reconciliar: reconciliar,
-            }),
-          ),
-        ),
+    return this.resolverTipoDocumentoId("DOC_INFOR").pipe(
+      switchMap((tipoDocumentoId) =>
+        this.gestionDocumental.cargar(idSolicitud, tipoDocumentoId, archivo, operacionId),
       ),
-      map((respuesta) => {
-        if (!respuesta.Success || !respuesta.Data?.Id) {
-          throw new Error(
-            respuesta.Message || "No fue posible asociar el anexo.",
-          );
-        }
-        return respuesta.Data;
-      }),
     );
   }
 
   descargar(
-    numeroSolicitud: string,
+    idSolicitud: number,
     documentoId: number,
   ): Observable<{ readonly nombre: string; readonly blob: Blob }> {
-    return this.urlObservable(() =>
-      this.urlContenido(numeroSolicitud, documentoId),
-    )
-      .pipe(
-        switchMap((url) =>
-          this.http.get<RespuestaMid<ArchivoSolicitudRemoto>>(url),
+    return this.resolverTipoDocumentoId("DOC_INFOR").pipe(
+      switchMap((tipoDocumentoId) =>
+        this.gestionDocumental.descargar(
+          idSolicitud,
+          documentoId,
+          tipoDocumentoId,
         ),
-      )
-      .pipe(
-        map((respuesta) => {
-          if (!respuesta.Success || !respuesta.Data?.File) {
-            throw new Error(
-              respuesta.Message || "No fue posible recuperar el archivo.",
-            );
-          }
-          const bytes = this.deBase64(respuesta.Data.File);
-          const nombre = respuesta.Data.Nombre;
-          return {
-            nombre,
-            blob: new Blob([bytes], {
-              type: respuesta.Data.MimeType || this.mimeTypePorNombre(nombre),
-            }),
-          };
-        }),
-      );
-  }
-
-  retirar(numeroSolicitud: string, documentoId: number): Observable<void> {
-    return this.urlSolicitudObservable(numeroSolicitud)
-      .pipe(
-        switchMap((url) =>
-          this.http.delete<RespuestaMid<null>>(`${url}/${documentoId}`),
-        ),
-      )
-      .pipe(
-        map((respuesta) => {
-          if (!respuesta.Success) {
-            throw new Error(
-              respuesta.Message || "No fue posible retirar el anexo.",
-            );
-          }
-        }),
-      );
-  }
-
-  private urlSolicitud(numeroSolicitud: string): string {
-    return `${this.urlBase()}/solicitudes/documentos/${encodeURIComponent(numeroSolicitud)}`;
-  }
-
-  private urlContenido(numeroSolicitud: string, documentoId: number): string {
-    return `${this.urlBase()}/solicitudes/documentos/contenido/${encodeURIComponent(numeroSolicitud)}/${documentoId}`;
-  }
-
-  private urlBase(): string {
-    if (
-      !this.baseUrl.startsWith("http://") &&
-      !this.baseUrl.startsWith("https://")
-    ) {
-      throw new Error(
-        "El servicio MID de Cotizaciones no está configurado para este entorno.",
-      );
-    }
-    return this.baseUrl;
-  }
-
-  private urlSolicitudObservable(numeroSolicitud: string): Observable<string> {
-    return this.urlObservable(() => this.urlSolicitud(numeroSolicitud));
-  }
-
-  private urlObservable(url: () => string): Observable<string> {
-    return defer(() => {
-      try {
-        return of(url());
-      } catch (error) {
-        return throwError(() => error);
-      }
-    });
-  }
-
-  private aBase64(archivo: File): Observable<string> {
-    return from(
-      new Promise<string>((resolve, reject) => {
-        const lector = new FileReader();
-        lector.onload = () => {
-          const resultado = lector.result;
-          if (typeof resultado !== "string") {
-            reject(new Error("No fue posible leer el archivo seleccionado."));
-            return;
-          }
-          const separador = resultado.indexOf(",");
-          if (separador < 0) {
-            reject(new Error("El archivo no produjo contenido Base64 válido."));
-            return;
-          }
-          resolve(resultado.slice(separador + 1));
-        };
-        lector.onerror = () =>
-          reject(lector.error ?? new Error("No fue posible leer el archivo."));
-        lector.readAsDataURL(archivo);
-      }),
+      ),
+      map((archivo) => ({
+        ...archivo,
+        nombre: nombreArchivoVisible(archivo.nombre),
+      })),
     );
   }
 
-  private deBase64(contenido: string): ArrayBuffer {
-    const binario = atob(contenido);
-    const bytes = new Uint8Array(new ArrayBuffer(binario.length));
-    for (let indice = 0; indice < binario.length; indice += 1) {
-      bytes[indice] = binario.charCodeAt(indice);
-    }
-    return bytes.buffer;
-  }
-
-  private mimeTypePorNombre(nombre: string): string {
-    switch (nombre.split(".").pop()?.toLowerCase()) {
-      case "pdf":
-        return "application/pdf";
-      case "png":
-        return "image/png";
-      case "jpg":
-        return "image/jpeg";
-      case "html":
-        return "text/html";
-      case "xlsx":
-        return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-      default:
-        return "application/octet-stream";
-    }
+  retirar(idSolicitud: number, documentoId: number): Observable<void> {
+    return this.resolverTipoDocumentoId("DOC_INFOR").pipe(
+      switchMap((tipoDocumentoId) =>
+        this.gestionDocumental.retirar(
+          idSolicitud,
+          documentoId,
+          tipoDocumentoId,
+        ),
+      ),
+    );
   }
 }
