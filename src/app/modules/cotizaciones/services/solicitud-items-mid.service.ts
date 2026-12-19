@@ -6,6 +6,11 @@ import {
   ItemSolicitudMidEdicion,
   ItemSolicitudMidRespuesta,
 } from "../models/items-mid.mapper";
+import {
+  CuerpoCargueMasivo,
+  LoteCargueMasivo,
+  ResultadoCargueMasivo,
+} from "../models/cargue-masivo.model";
 import { RespuestaMidCotizaciones } from "../models/solicitud-cotizacion-mid.model";
 import {
   SolicitudCotizacionMidError,
@@ -17,8 +22,40 @@ interface SolicitudMidConMaximo {
   MaxDetSolicitudCotizacionId?: unknown;
 }
 
+/** Mensaje para cuando no se sabe si el MID creó los ítems. */
+const MENSAJE_RESULTADO_DESCONOCIDO =
+  "No se recibió una respuesta válida del servidor. El resultado del cargue es desconocido: revise la solicitud antes de volver a cargar el archivo.";
+
+/** Mensaje de respaldo para un fallo del cargue sin texto del MID. */
+const MENSAJE_CARGUE_GENERICO =
+  "No fue posible completar el cargue masivo de ítems.";
+
 /**
- * Cliente HTTP de los ítems de una versión de solicitud (`/v1/solicitud/{id}/detalle`).
+ * Error del cargue masivo.
+ *
+ * `status` es el código HTTP, o `0` cuando no hubo respuesta válida. `lote` trae el
+ * resumen del MID cuando llega en la respuesta (502 con el resultado sin registrar).
+ * `resultadoDesconocido` indica que el MID pudo crear ítems sin que el MF lo sepa.
+ */
+export class CargueMasivoError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly lote: LoteCargueMasivo | null = null,
+    readonly resultadoDesconocido = false,
+  ) {
+    super(message);
+    this.name = "CargueMasivoError";
+  }
+}
+
+/** Quita el prefijo `data:<tipo>;base64,` si el valor lo trae. */
+function quitarPrefijoDataUrl(base64: string): string {
+  return base64.replace(/^data:[^,]*,/, "");
+}
+
+/**
+ * Cliente HTTP de los ítems de una versión de solicitud (`/v1/solicitud/detalle/{id}`).
  *
  * Todos los métodos reciben `histMstId`, el identificador de la versión
  * (`hist_mst_solicitud_cotizacion.id`). Los errores llegan como
@@ -34,7 +71,7 @@ export class SolicitudItemsMidService {
     return this.ejecutar(() => {
       const id = this.validarId(histMstId, "Identificador de la versión");
       return this.http
-        .get<unknown>(`${urlBaseMid()}/solicitud/${id}/detalle`)
+        .get<unknown>(`${urlBaseMid()}/solicitud/detalle/${id}`)
         .pipe(map((respuesta) => this.interpretarLista(respuesta)));
     });
   }
@@ -50,7 +87,7 @@ export class SolicitudItemsMidService {
     return this.ejecutar(() => {
       const id = this.validarId(histMstId, "Identificador de la versión");
       return this.http
-        .post<unknown>(`${urlBaseMid()}/solicitud/${id}/detalle`, cuerpo)
+        .post<unknown>(`${urlBaseMid()}/solicitud/detalle/${id}`, cuerpo)
         .pipe(map((respuesta) => this.interpretarItem(respuesta)));
     });
   }
@@ -69,7 +106,7 @@ export class SolicitudItemsMidService {
       const detalle = this.validarId(histDetId, "Identificador del ítem");
       return this.http
         .put<unknown>(
-          `${urlBaseMid()}/solicitud/${id}/detalle/${detalle}`,
+          `${urlBaseMid()}/solicitud/detalle/${id}/${detalle}`,
           cuerpo,
         )
         .pipe(map((respuesta) => this.interpretarItem(respuesta)));
@@ -82,13 +119,49 @@ export class SolicitudItemsMidService {
       const id = this.validarId(histMstId, "Identificador de la versión");
       const detalle = this.validarId(histDetId, "Identificador del ítem");
       return this.http
-        .delete<unknown>(`${urlBaseMid()}/solicitud/${id}/detalle/${detalle}`)
+        .delete<unknown>(`${urlBaseMid()}/solicitud/detalle/${id}/${detalle}`)
         .pipe(
           map((respuesta) => {
             this.desenvolver(respuesta);
           }),
         );
     });
+  }
+
+  /**
+   * Envía la plantilla al MID para crear los ítems de la versión en un solo lote.
+   *
+   * Emite `estado` 201 cuando todas las filas se crean y 206 cuando alguna se rechaza.
+   * El error es un `CargueMasivoError`. El 502 con lote trae el resumen sin registrar.
+   * Una falta de respuesta o un 504 marca `resultadoDesconocido`, porque el MID pudo
+   * procesar el archivo sin que el MF lo reciba.
+   */
+  cargarPlantilla(
+    histMstId: number,
+    cuerpo: CuerpoCargueMasivo,
+  ): Observable<ResultadoCargueMasivo> {
+    return defer(() => {
+      const id = this.validarId(histMstId, "Identificador de la versión");
+      const envio: CuerpoCargueMasivo = {
+        ...cuerpo,
+        base64data: quitarPrefijoDataUrl(cuerpo.base64data),
+      };
+      return this.http
+        .post<unknown>(
+          `${urlBaseMid()}/solicitud/detalle/cargue-masivo/${id}`,
+          envio,
+          { observe: "response" },
+        )
+        .pipe(
+          map((respuesta) =>
+            this.interpretarCargue(respuesta.status, respuesta.body),
+          ),
+        );
+    }).pipe(
+      catchError((error: unknown) =>
+        throwError(() => this.traducirCargue(error)),
+      ),
+    );
   }
 
   /**
@@ -104,6 +177,70 @@ export class SolicitudItemsMidService {
         .get<unknown>(`${urlBaseMid()}/solicitud/${id}`)
         .pipe(map((respuesta) => this.interpretarMaximo(respuesta)));
     });
+  }
+
+  /** Interpreta la respuesta del cargue: 201 o 206 con un lote válido en `Data`. */
+  private interpretarCargue(
+    estado: number,
+    cuerpo: unknown,
+  ): ResultadoCargueMasivo {
+    const lote = this.leerLote(cuerpo);
+    if ((estado !== 201 && estado !== 206) || lote === null) {
+      throw new CargueMasivoError(MENSAJE_RESULTADO_DESCONOCIDO, 0, null, true);
+    }
+    return { estado, lote };
+  }
+
+  /** Devuelve `Data` como lote si trae las listas `Correctos` y `Erróneos`. */
+  private leerLote(cuerpo: unknown): LoteCargueMasivo | null {
+    if (!cuerpo || typeof cuerpo !== "object" || Array.isArray(cuerpo)) {
+      return null;
+    }
+    const datos = (cuerpo as { Data?: unknown }).Data;
+    if (!datos || typeof datos !== "object" || Array.isArray(datos)) {
+      return null;
+    }
+    const { Correctos, Erróneos } = datos as Partial<
+      Record<"Correctos" | "Erróneos", unknown>
+    >;
+    if (!Array.isArray(Correctos) || !Array.isArray(Erróneos)) {
+      return null;
+    }
+    return datos as LoteCargueMasivo;
+  }
+
+  /** Convierte cualquier fallo del cargue en `CargueMasivoError`. */
+  private traducirCargue(error: unknown): CargueMasivoError {
+    if (error instanceof CargueMasivoError) {
+      return error;
+    }
+    if (error instanceof SolicitudCotizacionMidError) {
+      return new CargueMasivoError(error.message, error.status, null, true);
+    }
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 0 || error.status === 504) {
+        return new CargueMasivoError(
+          MENSAJE_RESULTADO_DESCONOCIDO,
+          error.status,
+          null,
+          true,
+        );
+      }
+      const mensaje =
+        this.mensajeDelCuerpo(error.error) ?? MENSAJE_CARGUE_GENERICO;
+      const lote = error.status === 502 ? this.leerLote(error.error) : null;
+      return new CargueMasivoError(mensaje, error.status, lote, false);
+    }
+    return new CargueMasivoError(MENSAJE_RESULTADO_DESCONOCIDO, 0, null, true);
+  }
+
+  /** Devuelve el `Message` del envelope del MID, o `null` si no trae texto. */
+  private mensajeDelCuerpo(cuerpo: unknown): string | null {
+    if (!cuerpo || typeof cuerpo !== "object" || Array.isArray(cuerpo)) {
+      return null;
+    }
+    const mensaje = (cuerpo as { Message?: unknown }).Message;
+    return typeof mensaje === "string" && mensaje.trim() ? mensaje : null;
   }
 
   /** Envuelve la operación para que cualquier fallo llegue como `SolicitudCotizacionMidError`. */
