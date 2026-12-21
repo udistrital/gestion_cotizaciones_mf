@@ -831,17 +831,35 @@ export class PermisosSolicitudService {
       !this.rol.tieneRol(ROL_PROVEEDOR) ||
       !this.accionesInvitacionDe(invitacion.estado).includes(
         "formular-observacion",
-      ) ||
-      // El foro se abre en la misma ventana que la respuesta (la solicitud
-      // debe estar publicada a proveedores, no en borrador ni cerrada).
-      !MATRIZ_SOLICITUD_PERMITE_RESPUESTA[solicitud.estado] ||
-      this.solicitudCerradaPorFecha(solicitud)
+      )
     ) {
       return false;
     }
 
-    const limite = solicitud.fechaLimiteObservaciones;
-    return !!limite && Date.parse(limite) > Date.now();
+    // Durante la recepción de cotizaciones el proveedor puede observar sin
+    // depender de la ventana posterior a la adjudicación. Solo se exige que
+    // la solicitud siga recibiendo respuestas y que su cierre no haya vencido.
+    if (
+      invitacion.estado === "borrador" ||
+      invitacion.estado === "oferta-enviada" ||
+      invitacion.estado === "pendiente-ajuste" ||
+      invitacion.estado === "ajuste-confirmado" ||
+      invitacion.estado === "sin-ajuste-confirmado"
+    ) {
+      return this.solicitudEnRecepcion(solicitud);
+    }
+
+    // Después de la adjudicación, los estados no adjudicada/adjudicada
+    // habilitan observaciones solo mientras no venza el plazo configurado.
+    if (
+      invitacion.estado === "no-adjudicada" ||
+      invitacion.estado === "adjudicada"
+    ) {
+      const limite = solicitud.fechaLimiteObservaciones;
+      return !!limite && Date.parse(limite) > Date.now();
+    }
+
+    return false;
   }
 
   puedeDescargarAnexo(
@@ -1096,6 +1114,25 @@ export class PermisosSolicitudService {
 
   solicitudCerradaPorFecha(solicitud: Pick<Solicitud, "cierre">): boolean {
     return cierreSolicitudVencido(solicitud.cierre);
+  }
+
+  /** true mientras la solicitud siga recibiendo cotizaciones y no haya vencido su cierre. */
+  private solicitudEnRecepcion(
+    solicitud: Pick<Solicitud, "estado" | "cierre">,
+  ): boolean {
+    if (this.solicitudCerradaPorFecha(solicitud)) {
+      return false;
+    }
+    switch (solicitud.estado) {
+      case "enviada-proveedores":
+      case "modificando-solicitud":
+      case "en-revision-ordenador":
+      case "modificacion-rechazada":
+      case "enviada-con-modificaciones":
+        return true;
+      default:
+        return false;
+    }
   }
 
   etiquetaAccionInvitacion(accion: AccionInvitacionProveedor): string {

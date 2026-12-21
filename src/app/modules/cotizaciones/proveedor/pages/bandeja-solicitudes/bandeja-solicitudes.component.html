@@ -142,7 +142,7 @@
               @for (fila of invitaciones; track fila.invitacion.id) {
                 <tr>
                   <td class="bandeja__td bandeja__td--numero">
-                    {{ fila.solicitud.id }}
+                    {{ fila.solicitud.numeroSolicitud || fila.solicitud.id }}
                   </td>
                   <td class="bandeja__td bandeja__td--muted">
                     {{ fila.solicitud.vigencia }}
@@ -182,6 +182,11 @@
                           ? fila.invitacion.estado
                           : estadoActualizacion
                       "
+                      [etiqueta]="
+                        estadoActualizacion === 'sin-modificacion'
+                          ? etiquetaEstadoInvitacion(fila)
+                          : null
+                      "
                     />
                     @if (permisos.puedeVerResultado(fila.solicitud)) {
                       <span class="bandeja__resultado">
@@ -214,7 +219,8 @@
                         "
                         [matMenuTriggerFor]="menuAcciones"
                         [attr.aria-label]="
-                          'Acciones de la solicitud ' + fila.solicitud.id
+                          'Acciones de la solicitud ' +
+                          (fila.solicitud.numeroSolicitud || fila.solicitud.id)
                         "
                         (menuOpened)="abrirMenuAcciones(fila.invitacion.id)"
                         (menuClosed)="cerrarMenuAcciones()"
