@@ -6,6 +6,7 @@ import { ItemSolicitudMidRespuesta } from "src/app/modules/cotizaciones/models/i
 import { ItemSolicitud } from "src/app/modules/cotizaciones/models/items.model";
 import { RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
 import { RegistroPersonaJuridicaUnspscService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-unspsc.service";
+import { UserService } from "src/app/core/services/user.service";
 import { SolicitudCotizacionMidError } from "src/app/modules/cotizaciones/services/solicitud-cotizacion-mid.service";
 import { SolicitudItemsMidService } from "src/app/modules/cotizaciones/services/solicitud-items-mid.service";
 import { AlertService } from "src/app/shared/services/alert.service";
@@ -52,6 +53,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
     eliminar: jest.Mock;
   };
   let alerta: { showAlert: jest.Mock };
+  let usuario: { getPersonaId: jest.Mock };
   let catalogos: { obtenerCatalogoParametro: jest.Mock };
 
   function montar(
@@ -100,6 +102,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       eliminar: jest.fn(() => of(undefined)),
     };
     alerta = { showAlert: jest.fn() };
+    usuario = { getPersonaId: jest.fn(() => Promise.resolve(4417)) };
     catalogos = {
       obtenerCatalogoParametro: jest.fn((tipo: string) =>
         of(
@@ -115,6 +118,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       providers: [
         { provide: SolicitudItemsMidService, useValue: mid },
         { provide: AlertService, useValue: alerta },
+        { provide: UserService, useValue: usuario },
         {
           provide: RegistroPersonaJuridicaCatalogosService,
           useValue: catalogos,
@@ -129,7 +133,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
   });
 
   describe("al entrar al paso con versión", () => {
-    it("reemplaza la lista del borrador por la que devuelve el MID", () => {
+    it("reemplaza la lista del borrador por la que devuelve el MID", async () => {
       mid.listar.mockReturnValue(of([remoto(601, 1, "Del MID")]));
 
       montar({
@@ -152,12 +156,12 @@ describe("PasoItemsComponent · escritura en el MID", () => {
   });
 
   describe("agregar un ítem", () => {
-    it("lee el máximo antes del primer POST y envía máximo + 1", () => {
+    it("lee el máximo antes del primer POST y envía máximo + 1", async () => {
       mid.registrar.mockReturnValue(of(remoto(601, 5)));
       montar();
       llenarFormulario();
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(mid.maximoDetalle).toHaveBeenCalledWith(VERSION_ID);
       expect(mid.maximoDetalle.mock.invocationCallOrder[0]).toBeLessThan(
@@ -172,58 +176,58 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       );
     });
 
-    it("agrega a la tabla el ítem que confirma el MID con 201", () => {
+    it("agrega a la tabla el ítem que confirma el MID con 201", async () => {
       mid.registrar.mockReturnValue(of(remoto(601, 5)));
       montar();
       llenarFormulario();
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(componente.items().map((item) => item.id)).toEqual(["601"]);
       expect(form.get("registros")?.value).toHaveLength(1);
     });
 
-    it("no cambia la tabla cuando el MID responde 400", () => {
+    it("no cambia la tabla cuando el MID responde 400", async () => {
       mid.registrar.mockReturnValue(errorMid(400));
       montar();
       llenarFormulario();
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(componente.items()).toEqual([]);
       expect(alerta.showAlert).toHaveBeenCalled();
     });
 
-    it("no cambia la tabla cuando el MID responde 409 y bloquea las acciones", () => {
+    it("no cambia la tabla cuando el MID responde 409 y bloquea las acciones", async () => {
       mid.registrar.mockReturnValue(errorMid(409));
       montar();
       llenarFormulario();
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(componente.items()).toEqual([]);
       expect(componente.accionesBloqueadas()).toBe(true);
     });
 
-    it("no cambia la tabla cuando el MID responde 502", () => {
+    it("no cambia la tabla cuando el MID responde 502", async () => {
       mid.registrar.mockReturnValue(errorMid(502));
       montar();
       llenarFormulario();
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(componente.items()).toEqual([]);
     });
 
-    it("reutiliza el mismo DetSolicitudCotizacionId al reintentar tras un 502", () => {
+    it("reutiliza el mismo DetSolicitudCotizacionId al reintentar tras un 502", async () => {
       mid.registrar
         .mockReturnValueOnce(errorMid(502))
         .mockReturnValueOnce(of(remoto(601, 5)));
       montar();
       llenarFormulario();
 
-      componente.agregarItem(componente.itemForm);
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(mid.maximoDetalle).toHaveBeenCalledTimes(1);
       expect(mid.registrar).toHaveBeenCalledTimes(2);
@@ -232,14 +236,14 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       );
     });
 
-    it("no reenvía el POST si la lista recargada ya contiene el ítem del 502", () => {
+    it("no reenvía el POST si la lista recargada ya contiene el ítem del 502", async () => {
       mid.registrar.mockReturnValueOnce(errorMid(502));
       montar();
       llenarFormulario();
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       mid.listar.mockReturnValue(of([remoto(601, 5)]));
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(mid.registrar).toHaveBeenCalledTimes(1);
       expect(componente.items().map((item) => item.id)).toEqual(["601"]);
@@ -251,13 +255,13 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       mid.listar.mockReturnValue(of([remoto(601, 1)]));
     });
 
-    it("envía PUT sin DetSolicitudCotizacionId y actualiza la fila con la respuesta", () => {
+    it("envía PUT sin DetSolicitudCotizacionId y actualiza la fila con la respuesta", async () => {
       mid.editar.mockReturnValue(of(remoto(601, 1, "Monitor editado")));
       montar();
       componente.editarItem(componente.items()[0]);
       componente.itemForm.patchValue({ nombre: "Monitor editado" });
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(mid.editar).toHaveBeenCalledWith(
         VERSION_ID,
@@ -269,7 +273,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       expect(componente.items()[0].nombre).toBe("Monitor editado");
     });
 
-    it("quita el ítem de la tabla cuando el DELETE responde con éxito", () => {
+    it("quita el ítem de la tabla cuando el DELETE responde con éxito", async () => {
       montar();
 
       componente.eliminarItem("601");
@@ -278,19 +282,19 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       expect(componente.items()).toEqual([]);
     });
 
-    it("recarga la lista cuando la edición responde 404", () => {
+    it("recarga la lista cuando la edición responde 404", async () => {
       mid.editar.mockReturnValue(errorMid(404));
       montar();
       componente.editarItem(componente.items()[0]);
       mid.listar.mockClear();
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(mid.listar).toHaveBeenCalledWith(VERSION_ID);
       expect(alerta.showAlert).toHaveBeenCalled();
     });
 
-    it("recarga la lista cuando la eliminación responde 404", () => {
+    it("recarga la lista cuando la eliminación responde 404", async () => {
       mid.eliminar.mockReturnValue(errorMid(404));
       montar();
       mid.listar.mockClear();
@@ -301,7 +305,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       expect(alerta.showAlert).toHaveBeenCalled();
     });
 
-    it("bloquea las acciones de escritura cuando la eliminación responde 409", () => {
+    it("bloquea las acciones de escritura cuando la eliminación responde 409", async () => {
       mid.eliminar.mockReturnValue(
         errorMid(409, "La versión no está en Borrador"),
       );
@@ -319,11 +323,20 @@ describe("PasoItemsComponent · escritura en el MID", () => {
   });
 
   describe("ventana sin hist_mst_id", () => {
-    it("no llama al MID al agregar y pide guardar el borrador primero", () => {
+    it("no pide el persona_id al agregar sin versión", async () => {
       montar({ versionId: null });
       llenarFormulario();
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
+
+      expect(usuario.getPersonaId).not.toHaveBeenCalled();
+    });
+
+    it("no llama al MID al agregar y pide guardar el borrador primero", async () => {
+      montar({ versionId: null });
+      llenarFormulario();
+
+      await componente.agregarItem(componente.itemForm);
 
       expect(mid.maximoDetalle).not.toHaveBeenCalled();
       expect(mid.registrar).not.toHaveBeenCalled();
@@ -333,7 +346,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       );
     });
 
-    it("no llama al MID al eliminar y pide guardar el borrador primero", () => {
+    it("no llama al MID al eliminar y pide guardar el borrador primero", async () => {
       montar({
         versionId: null,
         registros: [
@@ -357,7 +370,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       );
     });
 
-    it("no llama al MID al guardar una edición", () => {
+    it("no llama al MID al guardar una edición", async () => {
       montar({
         versionId: null,
         registros: [
@@ -373,7 +386,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       });
       componente.editarItem(componente.items()[0]);
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(mid.editar).not.toHaveBeenCalled();
       expect(alerta.showAlert).toHaveBeenCalledWith(
@@ -384,12 +397,12 @@ describe("PasoItemsComponent · escritura en el MID", () => {
   });
 
   describe("mensajes por código", () => {
-    it("muestra el mensaje del MID con el título de datos rechazados cuando responde 400", () => {
+    it("muestra el mensaje del MID con el título de datos rechazados cuando responde 400", async () => {
       mid.registrar.mockReturnValue(errorMid(400, "Nombre es obligatorio"));
       montar();
       llenarFormulario();
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(alerta.showAlert).toHaveBeenCalledWith(
         "Revise los datos del ítem",
@@ -397,7 +410,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       );
     });
 
-    it("ante un 502 al leer el máximo, avisa, recarga la lista y no da de alta el ítem", () => {
+    it("ante un 502 al leer el máximo, avisa, recarga la lista y no da de alta el ítem", async () => {
       mid.maximoDetalle.mockReturnValue(
         errorMid(502, "No fue posible consultar el estado de la solicitud en Parámetros"),
       );
@@ -405,7 +418,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       llenarFormulario();
       mid.listar.mockClear();
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(mid.registrar).not.toHaveBeenCalled();
       expect(alerta.showAlert).toHaveBeenCalledWith(
@@ -415,13 +428,13 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       expect(mid.listar).toHaveBeenCalledWith(VERSION_ID);
     });
 
-    it("si la recarga también falla, muestra un solo aviso con el resultado desconocido", () => {
+    it("si la recarga también falla, muestra un solo aviso con el resultado desconocido", async () => {
       mid.registrar.mockReturnValue(errorMid(0, "Sin conexión"));
       montar();
       llenarFormulario();
       mid.listar.mockReturnValue(errorMid(0, "Sin conexión"));
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(alerta.showAlert).toHaveBeenCalledTimes(1);
       expect(alerta.showAlert).toHaveBeenCalledWith(
@@ -430,13 +443,13 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       );
     });
 
-    it("trata la falla de red como resultado desconocido y recarga la lista", () => {
+    it("trata la falla de red como resultado desconocido y recarga la lista", async () => {
       mid.registrar.mockReturnValue(errorMid(0, "Sin conexión"));
       montar();
       llenarFormulario();
       mid.listar.mockClear();
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(alerta.showAlert).toHaveBeenCalledWith(
         "Resultado desconocido",
@@ -447,7 +460,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
   });
 
   describe("cargue masivo deshabilitado", () => {
-    it("no cambia el modo al elegir el cargue masivo y avisa de la entrega posterior", () => {
+    it("no cambia el modo al elegir el cargue masivo y avisa de la entrega posterior", async () => {
       montar();
 
       componente.seleccionarModo("masivo");
@@ -459,7 +472,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       );
     });
 
-    it("muestra la tarjeta masiva deshabilitada con el aviso de la entrega posterior", () => {
+    it("muestra la tarjeta masiva deshabilitada con el aviso de la entrega posterior", async () => {
       montar();
 
       const tarjeta = botonPorTexto("Cargue masivo de elementos");
@@ -468,15 +481,81 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       expect(tarjeta?.textContent).toContain("entrega posterior");
     });
 
-    it("restaura en modo individual un borrador que quedó en modo masivo", () => {
+    it("restaura en modo individual un borrador que quedó en modo masivo", async () => {
       montar({ modo: "masivo" });
 
       expect(componente.modo()).toBe("individual");
     });
   });
 
+  describe("usuario de la sesión en las escrituras", () => {
+    it("envía el persona_id de la sesión como UsuarioCreacionId en el alta", async () => {
+      mid.registrar.mockReturnValue(of(remoto(601, 5)));
+      montar();
+      llenarFormulario();
+
+      await componente.agregarItem(componente.itemForm);
+
+      expect(mid.registrar).toHaveBeenCalledWith(
+        VERSION_ID,
+        expect.objectContaining({ UsuarioCreacionId: 4417 }),
+      );
+    });
+
+    it("envía el persona_id de la sesión como UsuarioModificacionId en la edición", async () => {
+      mid.listar.mockReturnValue(of([remoto(601, 1)]));
+      mid.editar.mockReturnValue(of(remoto(601, 1, "Monitor editado")));
+      montar();
+      componente.editarItem(componente.items()[0]);
+      componente.itemForm.patchValue({ nombre: "Monitor editado" });
+
+      await componente.agregarItem(componente.itemForm);
+
+      expect(mid.editar).toHaveBeenCalledWith(
+        VERSION_ID,
+        601,
+        expect.objectContaining({ UsuarioModificacionId: 4417 }),
+      );
+    });
+
+    it("no llama al MID al agregar y avisa cuando la sesión no tiene persona_id", async () => {
+      usuario.getPersonaId.mockImplementation(() =>
+        Promise.reject(new Error("No id found")),
+      );
+      montar();
+      llenarFormulario();
+
+      await componente.agregarItem(componente.itemForm);
+
+      expect(mid.maximoDetalle).not.toHaveBeenCalled();
+      expect(mid.registrar).not.toHaveBeenCalled();
+      expect(alerta.showAlert).toHaveBeenCalledWith(
+        "Usuario no disponible",
+        expect.any(String),
+      );
+    });
+
+    it("no llama al MID al editar cuando la sesión no tiene persona_id", async () => {
+      mid.listar.mockReturnValue(of([remoto(601, 1)]));
+      usuario.getPersonaId.mockImplementation(() =>
+        Promise.reject(new Error("No id found")),
+      );
+      montar();
+      componente.editarItem(componente.items()[0]);
+      componente.itemForm.patchValue({ nombre: "Monitor editado" });
+
+      await componente.agregarItem(componente.itemForm);
+
+      expect(mid.editar).not.toHaveBeenCalled();
+      expect(alerta.showAlert).toHaveBeenCalledWith(
+        "Usuario no disponible",
+        expect.any(String),
+      );
+    });
+  });
+
   describe("catálogo U_COMERCIO", () => {
-    it("consume el catálogo directo de Parámetros", () => {
+    it("consume el catálogo directo de Parámetros", async () => {
       montar();
 
       expect(catalogos.obtenerCatalogoParametro).toHaveBeenCalledWith(
@@ -484,12 +563,12 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       );
     });
 
-    it("envía como UnidadMedidaId el id de la unidad elegida", () => {
+    it("envía como UnidadMedidaId el id de la unidad elegida", async () => {
       mid.registrar.mockReturnValue(of(remoto(601, 5)));
       montar();
       llenarFormulario("Monitor 27 IPS", 78);
 
-      componente.agregarItem(componente.itemForm);
+      await componente.agregarItem(componente.itemForm);
 
       expect(mid.registrar).toHaveBeenCalledWith(
         VERSION_ID,

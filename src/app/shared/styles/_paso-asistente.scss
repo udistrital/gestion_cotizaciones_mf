@@ -120,8 +120,16 @@
   }
 
   .boton-recto:disabled {
-    color: var(--agora-texto-deshabilitado);
+    border-color: var(--agora-deshabilitado-borde);
+    background: var(--agora-deshabilitado-superficie);
+    color: var(--agora-deshabilitado-texto);
     cursor: not-allowed;
+  }
+
+  .boton-recto--vino:disabled {
+    border-color: var(--agora-deshabilitado-borde);
+    background: var(--agora-deshabilitado-superficie);
+    color: var(--agora-deshabilitado-texto);
   }
 
   .boton-recto--vino {

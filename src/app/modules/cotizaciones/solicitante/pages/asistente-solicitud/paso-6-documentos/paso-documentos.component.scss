@@ -540,7 +540,13 @@
   font-size: 1.25rem;
 }
 
-.boton-icono--peligro:hover {
+.boton-icono:disabled {
+  background: var(--agora-deshabilitado-superficie);
+  color: var(--agora-deshabilitado-texto);
+  cursor: not-allowed;
+}
+
+.boton-icono--peligro:hover:not(:disabled) {
   background: var(--agora-error-surface);
   color: var(--agora-error);
 }

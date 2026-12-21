@@ -27,7 +27,8 @@ export type CampoItemValidado =
   | "descripcion"
   | "unidadId"
   | "cantidad"
-  | "detSolicitudCotizacionId";
+  | "detSolicitudCotizacionId"
+  | "usuarioId";
 
 /** Regla incumplida por un campo del ítem, con su mensaje en español. */
 export interface ErrorValidacionItem {
@@ -55,9 +56,8 @@ export interface ItemSolicitudEntrada extends Pick<
   readonly unidadId?: number;
 }
 
-/** Cuerpo de `POST /v1/solicitud/{id}/detalle`. */
-export interface ItemSolicitudMidCreacion {
-  DetSolicitudCotizacionId: number;
+/** Campos del ítem que comparten el cuerpo de alta y el de edición. */
+interface ItemSolicitudMidCamposComunes {
   Nombre: string;
   Descripcion: string;
   TipoBienServicioId: number;
@@ -65,11 +65,23 @@ export interface ItemSolicitudMidCreacion {
   Cantidad: number;
 }
 
-/** Cuerpo de `PUT /v1/solicitud/{id}/detalle/{detalleId}`. Sin DetSolicitudCotizacionId. */
-export type ItemSolicitudMidEdicion = Omit<
-  ItemSolicitudMidCreacion,
-  "DetSolicitudCotizacionId"
->;
+/**
+ * Cuerpo de `POST /v1/solicitud/{id}/detalle`. `UsuarioCreacionId` es el
+ * usuario de la sesión que registra el ítem.
+ */
+export interface ItemSolicitudMidCreacion extends ItemSolicitudMidCamposComunes {
+  DetSolicitudCotizacionId: number;
+  UsuarioCreacionId: number;
+}
+
+/**
+ * Cuerpo de `PUT /v1/solicitud/{id}/detalle/{detalleId}`. Sin
+ * DetSolicitudCotizacionId: el ítem se identifica por la ruta.
+ * `UsuarioModificacionId` es el usuario de la sesión que edita el ítem.
+ */
+export interface ItemSolicitudMidEdicion extends ItemSolicitudMidCamposComunes {
+  UsuarioModificacionId: number;
+}
 
 /** Ítem tal como lo devuelve el MID en `Data`. */
 export interface ItemSolicitudMidRespuesta {
@@ -132,12 +144,14 @@ export function validarItemParaEnvio(
 /**
  * Cuerpo de `POST` para un ítem nuevo.
  *
- * @throws {ErrorItemMid} Si la entrada no cumple las reglas o el identificador
- *   no es un entero positivo.
+ * @param usuarioId Usuario de la sesión, entero positivo.
+ * @throws {ErrorItemMid} Si la entrada no cumple las reglas, el identificador
+ *   del ítem no es un entero positivo o el usuario no es un entero positivo.
  */
 export function construirCreacionItemMid(
   entrada: ItemSolicitudEntrada,
   detSolicitudCotizacionId: number,
+  usuarioId: number,
 ): ItemSolicitudMidCreacion {
   const errores = validarItemParaEnvio(entrada);
   if (!esEnteroPositivo(detSolicitudCotizacionId)) {
@@ -146,12 +160,14 @@ export function construirCreacionItemMid(
       mensaje: "El identificador del ítem debe ser un entero positivo.",
     });
   }
+  errores.push(...validarUsuario(usuarioId));
   if (errores.length > 0) {
     throw new ErrorItemMid(errores);
   }
 
   return {
     DetSolicitudCotizacionId: detSolicitudCotizacionId,
+    UsuarioCreacionId: usuarioId,
     ...construirCamposComunes(entrada),
   };
 }
@@ -159,17 +175,26 @@ export function construirCreacionItemMid(
 /**
  * Cuerpo de `PUT` para editar un ítem ya guardado.
  *
- * @throws {ErrorItemMid} Si la entrada no cumple las reglas de envío.
+ * @param usuarioId Usuario de la sesión, entero positivo.
+ * @throws {ErrorItemMid} Si la entrada no cumple las reglas de envío o el
+ *   usuario no es un entero positivo.
  */
 export function construirEdicionItemMid(
   entrada: ItemSolicitudEntrada,
+  usuarioId: number,
 ): ItemSolicitudMidEdicion {
-  const errores = validarItemParaEnvio(entrada);
+  const errores = [
+    ...validarItemParaEnvio(entrada),
+    ...validarUsuario(usuarioId),
+  ];
   if (errores.length > 0) {
     throw new ErrorItemMid(errores);
   }
 
-  return construirCamposComunes(entrada);
+  return {
+    UsuarioModificacionId: usuarioId,
+    ...construirCamposComunes(entrada),
+  };
 }
 
 /**
@@ -204,7 +229,7 @@ export function itemDesdeMid(
 /** Campos que comparten el cuerpo de alta y de edición, con los valores ya normalizados. */
 function construirCamposComunes(
   entrada: ItemSolicitudEntrada,
-): ItemSolicitudMidEdicion {
+): ItemSolicitudMidCamposComunes {
   return {
     Nombre: entrada.nombre.trim(),
     Descripcion: entrada.descripcion.trim(),
@@ -234,8 +259,21 @@ function tipoDesdeMid(tipoBienServicioId: number): TipoItem {
   ]);
 }
 
+/** Regla del usuario de la sesión: debe ser un entero positivo. */
+function validarUsuario(usuarioId: unknown): ErrorValidacionItem[] {
+  if (esEnteroPositivo(usuarioId)) {
+    return [];
+  }
+  return [
+    {
+      campo: "usuarioId",
+      mensaje: "No fue posible identificar al usuario de la sesión.",
+    },
+  ];
+}
+
 /** true si el valor es un entero positivo dentro del rango seguro de JavaScript. */
-function esEnteroPositivo(valor: unknown): valor is number {
+export function esEnteroPositivo(valor: unknown): valor is number {
   return typeof valor === "number" && Number.isSafeInteger(valor) && valor > 0;
 }
 

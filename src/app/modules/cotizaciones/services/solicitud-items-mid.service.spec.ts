@@ -33,6 +33,7 @@ describe("SolicitudItemsMidService", () => {
 
   const creacion: ItemSolicitudMidCreacion = {
     DetSolicitudCotizacionId: 4,
+    UsuarioCreacionId: 6635,
     Nombre: "Monitor 27 IPS",
     Descripcion: "Panel UHD 4K HDMI DP",
     TipoBienServicioId: 8213,
@@ -209,13 +210,16 @@ describe("SolicitudItemsMidService", () => {
 
   describe("editar", () => {
     it("envía PUT sin DetSolicitudCotizacionId y devuelve el ítem actualizado", () => {
-      const cuerpo = construirEdicionItemMid({
-        tipo: "bien",
-        nombre: "Monitor 27 IPS",
-        descripcion: "Panel UHD 4K HDMI DP",
-        unidadId: 77,
-        cantidad: 12.5,
-      });
+      const cuerpo = construirEdicionItemMid(
+        {
+          tipo: "bien",
+          nombre: "Monitor 27 IPS",
+          descripcion: "Panel UHD 4K HDMI DP",
+          unidadId: 77,
+          cantidad: 12.5,
+        },
+        6635,
+      );
       let resultado: ItemSolicitudMidRespuesta | undefined;
       service.editar(7, 501, cuerpo).subscribe((item) => (resultado = item));
 
@@ -224,6 +228,9 @@ describe("SolicitudItemsMidService", () => {
       expect(request.request.body).not.toHaveProperty(
         "DetSolicitudCotizacionId",
       );
+      expect(request.request.body).toMatchObject({
+        UsuarioModificacionId: 6635,
+      });
       request.flush({
         Success: true,
         Status: "200",
@@ -243,6 +250,7 @@ describe("SolicitudItemsMidService", () => {
           TipoBienServicioId: 8213,
           UnidadMedidaId: 77,
           Cantidad: 1,
+          UsuarioModificacionId: 6635,
         })
         .subscribe({ error: (e: SolicitudCotizacionMidError) => (error = e) });
 
@@ -268,6 +276,7 @@ describe("SolicitudItemsMidService", () => {
           TipoBienServicioId: 8213,
           UnidadMedidaId: 77,
           Cantidad: 1,
+          UsuarioModificacionId: 6635,
         })
         .subscribe({ error: (e: SolicitudCotizacionMidError) => (error = e) });
 

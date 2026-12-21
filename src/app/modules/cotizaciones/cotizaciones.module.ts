@@ -4,10 +4,8 @@ import {
   ObservacionesService,
   ObservacionesServiceMock,
 } from "./services/observaciones.service";
-import {
-  OferentesService,
-  OferentesServiceMock,
-} from "./services/oferentes.service";
+import { OferentesService } from "./services/oferentes.service";
+import { OferentesServiceMid } from "./services/oferentes-mid.service";
 import { SolicitudesService } from "./services/solicitudes.service";
 import { SolicitudesServiceMid } from "./services/solicitudes-mid.service";
 import {
@@ -51,9 +49,10 @@ import {
      * Único punto de enlace del tablero de oferentes (S-07), el comparador
      * (S-09), el detalle del proveedor (S-10) y el resultado de la validación
      * (O-02). Vive aquí, y no en el área solicitante, porque el ordenador del
-     * gasto también lo consume.
+     * gasto también lo consume. El tablero y el detalle leen del MID; el resto
+     * sigue simulado.
      */
-    { provide: OferentesService, useClass: OferentesServiceMock },
+    { provide: OferentesService, useClass: OferentesServiceMid },
   ],
 })
 export class CotizacionesModule {}
