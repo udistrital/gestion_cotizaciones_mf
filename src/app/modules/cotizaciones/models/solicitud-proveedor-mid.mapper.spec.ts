@@ -25,25 +25,27 @@ const itemBase: SolicitudCotizacionProveedorItem = {
   Tipo: "BIENES_SERVICIOS",
   EstadoId: 8195,
   Estado: "ENVIADA_PROV_COT",
-  EstadoPostulacionId: 9003,
-  EstadoPostulacion: "OFERTA_ENVIADA",
+  EstadoPostulacionId: 8542,
+  EstadoPostulacion: "OFERTA_ENVIADA_POST",
   FechaLimiteObservaciones: "2026-12-31T23:59:59-05:00",
 };
 
 describe("mapper del listado de solicitudes del proveedor", () => {
   it("mapea los 11 estados vigentes y sus alias históricos", () => {
     const casos: readonly [string, EstadoPostulacionProveedor][] = [
-      ["BORRADOR", "borrador"],
-      ["VENCIDA", "vencida"],
-      ["OFERTA_ENVIADA", "oferta-enviada"],
-      ["PENDIENTE_AJUSTE", "pendiente-ajuste"],
-      ["AJUSTE_CONFIRMADO", "ajuste-confirmado"],
-      ["SIN_AJUSTE_CONFIRMADO", "sin-ajuste-confirmado"],
-      ["EN_EVALUACION", "en-evaluacion"],
-      ["NO_ADJUDICADA", "no-adjudicada"],
-      ["ADJUDICADA", "adjudicada"],
-      ["NO_ADJUDICADA_CONFIRMADA", "no-adjudicada-confirmada"],
-      ["ADJUDICADA_CONFIRMADA", "adjudicada-confirmada"],
+      ["APLICANDO_POST", "aplicando"],
+      ["VENCIDA_POST", "vencida"],
+      ["OFERTA_ENVIADA_POST", "oferta-enviada"],
+      ["PEND_AJUSTE_POST", "pendiente-ajuste"],
+      ["AJUSTE_CONF_POST", "ajuste-confirmado"],
+      ["EN_EVALUACION_POST", "en-evaluacion"],
+      ["NO_ADJUDICADA_POST", "no-adjudicada"],
+      ["ADJUDICADA_POST", "adjudicada"],
+      ["NO_ADJUDIC_CONF_POST", "no-adjudicada-confirmada"],
+      ["ADJUDICADA_CONF_POST", "adjudicada-confirmada"],
+      // Alias de lectura de códigos provisionales e históricos.
+      ["BORRADOR", "aplicando"],
+      ["SIN_AJUSTE_CONFIRMADO", "ajuste-confirmado"],
       ["ENVIADA", "oferta-enviada"],
       ["ACEPTADA", "adjudicada"],
     ];
@@ -60,7 +62,7 @@ describe("mapper del listado de solicitudes del proveedor", () => {
     const catalogos: CatalogosListadoProveedorMid = {
       dependenciasPorId: new Map([[77, "Facultad de Ingeniería"]]),
       etiquetasPostulacionPorCodigo: new Map([
-        ["OFERTA_ENVIADA", "Oferta enviada al proceso"],
+        ["OFERTA_ENVIADA_POST", "Oferta enviada al proceso"],
       ]),
     };
     const fila = mapearInvitacionProveedorMid(itemBase, catalogos);
@@ -69,7 +71,7 @@ describe("mapper del listado de solicitudes del proveedor", () => {
     expect(fila.invitacion.solicitudId).toBe("15");
     expect(fila.invitacion.estado).toBe("oferta-enviada");
     expect(fila.invitacion.estadoCatalogo).toEqual({
-      codigo: "OFERTA_ENVIADA",
+      codigo: "OFERTA_ENVIADA_POST",
       etiqueta: "Oferta enviada al proceso",
     });
     expect(fila.proveedorId).toBe("500");

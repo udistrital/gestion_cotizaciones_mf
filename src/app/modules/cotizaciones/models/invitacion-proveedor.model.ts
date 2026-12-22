@@ -197,13 +197,12 @@ export function grupoDeInvitacion(
   estado: EstadoPostulacionProveedor,
 ): Exclude<GrupoFiltroInvitacion, "todas"> {
   switch (estado) {
-    case "borrador":
+    case "aplicando":
       return "por-responder";
     case "pendiente-ajuste":
       return "con-modificaciones";
     case "oferta-enviada":
     case "ajuste-confirmado":
-    case "sin-ajuste-confirmado":
     case "en-evaluacion":
       return "respondidas";
     case "vencida":
@@ -257,7 +256,7 @@ export function tienePostulacionRadicada(
   invitacion: InvitacionProveedor,
 ): boolean {
   return (
-    invitacion.estado !== "borrador" &&
+    invitacion.estado !== "aplicando" &&
     invitacion.estado !== "vencida" &&
     invitacion.estado !== "desconocido"
   );

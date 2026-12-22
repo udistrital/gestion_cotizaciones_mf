@@ -16,7 +16,7 @@ describe("BandejaSolicitudesComponent · integración MID + mocks", () => {
     invitacion: {
       id: "INV-0142",
       solicitudId: "SOL-2026-0142",
-      estado: "borrador",
+      estado: "aplicando",
     },
     solicitud: {
       id: "SOL-2026-0142",
@@ -53,8 +53,8 @@ describe("BandejaSolicitudesComponent · integración MID + mocks", () => {
         Tipo: "BIEN",
         EstadoId: 8195,
         Estado: "ENVIADA_PROV_COT",
-        EstadoPostulacionId: 9003,
-        EstadoPostulacion: "OFERTA_ENVIADA",
+        EstadoPostulacionId: 8542,
+        EstadoPostulacion: "OFERTA_ENVIADA_POST",
       },
     ],
   };
@@ -98,8 +98,8 @@ describe("BandejaSolicitudesComponent · integración MID + mocks", () => {
       obtenerCatalogoParametro: jest.fn(() =>
         of([
           {
-            id: 9003,
-            codigo: "OFERTA_ENVIADA",
+            id: 8542,
+            codigo: "OFERTA_ENVIADA_POST",
             nombre: "Oferta enviada (catálogo)",
           },
         ]),
@@ -135,7 +135,7 @@ describe("BandejaSolicitudesComponent · integración MID + mocks", () => {
       "SOL-2026-0142",
     ]);
     expect(componente.invitaciones[0].invitacion.estadoCatalogo).toEqual({
-      codigo: "OFERTA_ENVIADA",
+      codigo: "OFERTA_ENVIADA_POST",
       etiqueta: "Oferta enviada (catálogo)",
     });
     expect(componente.invitaciones[0].solicitud.dependencia).toBe(

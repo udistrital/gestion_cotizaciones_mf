@@ -172,21 +172,9 @@
                     <span class="bandeja__tipo">{{ etiquetaTipo(fila) }}</span>
                   </td>
                   <td class="bandeja__td">
-                    @let estadoActualizacion = permisos.estadoActualizacion(
-                      fila.invitacion,
-                      fila.solicitud
-                    );
                     <chip-estado
-                      [estado]="
-                        estadoActualizacion === 'sin-modificacion'
-                          ? fila.invitacion.estado
-                          : estadoActualizacion
-                      "
-                      [etiqueta]="
-                        estadoActualizacion === 'sin-modificacion'
-                          ? etiquetaEstadoInvitacion(fila)
-                          : null
-                      "
+                      [estado]="fila.invitacion.estado"
+                      [etiqueta]="etiquetaEstadoInvitacion(fila)"
                     />
                     @if (permisos.puedeVerResultado(fila.solicitud)) {
                       <span class="bandeja__resultado">
@@ -196,9 +184,6 @@
                     }
                     @if (subsanacionDe(fila); as subsanacion) {
                       <span class="bandeja__subsanacion">
-                        <chip-estado
-                          [estado]="subsanacion.estadoPeriodo"
-                        ></chip-estado>
                         <span class="bandeja__subsanacion-texto">
                           {{ etiquetaSubsanacion(subsanacion) }}
                           @if (subsanacion.total > 0) {

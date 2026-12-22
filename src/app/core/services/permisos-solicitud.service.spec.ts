@@ -147,12 +147,11 @@ describe("PermisosSolicitudService · máquina de estados del proveedor", () => 
 
   it("permite responder solo en borrador y actualizar solo en pendiente de ajuste", () => {
     for (const estado of [
-      "borrador",
+      "aplicando",
       "vencida",
       "oferta-enviada",
       "pendiente-ajuste",
       "ajuste-confirmado",
-      "sin-ajuste-confirmado",
       "en-evaluacion",
       "no-adjudicada",
       "adjudicada",
@@ -175,7 +174,7 @@ describe("PermisosSolicitudService · máquina de estados del proveedor", () => 
         },
       };
       expect(servicio.puedeResponderInvitacion(invitacion, solicitudAbierta)).toBe(
-        estado === "borrador",
+        estado === "aplicando",
       );
       expect(
         servicio.puedeActualizarInvitacion(invitacion, {
@@ -189,11 +188,10 @@ describe("PermisosSolicitudService · máquina de estados del proveedor", () => 
 
   it("permite observar durante la recepción sin depender de la ventana posterior", () => {
     for (const estado of [
-      "borrador",
+      "aplicando",
       "oferta-enviada",
       "pendiente-ajuste",
       "ajuste-confirmado",
-      "sin-ajuste-confirmado",
     ] as const) {
       expect(
         servicio.puedeFormularObservacion({ estado }, solicitudAbierta),

@@ -1843,7 +1843,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
       },
     ],
   },
-  { id: "INV-0142", solicitudId: "SOL-2026-0142", estado: "borrador" },
+  { id: "INV-0142", solicitudId: "SOL-2026-0142", estado: "aplicando" },
   {
     id: "INV-0139",
     solicitudId: "SOL-2026-0139",
@@ -1967,7 +1967,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0136",
     solicitudId: "SOL-2026-0136",
-    estado: "sin-ajuste-confirmado",
+    estado: "ajuste-confirmado",
     fechaRadicacion: "2026-11-04T10:05:00-05:00",
     respuestaVigente: {
       version: "v1.0",

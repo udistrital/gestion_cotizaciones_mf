@@ -24,12 +24,11 @@ export type EstadoSolicitud =
   | "desconocido";
 
 export type EstadoPostulacionProveedor =
-  | "borrador"
+  | "aplicando"
   | "vencida"
   | "oferta-enviada"
   | "pendiente-ajuste"
   | "ajuste-confirmado"
-  | "sin-ajuste-confirmado"
   | "en-evaluacion"
   | "no-adjudicada"
   | "adjudicada"
@@ -335,8 +334,8 @@ export const ESTADOS_SOLICITUD: Readonly<
 export const ESTADOS_POSTULACION_PROVEEDOR: Readonly<
   Record<EstadoPostulacionProveedor, EstadoSolicitudMeta>
 > = {
-  borrador: {
-    etiqueta: "Borrador",
+  aplicando: {
+    etiqueta: "Aplicando",
     tono: "advertencia",
     icono: null,
     pulso: false,
@@ -365,12 +364,6 @@ export const ESTADOS_POSTULACION_PROVEEDOR: Readonly<
     icono: "task_alt",
     pulso: false,
   },
-  "sin-ajuste-confirmado": {
-    etiqueta: "Sin ajuste confirmado",
-    tono: "advertencia",
-    icono: "pending_actions",
-    pulso: false,
-  },
   "en-evaluacion": {
     etiqueta: "En evaluación",
     tono: "primario",
@@ -390,13 +383,13 @@ export const ESTADOS_POSTULACION_PROVEEDOR: Readonly<
     pulso: false,
   },
   "no-adjudicada-confirmada": {
-    etiqueta: "No adjudicada confirmada",
+    etiqueta: "No adjudicación confirmada",
     tono: "neutro",
     icono: "block",
     pulso: false,
   },
   "adjudicada-confirmada": {
-    etiqueta: "Adjudicada confirmada",
+    etiqueta: "Adjudicación confirmada",
     tono: "exito",
     icono: "verified",
     pulso: false,
@@ -413,29 +406,39 @@ export const ESTADOS_POSTULACION_PROVEEDOR: Readonly<
 export const CODIGO_POSTULACION_POR_ESTADO: Readonly<
   Partial<Record<EstadoPostulacionProveedor, string>>
 > = {
-  borrador: "BORRADOR",
-  vencida: "VENCIDA",
-  "oferta-enviada": "OFERTA_ENVIADA",
-  "pendiente-ajuste": "PENDIENTE_AJUSTE",
-  "ajuste-confirmado": "AJUSTE_CONFIRMADO",
-  "sin-ajuste-confirmado": "SIN_AJUSTE_CONFIRMADO",
-  "en-evaluacion": "EN_EVALUACION",
-  "no-adjudicada": "NO_ADJUDICADA",
-  adjudicada: "ADJUDICADA",
-  "no-adjudicada-confirmada": "NO_ADJUDICADA_CONFIRMADA",
-  "adjudicada-confirmada": "ADJUDICADA_CONFIRMADA",
+  aplicando: "APLICANDO_POST",
+  vencida: "VENCIDA_POST",
+  "oferta-enviada": "OFERTA_ENVIADA_POST",
+  "pendiente-ajuste": "PEND_AJUSTE_POST",
+  "ajuste-confirmado": "AJUSTE_CONF_POST",
+  "en-evaluacion": "EN_EVALUACION_POST",
+  "no-adjudicada": "NO_ADJUDICADA_POST",
+  adjudicada: "ADJUDICADA_POST",
+  "no-adjudicada-confirmada": "NO_ADJUDIC_CONF_POST",
+  "adjudicada-confirmada": "ADJUDICADA_CONF_POST",
 };
 
 /** Traducción de códigos vigentes e históricos del catálogo de postulación. */
 const ESTADO_POSTULACION_POR_CODIGO: Readonly<
   Record<string, EstadoPostulacionProveedor>
 > = {
-  BORRADOR: "borrador",
+  APLICANDO_POST: "aplicando",
+  VENCIDA_POST: "vencida",
+  OFERTA_ENVIADA_POST: "oferta-enviada",
+  PEND_AJUSTE_POST: "pendiente-ajuste",
+  AJUSTE_CONF_POST: "ajuste-confirmado",
+  EN_EVALUACION_POST: "en-evaluacion",
+  NO_ADJUDICADA_POST: "no-adjudicada",
+  ADJUDICADA_POST: "adjudicada",
+  NO_ADJUDIC_CONF_POST: "no-adjudicada-confirmada",
+  ADJUDICADA_CONF_POST: "adjudicada-confirmada",
+  // Alias provisionales usados antes de la carga del catálogo definitivo.
+  BORRADOR: "aplicando",
   VENCIDA: "vencida",
   OFERTA_ENVIADA: "oferta-enviada",
   PENDIENTE_AJUSTE: "pendiente-ajuste",
   AJUSTE_CONFIRMADO: "ajuste-confirmado",
-  SIN_AJUSTE_CONFIRMADO: "sin-ajuste-confirmado",
+  SIN_AJUSTE_CONFIRMADO: "ajuste-confirmado",
   EN_EVALUACION: "en-evaluacion",
   NO_ADJUDICADA: "no-adjudicada",
   ADJUDICADA: "adjudicada",
@@ -448,7 +451,7 @@ const ESTADO_POSTULACION_POR_CODIGO: Readonly<
   RECHAZADA: "no-adjudicada",
   EXCLUIDA: "no-adjudicada",
   DECLINADA: "no-adjudicada-confirmada",
-  INVITADO: "borrador",
+  INVITADO: "aplicando",
   SIN_RESPUESTA: "vencida",
   PARTICIPA: "oferta-enviada",
   DECLINA: "no-adjudicada-confirmada",
@@ -464,17 +467,16 @@ export function estadoPostulacionDesdeCodigo(
 /** Estados de postulación en el orden de la máquina de estados aprobada. */
 export const ESTADOS_POSTULACION_PROVEEDOR_LISTA: readonly EstadoPostulacionProveedor[] =
   [
-    "borrador",
-    "vencida",
+    "aplicando",
     "oferta-enviada",
     "pendiente-ajuste",
     "ajuste-confirmado",
-    "sin-ajuste-confirmado",
     "en-evaluacion",
-    "no-adjudicada",
     "adjudicada",
-    "no-adjudicada-confirmada",
+    "no-adjudicada",
     "adjudicada-confirmada",
+    "no-adjudicada-confirmada",
+    "vencida",
   ];
 
 /** Metadatos visuales del estado de actualización de la respuesta (P-05). */

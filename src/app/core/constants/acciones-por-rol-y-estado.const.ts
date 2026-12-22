@@ -184,7 +184,7 @@ export const ACCIONES_SOLICITUD_POR_ROL_Y_ESTADO: AccionesSolicitudPorRolYEstado
 export const ACCIONES_INVITACION_POR_ROL_Y_ESTADO: AccionesInvitacionPorRolYEstado =
   {
     [environment.ROL.PROVEEDOR]: {
-      borrador: [
+      aplicando: [
         "ver-detalle-proveedor",
         "ver-mi-cotizacion",
         "ver-resultado",
@@ -220,15 +220,6 @@ export const ACCIONES_INVITACION_POR_ROL_Y_ESTADO: AccionesInvitacionPorRolYEsta
         "descargar-anexo",
       ],
       "ajuste-confirmado": [
-        "ver-detalle-proveedor",
-        "ver-mi-cotizacion",
-        "ver-resultado",
-        "subsanar",
-        "observar",
-        "formular-observacion",
-        "descargar-anexo",
-      ],
-      "sin-ajuste-confirmado": [
         "ver-detalle-proveedor",
         "ver-mi-cotizacion",
         "ver-resultado",

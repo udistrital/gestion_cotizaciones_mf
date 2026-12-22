@@ -840,11 +840,10 @@ export class PermisosSolicitudService {
     // depender de la ventana posterior a la adjudicación. Solo se exige que
     // la solicitud siga recibiendo respuestas y que su cierre no haya vencido.
     if (
-      invitacion.estado === "borrador" ||
+      invitacion.estado === "aplicando" ||
       invitacion.estado === "oferta-enviada" ||
       invitacion.estado === "pendiente-ajuste" ||
-      invitacion.estado === "ajuste-confirmado" ||
-      invitacion.estado === "sin-ajuste-confirmado"
+      invitacion.estado === "ajuste-confirmado"
     ) {
       return this.solicitudEnRecepcion(solicitud);
     }

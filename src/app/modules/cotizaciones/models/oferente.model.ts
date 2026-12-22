@@ -462,7 +462,7 @@ export function crearOferentes(
           : "oferta-enviada"
         : cerrada
           ? "vencida"
-          : "borrador";
+          : "aplicando";
 
     const invitacion: InvitacionProveedor = {
       id: `INV-${solicitud.id.slice(-4)}-${proveedor.id.replace("prov-", "")}`,

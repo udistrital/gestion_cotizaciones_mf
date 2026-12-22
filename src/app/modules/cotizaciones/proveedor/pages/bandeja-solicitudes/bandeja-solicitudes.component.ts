@@ -130,7 +130,9 @@ export class BandejaSolicitudesComponent implements OnInit {
   private readonly dependenciasPorId = new Map<number, string>();
   private readonly etiquetasPostulacionPorCodigo = new Map<string, string>();
 
-  get camposFiltro(): readonly CampoFiltro[] {
+  camposFiltro: readonly CampoFiltro[] = [];
+
+  private construirCamposFiltro(): readonly CampoFiltro[] {
     return [
       {
         clave: "busqueda",
@@ -169,7 +171,8 @@ export class BandejaSolicitudesComponent implements OnInit {
       {
         clave: "dependencia",
         etiqueta: "Dependencia",
-        tipo: "select",
+        tipo: "search-select",
+        placeholder: "Buscar dependencia...",
         opciones: [
           { valor: "", etiqueta: "Todas las dependencias" },
           ...this.dependencias,
@@ -228,6 +231,7 @@ export class BandejaSolicitudesComponent implements OnInit {
     this.vista.set("cargando");
     this.mensajeError = "";
     this.terceroId = null;
+    this.camposFiltro = this.construirCamposFiltro();
 
     forkJoin({
       terceroId: from(this.usuario.getPersonaId()),
@@ -245,6 +249,7 @@ export class BandejaSolicitudesComponent implements OnInit {
             this.mostrarErrorUsuario();
             return;
           }
+          this.camposFiltro = this.construirCamposFiltro();
           this.terceroId = terceroId;
           this.cargar();
         },

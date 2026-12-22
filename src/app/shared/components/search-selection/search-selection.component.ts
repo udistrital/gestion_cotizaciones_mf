@@ -288,16 +288,21 @@ export class SearchSelectionComponent
 
   /** Filtra las opciones según lo escrito en el buscador. */
   protected filterSelectables(): void {
-    let busqueda = this.formFilterControl.value;
-    if (!busqueda) {
+    const busquedaOriginal = this.formFilterControl.value;
+    if (!busquedaOriginal) {
       this.filteredSelectables.next(this.selectables.slice());
       return;
     }
 
-    busqueda = busqueda.toLowerCase();
+    const normalizar = (texto: string): string =>
+      texto
+        .toLocaleLowerCase("es-CO")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+    const busqueda = normalizar(busquedaOriginal);
     this.filteredSelectables.next(
       this.selectables.filter((selectable) =>
-        selectable.label.toLowerCase().includes(busqueda),
+        normalizar(selectable.label).includes(busqueda),
       ),
     );
   }

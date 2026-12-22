@@ -246,11 +246,11 @@ describe("SolicitudCotizacionMidService · listado", () => {
       .listarProveedor(100, {
         vigencia: 2026,
         dependencia: 77,
-        estado: "adjudicada",
+        estado: "adjudicada_post",
         tipo: "BIEN_Y_SERVICIO",
-        busqueda: " equipos ",
         grupo: "cerradas",
         orden: "asc",
+        busqueda: " equipos ",
         pagina: 1,
         tamanio: 20,
       })
@@ -263,7 +263,7 @@ describe("SolicitudCotizacionMidService · listado", () => {
         req.params.get("tamanio") === "20" &&
         req.params.get("vigencia") === "2026" &&
         req.params.get("dependencia") === "77" &&
-        req.params.get("estado") === "ADJUDICADA" &&
+        req.params.get("estado") === "ADJUDICADA_POST" &&
         req.params.get("tipo") === "BIEN_Y_SERVICIO" &&
         req.params.get("busqueda") === "equipos" &&
         req.params.get("grupo") === "cerradas" &&
@@ -283,15 +283,15 @@ describe("SolicitudCotizacionMidService · listado", () => {
           ProveedorId: 500,
           EstadoId: 8199,
           Estado: "ADJUDICADA_COT",
-          EstadoPostulacionId: 9009,
-          EstadoPostulacion: "ADJUDICADA",
+          EstadoPostulacionId: 8546,
+          EstadoPostulacion: "ADJUDICADA_POST",
         },
       ],
     };
     request.flush({ Success: true, Status: "200", Message: "", Data: data });
 
     expect(resultado?.Total).toBe(1);
-    expect(resultado?.Data[0].EstadoPostulacion).toBe("ADJUDICADA");
+    expect(resultado?.Data[0].EstadoPostulacion).toBe("ADJUDICADA_POST");
   });
 
   it("rechaza una fila del proveedor sin EstadoPostulacion", () => {
