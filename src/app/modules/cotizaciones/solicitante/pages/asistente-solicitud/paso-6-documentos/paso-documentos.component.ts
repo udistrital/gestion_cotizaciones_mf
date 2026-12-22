@@ -11,7 +11,7 @@ import {
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { AbstractControl, FormGroup } from "@angular/forms";
-import { map } from "rxjs";
+import { map, switchMap } from "rxjs";
 import { AlertService } from "src/app/shared/services/alert.service";
 import {
   AnexoSolicitud,
@@ -23,19 +23,22 @@ import {
   etiquetaClasificacion,
   formatoPesoTotal,
   iconoPorFormato,
+  nombreArchivoVisible,
   resumirDocumentosOferente,
   validarArchivo,
 } from "../../../../models/documentos.model";
 import { formatoTamano } from "../../../../models/items.model";
 import { RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
-import { DocumentosSolicitudService } from "src/app/modules/cotizaciones/services/documentos-solicitud.service";
+import {
+  DocumentosSolicitudService,
+  ErrorCargaDocumentoSolicitud,
+} from "src/app/modules/cotizaciones/services/documentos-solicitud.service";
 import {
   DocumentoRequeridoEntrada,
   DocumentoRequeridoRemoto,
   DocumentosRequeridosService,
 } from "src/app/modules/cotizaciones/services/documentos-requeridos.service";
 import { HttpErrorResponse } from "@angular/common/http";
-import { environment } from "src/environments/environment";
 
 /** Icono por defecto de un requisito nuevo de la matriz. */
 const ICONO_REQUISITO = "note_add";
@@ -96,13 +99,10 @@ export class PasoDocumentosComponent implements OnInit {
   /** Subgrupo `documentos` del `FormGroup` raíz del asistente. */
   @Input({ required: true }) form!: FormGroup;
 
-  /** Número real de negocio disponible al modificar una solicitud existente. */
-  @Input() numeroSolicitud: string | null = null;
-
   /**
    * Id de `mst_solicitud_cotizacion` (no el de la versión). Cuando llega, la
-   * matriz del oferente se consulta y se guarda en el MID; sin él, la matriz
-   * solo vive en el borrador local.
+   * matriz del oferente y la documentación informativa se consultan y guardan
+   * en el MID; sin él, la matriz solo vive en el borrador local.
    */
   @Input() idSolicitud: number | null = null;
 
@@ -131,7 +131,7 @@ export class PasoDocumentosComponent implements OnInit {
 
   ngOnInit(): void {
     this.restaurarOSembrar();
-    if (this.numeroSolicitud) {
+    if (this.idSolicitud) {
       this.cargarAnexosExistentes();
     }
     if (this.idSolicitud) {
@@ -205,16 +205,13 @@ export class PasoDocumentosComponent implements OnInit {
       if (resultado.error) {
         errores.push(archivo.name);
         vinculados.push(this.anexoConError(archivo, resultado));
-      } else if (!this.numeroSolicitud) {
+      } else if (!this.idSolicitud) {
         errores.push(archivo.name);
-        vinculados.push({
-          ...this.anexoConError(archivo, {
-            error: "solicitud",
-            detalle:
-              "La solicitud aún no tiene un número real. El archivo no se cargó; adjúntelo cuando el sistema haya radicado la solicitud.",
-          }),
-          operacionId: crypto.randomUUID(),
-        });
+        vinculados.push(this.anexoConError(archivo, {
+          error: "solicitud",
+          detalle:
+            "La solicitud todavía no tiene un identificador persistido. El archivo no se cargó; inténtelo cuando el borrador esté creado.",
+        }));
       } else {
         const anexo = this.anexoEnSubida(archivo);
         this.archivosLocales.set(anexo.id, archivo);
@@ -228,18 +225,17 @@ export class PasoDocumentosComponent implements OnInit {
 
     for (const anexo of vinculados) {
       if (anexo.estado === "subiendo") {
-        this.enviarArchivo(
-          anexo.id,
-          this.archivosLocales.get(anexo.id) ?? null,
-          false,
-        );
+        const archivo = this.archivosLocales.get(anexo.id);
+        if (archivo) {
+          this.enviarArchivo(anexo.id, archivo);
+        }
       }
     }
 
     if (errores.length > 0) {
       this.alerta.showAlert(
         "Archivos no vinculados",
-        `${errores.length} archivo(s) no se cargaron. Revise el motivo en la lista; las solicitudes nuevas requieren un número real antes de enviar anexos.`,
+        `${errores.length} archivo(s) no se cargaron. Revise el motivo en la lista; la solicitud debe tener un identificador persistido.`,
       );
     }
   }
@@ -250,12 +246,16 @@ export class PasoDocumentosComponent implements OnInit {
     if (!anexo) {
       return;
     }
-    if (!anexo.documentoId || !this.numeroSolicitud) {
+    if (anexo.cargaParcial) {
+      this.alertarCargaParcial();
+      return;
+    }
+    if (!anexo.documentoId || !this.idSolicitud) {
       this.quitarAnexoLocal(id);
       return;
     }
     this.servicioDocumentos
-      .retirar(this.numeroSolicitud, anexo.documentoId)
+      .retirar(this.idSolicitud, anexo.documentoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => this.quitarAnexoLocal(id),
@@ -267,50 +267,28 @@ export class PasoDocumentosComponent implements OnInit {
       });
   }
 
-  /** Descarta un error local; una carga incierta debe conciliarse primero. */
+  /** Descarta un error local que no corresponda a una carga parcial. */
   descartarAnexo(id: string): void {
     const anexo = this.anexos().find((item) => item.id === id);
-    if (anexo?.reconciliar) {
-      this.alerta.showAlert(
-        "Anexo pendiente de conciliación",
-        "No se puede descartar mientras el gestor documental no confirme si recibió el archivo.",
-      );
+    if (anexo?.cargaParcial) {
+      this.alertarCargaParcial();
       return;
     }
     this.quitarAnexoLocal(id);
   }
 
-  /** Reanuda una carga con el mismo identificador idempotente. */
+  /** Permite al usuario seleccionar el archivo de nuevo tras un fallo confirmado. */
   reintentarAnexo(id: string): void {
     const anexo = this.anexos().find((item) => item.id === id);
-    if (anexo?.error === "carga" && !anexo.reconciliar) {
+    if (anexo?.cargaParcial) {
+      this.alertarCargaParcial();
+      return;
+    }
+    if (anexo?.estado === "error") {
       this.quitarAnexoLocal(id);
       this.seleccionarArchivos();
       return;
     }
-    if (anexo && !anexo.operacionId) {
-      this.quitarAnexoLocal(id);
-      this.seleccionarArchivos();
-      return;
-    }
-    if (!anexo || !this.numeroSolicitud || !anexo.operacionId) {
-      this.alerta.showAlert(
-        "No se puede reintentar",
-        "Se requiere un número real de solicitud y una operación documental identificable.",
-      );
-      return;
-    }
-    this.actualizarAnexo(id, {
-      estado: "subiendo",
-      progreso: 0,
-      error: undefined,
-      detalle: undefined,
-    });
-    this.enviarArchivo(
-      id,
-      this.archivosLocales.get(id) ?? null,
-      anexo.reconciliar ?? false,
-    );
   }
 
   /** Recupera el binario real asociado al documento y lo muestra o descarga. */
@@ -321,13 +299,17 @@ export class PasoDocumentosComponent implements OnInit {
   /** Reemplaza un anexo cargado abriendo de nuevo el selector. */
   reemplazarAnexo(id: string): void {
     const anexo = this.anexos().find((item) => item.id === id);
-    if (!anexo?.documentoId || !this.numeroSolicitud) {
+    if (anexo?.cargaParcial) {
+      this.alertarCargaParcial();
+      return;
+    }
+    if (!anexo?.documentoId || !this.idSolicitud) {
       this.quitarAnexoLocal(id);
       this.seleccionarArchivos();
       return;
     }
     this.servicioDocumentos
-      .retirar(this.numeroSolicitud, anexo.documentoId)
+      .retirar(this.idSolicitud, anexo.documentoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
@@ -366,8 +348,16 @@ export class PasoDocumentosComponent implements OnInit {
     }
 
     const idSolicitud = this.idSolicitud;
-    this.servicioRequeridos
-      .crear(idSolicitud, this.aEntrada(nuevo))
+    this.servicioDocumentos
+      .resolverTipoDocumentoId(this.codigoTipoDocumento(nuevo))
+      .pipe(
+        switchMap((tipoDocumentoId) =>
+          this.servicioRequeridos.crear(
+            idSolicitud,
+            this.aEntrada(nuevo, tipoDocumentoId),
+          ),
+        ),
+      )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (remoto) => {
@@ -532,13 +522,21 @@ export class PasoDocumentosComponent implements OnInit {
     if (!documento.documentoId || !this.idSolicitud) {
       return;
     }
+    const idSolicitud = this.idSolicitud;
+    const documentoId = documento.documentoId;
     const id = documento.id;
     this.marcarEnProceso(id, true);
-    this.servicioRequeridos
-      .actualizar(
-        this.idSolicitud,
-        documento.documentoId,
-        this.aEntrada({ ...documento, ...cambios }),
+    const actualizado = { ...documento, ...cambios };
+    this.servicioDocumentos
+      .resolverTipoDocumentoId(this.codigoTipoDocumento(actualizado))
+      .pipe(
+        switchMap((tipoDocumentoId) =>
+          this.servicioRequeridos.actualizar(
+            idSolicitud,
+            documentoId,
+            this.aEntrada(actualizado, tipoDocumentoId),
+          ),
+        ),
       )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -630,11 +628,18 @@ export class PasoDocumentosComponent implements OnInit {
    * Convierte una fila de la matriz en el cuerpo que espera el MID. El nombre
    * no se envía: el MID identifica el documento por `TipoDocumentoId`.
    */
-  private aEntrada(documento: DocumentoOferente): DocumentoRequeridoEntrada {
+  private codigoTipoDocumento(
+    documento: DocumentoOferente,
+  ): "DOC_REQ" | "DOC_COMP" {
+    return documento.clasificacion === "obligatorio" ? "DOC_REQ" : "DOC_COMP";
+  }
+
+  private aEntrada(
+    documento: DocumentoOferente,
+    tipoDocumentoId: number,
+  ): DocumentoRequeridoEntrada {
     return {
-      // Provisional hasta que la matriz tenga catálogo de tipos documentales.
-      TipoDocumentoId:
-        documento.tipoDocumentoId ?? environment.TIPO_DOCUMENTO_REQUERIDO_ID,
+      TipoDocumentoId: tipoDocumentoId,
       Descripcion: documento.instruccion.trim(),
       Obligatorio: documento.clasificacion === "obligatorio",
     };
@@ -682,16 +687,17 @@ export class PasoDocumentosComponent implements OnInit {
 
   /** Construye un anexo válido que arranca la carga documental real. */
   private anexoEnSubida(archivo: File): AnexoSolicitud {
+    const operacionId = crypto.randomUUID();
     return {
-      id: crypto.randomUUID(),
+      id: operacionId,
+      operacionId,
       nombre: archivo.name,
       pesoBytes: archivo.size,
       icono: iconoPorFormato(archivo.name),
       estado: "subiendo",
       progreso: 0,
-      subidoEl: "Enviando y asociando en el gestor documental...",
+      subidoEl: "Enviando y asociando el documento informativo...",
       autor: "No informado por el servicio",
-      operacionId: crypto.randomUUID(),
     };
   }
 
@@ -717,80 +723,101 @@ export class PasoDocumentosComponent implements OnInit {
     };
   }
 
-  private enviarArchivo(
-    id: string,
-    archivo: File | null,
-    reconciliar: boolean,
-  ): void {
+  private enviarArchivo(id: string, archivo: File): void {
+    if (!this.idSolicitud) {
+      return;
+    }
     const anexo = this.anexos().find((item) => item.id === id);
-    if (!anexo?.operacionId || !this.numeroSolicitud) {
+    if (!anexo) {
       return;
     }
     this.servicioDocumentos
-      .cargar(this.numeroSolicitud, archivo, anexo.operacionId, reconciliar)
+      .cargar(this.idSolicitud, archivo, anexo.operacionId ?? id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (documento) => {
           this.archivosLocales.delete(id);
-          if (reconciliar && !archivo) {
-            this.quitarAnexoLocal(id);
-            this.cargarAnexosExistentes();
-            return;
-          }
           this.actualizarAnexo(id, {
             id: String(documento.Id),
             documentoId: documento.Id,
-            nombre: documento.Nombre || anexo.nombre,
+            nombre: nombreArchivoVisible(documento.Nombre),
             estado: "cargado",
             progreso: 100,
             subidoEl: new Date().toLocaleString("es-CO"),
             autor: "No informado por el servicio",
-            reconciliar: false,
+            cargaParcial: false,
           });
           this.cargarAnexosExistentes();
         },
         error: (error: unknown) => {
           const respuesta =
             error instanceof HttpErrorResponse ? error.error : null;
-          const data = respuesta?.Data as { Reconciliar?: boolean } | undefined;
-          const mensaje =
+          const data = respuesta?.Data as
+            | { ResultadoParcial?: boolean }
+            | undefined;
+          const resultadoIncierto =
+            data?.ResultadoParcial === true ||
+            error instanceof ErrorCargaDocumentoSolicitud ||
+            (error instanceof HttpErrorResponse &&
+              (error.status === 0 || error.status >= 500));
+          const cargaParcial = resultadoIncierto;
+          if (cargaParcial) {
+            this.archivosLocales.delete(id);
+          }
+          let mensaje =
             respuesta?.Message ??
             (error instanceof Error
               ? error.message
               : "No fue posible confirmar la carga del anexo.");
+          if (resultadoIncierto && data?.ResultadoParcial !== true) {
+            mensaje +=
+              " No se pudo confirmar si el gestor recibió el archivo; no lo vuelva a cargar hasta verificarlo.";
+          }
           this.actualizarAnexo(id, {
             estado: "error",
             progreso: 0,
             error: "carga",
             detalle: mensaje,
-            reconciliar: data?.Reconciliar ?? reconciliar,
+            cargaParcial,
           });
         },
       });
   }
 
   private cargarAnexosExistentes(): void {
-    if (!this.numeroSolicitud) {
+    if (!this.idSolicitud) {
       return;
     }
-    const numeroSolicitud = this.numeroSolicitud;
+    const idSolicitud = this.idSolicitud;
     const secuenciaConsulta = ++this.secuenciaConsultaAnexos;
     const anexosGuardados = this.anexos();
     this.cargandoAnexos.set(true);
     this.errorAnexos.set("");
     this.servicioDocumentos
-      .listar(numeroSolicitud)
+      .listar(idSolicitud)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (documentos) => {
           if (secuenciaConsulta !== this.secuenciaConsultaAnexos) {
             return;
           }
-          const persistidos: AnexoSolicitud[] = documentos.map((documento) => {
-            const anexoGuardado = anexosGuardados.find(
+          const anexosActuales = this.anexos();
+          const idsAlConsultar = new Set(
+            anexosGuardados.map((anexo) => anexo.documentoId).filter(
+              (id): id is number => id !== undefined,
+            ),
+          );
+          const idsActuales = new Set(
+            anexosActuales.map((anexo) => anexo.documentoId),
+          );
+          const persistidos: AnexoSolicitud[] = documentos.filter(
+            (documento) =>
+              !idsAlConsultar.has(documento.Id) || idsActuales.has(documento.Id),
+          ).map((documento) => {
+            const anexoGuardado = anexosActuales.find(
               (anexo) => anexo.documentoId === documento.Id,
             );
-            const nombre = anexoGuardado?.nombre ?? documento.Nombre;
+            const nombre = nombreArchivoVisible(documento.Nombre);
             return {
               ...anexoGuardado,
               id: String(documento.Id),
@@ -805,32 +832,21 @@ export class PasoDocumentosComponent implements OnInit {
                 anexoGuardado?.subidoEl ??
                 "Fecha no informada",
               autor: "No informado por el servicio",
-              operacionId: documento.OperacionId ?? anexoGuardado?.operacionId,
-              reconciliar: false,
+              cargaParcial: false,
             };
           });
-          const noConfirmados = anexosGuardados.filter(
+          const idsPersistidos = new Set(
+            persistidos.map((anexo) => anexo.documentoId),
+          );
+          const noConfirmados = anexosActuales.filter(
             (anexo) =>
-              !anexo.reconciliar &&
-              !documentos.some(
-                (documento) => documento.Id === anexo.documentoId,
-              ),
+              !anexo.documentoId ||
+              (!idsAlConsultar.has(anexo.documentoId) &&
+                !idsPersistidos.has(anexo.documentoId)),
           );
           this.anexos.set([...persistidos, ...noConfirmados]);
           this.sincronizar();
           this.cargandoAnexos.set(false);
-          for (const anexo of anexosGuardados) {
-            if (
-              anexo.operacionId &&
-              anexo.reconciliar &&
-              !persistidos.some(
-                (documento) => documento.operacionId === anexo.operacionId,
-              )
-            ) {
-              this.anexos.update((lista) => [...lista, anexo]);
-              this.enviarArchivo(anexo.id, null, true);
-            }
-          }
         },
         error: (error: unknown) => {
           if (secuenciaConsulta !== this.secuenciaConsultaAnexos) {
@@ -850,7 +866,7 @@ export class PasoDocumentosComponent implements OnInit {
   }
 
   private abrirODDescargar(anexo: AnexoSolicitud): void {
-    if (!this.numeroSolicitud || !anexo.documentoId) {
+    if (!this.idSolicitud || !anexo.documentoId) {
       this.alerta.showAlert(
         "Archivo no disponible",
         "Este anexo no tiene un registro documental persistido para recuperar.",
@@ -858,7 +874,7 @@ export class PasoDocumentosComponent implements OnInit {
       return;
     }
     this.servicioDocumentos
-      .descargar(this.numeroSolicitud, anexo.documentoId)
+      .descargar(this.idSolicitud, anexo.documentoId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ nombre, blob }) => {
@@ -909,6 +925,13 @@ export class PasoDocumentosComponent implements OnInit {
     this.sincronizar();
   }
 
+  private alertarCargaParcial(): void {
+    this.alerta.showAlert(
+      "Asociación documental no confirmada",
+      "El gestor pudo recibir el archivo, pero su asociación con la solicitud no quedó confirmada. No lo vuelva a cargar ni descarte este aviso; la recuperación no está automatizada.",
+    );
+  }
+
   // ── Persistencia en el borrador ──────────────────────────────────────────
 
   /**
@@ -920,7 +943,21 @@ export class PasoDocumentosComponent implements OnInit {
   private restaurarOSembrar(): void {
     const anexosGuardados = this.controlOpcional("anexos")?.value;
     if (Array.isArray(anexosGuardados)) {
-      this.anexos.set(anexosGuardados as readonly AnexoSolicitud[]);
+      this.anexos.set(
+        (anexosGuardados as readonly AnexoSolicitud[]).map((anexo) =>
+          anexo.estado === "subiendo"
+            ? {
+                ...anexo,
+                estado: "error",
+                error: "carga",
+                progreso: 0,
+                cargaParcial: true,
+                detalle:
+                  "La carga se interrumpió y su resultado es desconocido. No vuelva a cargar el archivo hasta verificarlo.",
+              }
+            : anexo,
+        ),
+      );
     }
 
     const requeridosGuardados = this.controlOpcional("requeridos")?.value;

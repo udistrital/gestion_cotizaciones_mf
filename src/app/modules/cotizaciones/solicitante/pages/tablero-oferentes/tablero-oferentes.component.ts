@@ -39,6 +39,14 @@ import {
   SolicitudDetalle,
   tipoNecesidad,
 } from "../../../models/solicitud.model";
+import type {
+  CampoDireccionRegistradaProveedorMid,
+  CampoIdentidadProveedorMid,
+  DocumentoIdentidadProveedorMid,
+  EstadoIdentidadProveedorMid,
+  IdentidadProveedorMid,
+} from "../../../models/oferentes-mid.model";
+import { OferentesSolicitudMidService } from "../../../services/oferentes-solicitud-mid.service";
 import { OferentesService } from "../../../services/oferentes.service";
 
 type EstadoVistaTablero =
@@ -83,6 +91,7 @@ export class TableroOferentesComponent implements OnInit {
   private readonly ruta = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly servicio = inject(OferentesService);
+  private readonly servicioMid = inject(OferentesSolicitudMidService);
   private readonly permisos = inject(PermisosSolicitudService);
   private readonly alerta = inject(AlertService);
   private readonly destroyRef = inject(DestroyRef);
@@ -101,6 +110,7 @@ export class TableroOferentesComponent implements OnInit {
   readonly mensajeError = signal("");
   readonly solicitud = signal<SolicitudDetalle | null>(null);
   readonly oferentes = signal<readonly OferenteTablero[]>([]);
+  readonly identidadesProveedores = signal<readonly IdentidadProveedorMid[]>([]);
   readonly total = signal(0);
   readonly conteos = signal<ConteosOferentes>(CONTEOS_VACIOS);
   readonly ubicaciones = signal<readonly string[]>([]);
@@ -122,14 +132,33 @@ export class TableroOferentesComponent implements OnInit {
   private cargaActual?: Subscription;
   /** Vigila el cierre para desbloquear el tablero sin recargar la página. */
   private vigiaCierre?: Subscription;
+  private solicitudRutaId: string | null = null;
 
   /** Id de la fila cuyo menú de acciones está abierto (resalta su botón). */
   filaMenuAbierto: string | null = null;
 
   ngOnInit(): void {
-    const resultado = this.ruta.snapshot.data[
-      "solicitud"
-    ] as ResultadoResolverSolicitud;
+    this.ruta.paramMap
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((parametros) => {
+        const nuevoId = parametros.get("id") ?? "";
+        if (this.solicitudRutaId !== null && this.solicitudRutaId !== nuevoId) {
+          this.limpiarEstadoSolicitud(true);
+        }
+        this.solicitudRutaId = nuevoId;
+      });
+
+    this.ruta.data
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((datos) => {
+        this.prepararSolicitud(
+          datos["solicitud"] as ResultadoResolverSolicitud,
+        );
+      });
+  }
+
+  private prepararSolicitud(resultado: ResultadoResolverSolicitud): void {
+    this.limpiarEstadoSolicitud();
 
     if (resultado.estado !== "ok") {
       this.estadoResolucion.set(resultado.estado);
@@ -154,6 +183,40 @@ export class TableroOferentesComponent implements OnInit {
     }
 
     this.cargar();
+  }
+
+  private limpiarEstadoSolicitud(cambioSolicitud = false): void {
+    this.cargaActual?.unsubscribe();
+    this.cargaActual = undefined;
+    this.vigiaCierre?.unsubscribe();
+    this.vigiaCierre = undefined;
+    this.solicitud.set(null);
+    this.oferentes.set([]);
+    this.identidadesProveedores.set([]);
+    this.total.set(0);
+    this.conteos.set(CONTEOS_VACIOS);
+    this.ubicaciones.set([]);
+    this.seleccionados.set(new Set<string>());
+    this.mensajeError.set("");
+    this.resultadoAnunciable.set("");
+    this.reporteEstado.set("");
+    this.filaMenuAbierto = null;
+    this.vista.set("cargando");
+    this.estadoResolucion.set("ok");
+    this.camposFiltro = [];
+    if (cambioSolicitud) {
+      this.breadcrumb =
+        "<p>Gestión Proveedor › Cotizaciones › <b>Tablero de oferentes</b></p>";
+      this.criterios = {
+        busqueda: "",
+        participacion: "todas",
+        estado: "",
+        tipoPersona: "",
+        ubicacion: "",
+      };
+      this.pagina = 0;
+      this.porPagina = OPCIONES_POR_PAGINA[0];
+    }
   }
 
   /**
@@ -181,23 +244,108 @@ export class TableroOferentesComponent implements OnInit {
 
     this.vista.set("cargando");
     this.mensajeError.set("");
-    // La selección de comparación es de la página visible.
+    this.oferentes.set([]);
+    this.identidadesProveedores.set([]);
+    this.total.set(0);
+    this.conteos.set(CONTEOS_VACIOS);
+    this.ubicaciones.set([]);
     this.seleccionados.set(new Set<string>());
 
     this.cargaActual?.unsubscribe();
+    if (solicitud.origenMid) {
+      const solicitudId = solicitud.solicitudId;
+      if (
+        typeof solicitudId !== "number" ||
+        !Number.isSafeInteger(solicitudId) ||
+        solicitudId <= 0
+      ) {
+        this.mensajeError.set(
+          "No se pudo identificar la solicitud raíz para consultar los proveedores.",
+        );
+        this.vista.set("error");
+        return;
+      }
+
+      this.cargaActual = this.servicioMid
+        .listar(solicitudId)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (respuesta) => {
+            this.identidadesProveedores.set(respuesta.IdentidadProveedores);
+            this.total.set(respuesta.Proveedores.length);
+            this.vista.set(
+              respuesta.Proveedores.length === 0 ? "sin-oferentes" : "listo",
+            );
+          },
+          error: (error: unknown) => this.aplicarErrorCarga(error),
+        });
+      return;
+    }
+
     this.cargaActual = this.servicio
       .listar(solicitud, this.criterios, this.pagina, this.porPagina)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (resultado) => this.aplicarResultado(resultado),
-        error: (error: Error) => {
-          this.mensajeError.set(
-            error.message ||
-              "No fue posible consultar los oferentes. Intente nuevamente.",
-          );
-          this.vista.set("error");
-        },
+        error: (error: unknown) => this.aplicarErrorCarga(error),
       });
+  }
+
+  private aplicarErrorCarga(error: unknown): void {
+    this.mensajeError.set(
+      error instanceof Error && error.message
+        ? error.message
+        : "No fue posible consultar los oferentes. Intente nuevamente.",
+    );
+    this.vista.set("error");
+  }
+
+  mostrarEstadoIdentidad(estado: EstadoIdentidadProveedorMid): string {
+    return estado === "ambiguo" ? "Ambiguo" : "No disponible";
+  }
+
+  mostrarDocumento(documento: DocumentoIdentidadProveedorMid): string {
+    return documento.Estado === "disponible"
+      ? documento.Numero ?? "No disponible"
+      : this.mostrarEstadoIdentidad(documento.Estado);
+  }
+
+  mostrarDigitoVerificacion(
+    documento: DocumentoIdentidadProveedorMid,
+  ): string {
+    if (documento.Estado !== "disponible") {
+      return this.mostrarEstadoIdentidad(documento.Estado);
+    }
+    return documento.DigitoVerificacion === null
+      ? "No disponible"
+      : String(documento.DigitoVerificacion);
+  }
+
+  mostrarCampoIdentidad(campo: CampoIdentidadProveedorMid): string {
+    return campo.Estado === "disponible"
+      ? campo.Valor ?? "No disponible"
+      : this.mostrarEstadoIdentidad(campo.Estado);
+  }
+
+  mostrarDireccionRegistrada(
+    campo: CampoDireccionRegistradaProveedorMid,
+  ): string {
+    return campo.Estado === "disponible"
+      ? campo.Valor?.Direccion ?? "No disponible"
+      : this.mostrarEstadoIdentidad(campo.Estado);
+  }
+
+  mostrarTipoPersona(campo: CampoIdentidadProveedorMid): string {
+    if (campo.Estado !== "disponible") {
+      return this.mostrarEstadoIdentidad(campo.Estado);
+    }
+    if (campo.Valor === "natural") {
+      return "Persona natural";
+    }
+    if (campo.Valor === "juridica") {
+      return "Persona jurídica";
+    }
+    return "No disponible";
   }
 
   private aplicarResultado(resultado: ResultadoTableroOferentes): void {

@@ -66,6 +66,9 @@
             </span>
           </div>
           <p class="anexo__meta">{{ peso }} • {{ anexo.subidoEl }}</p>
+          @if (anexo.operacionId) {
+            <p class="anexo__meta">Operación: {{ anexo.operacionId }}</p>
+          }
         </div>
       </div>
     </div>
@@ -107,7 +110,9 @@
           <span class="anexo__nombre">{{ anexo.nombre }}</span>
           <span class="anexo__marca-error">
             {{
-              anexo.error === "tamano"
+              anexo.cargaParcial
+                ? "Asociación no confirmada"
+                : anexo.error === "tamano"
                 ? "Tamaño no permitido"
                 : anexo.error === "carga"
                   ? "Carga no confirmada"
@@ -118,17 +123,23 @@
           </span>
         </div>
         <p class="anexo__detalle">{{ anexo.detalle }}</p>
+        @if (anexo.cargaParcial && anexo.operacionId) {
+          <p class="anexo__detalle">Operación: {{ anexo.operacionId }}</p>
+        }
       </div>
     </div>
 
     <div class="anexo__acciones">
-      <button class="boton-recto" type="button" (click)="descartar.emit()">
-        <span>Descartar</span>
-      </button>
+      @if (!anexo.cargaParcial) {
+        <button class="boton-recto" type="button" (click)="descartar.emit()">
+          <span>Descartar</span>
+        </button>
+      }
       @if (
-        anexo.error === "formato" ||
-        anexo.error === "tamano" ||
-        anexo.error === "carga"
+        !anexo.cargaParcial &&
+        (anexo.error === "formato" ||
+          anexo.error === "tamano" ||
+          anexo.error === "carga")
       ) {
         <button
           class="boton-recto boton-recto--peligro"
@@ -138,9 +149,7 @@
           <span>
             {{
               anexo.error === "carga"
-                ? anexo.reconciliar
-                  ? "Conciliar carga"
-                  : "Elegir otro archivo"
+                ? "Elegir otro archivo"
                 : "Elegir otro"
             }}
           </span>
