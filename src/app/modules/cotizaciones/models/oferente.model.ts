@@ -452,15 +452,17 @@ export function crearOferentes(
       .at(-1);
     const estadoInvitacion = decisionProveedor
       ? decisionProveedor.fase === "aprobada"
-        ? "aceptada"
+        ? "adjudicada"
         : decisionProveedor.fase === "rechazada"
-          ? "rechazada"
-          : "enviada"
+          ? "no-adjudicada"
+          : "en-evaluacion"
       : respuesta
-        ? "enviada"
+        ? cerrada
+          ? "en-evaluacion"
+          : "oferta-enviada"
         : cerrada
           ? "vencida"
-          : "borrador";
+          : "aplicando";
 
     const invitacion: InvitacionProveedor = {
       id: `INV-${solicitud.id.slice(-4)}-${proveedor.id.replace("prov-", "")}`,

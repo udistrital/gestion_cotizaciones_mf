@@ -11,7 +11,7 @@ export interface CampoFiltro {
   /** Clave del criterio en el objeto emitido por `filtrar`. */
   readonly clave: string;
   readonly etiqueta: string;
-  readonly tipo: "select" | "texto" | "fecha";
+  readonly tipo: "select" | "search-select" | "texto" | "fecha";
   readonly opciones?: readonly { valor: string; etiqueta: string }[];
   readonly requerido?: boolean;
   readonly placeholder?: string;
@@ -79,8 +79,10 @@ export class ListadoFiltrosComponent implements OnChanges {
     const anteriores = { ...this.valores };
     this.valores = {};
     for (const campo of this.campos) {
+      const esSeleccionable =
+        campo.tipo === "select" || campo.tipo === "search-select";
       this.valores[campo.clave] =
-        campo.tipo === "select" && campo.opciones?.length
+        esSeleccionable && campo.opciones?.length
           ? campo.opciones[0].valor
           : anteriores[campo.clave] ?? "";
     }

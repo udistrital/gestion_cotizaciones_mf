@@ -5,6 +5,7 @@ import {
   MATRIZ_SOLICITUD_PERMITE_ACTUALIZACION,
   MATRIZ_SOLICITUD_PERMITE_RESPUESTA,
 } from "src/app/core/constants/estados-solicitud.const";
+import type { Solicitud } from "src/app/modules/cotizaciones/models/solicitud.model";
 import { RolService } from "./rol.service";
 import { PermisosSolicitudService } from "./permisos-solicitud.service";
 
@@ -105,5 +106,152 @@ describe("PermisosSolicitudService · catálogo EST_SOL_COT actualizado", () => 
       false,
     );
     expect(MATRIZ_SOLICITUD_PERMITE_ACTUALIZACION.desconocido).toBe(false);
+  });
+});
+
+describe("PermisosSolicitudService · máquina de estados del proveedor", () => {
+  const rolProveedor = environment.ROL.PROVEEDOR;
+  let servicio: PermisosSolicitudService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        PermisosSolicitudService,
+        {
+          provide: RolService,
+          useValue: {
+            estaCargado: () => true,
+            roles: () => [rolProveedor],
+            tieneRol: (rol: string) => rol === rolProveedor,
+            tieneAlgunRol: (roles: readonly string[]) =>
+              roles.includes(rolProveedor),
+          },
+        },
+      ],
+    });
+    servicio = TestBed.inject(PermisosSolicitudService);
+  });
+
+  const solicitudAbierta: Solicitud = {
+    id: "15",
+    vigencia: 2026,
+    unidadEjecutora: "RECTORIA",
+    titulo: "Equipos",
+    apertura: "01/01/2026",
+    cierre: "31/12/2099",
+    dependencia: "Ingeniería",
+    tipoCotizacion: "BIEN",
+    estado: "enviada-proveedores",
+    fechaLimiteObservaciones: null,
+  };
+
+  it("permite responder solo en borrador y actualizar solo en pendiente de ajuste", () => {
+    for (const estado of [
+      "aplicando",
+      "vencida",
+      "oferta-enviada",
+      "pendiente-ajuste",
+      "ajuste-confirmado",
+      "en-evaluacion",
+      "no-adjudicada",
+      "adjudicada",
+      "no-adjudicada-confirmada",
+      "adjudicada-confirmada",
+    ] as const) {
+      const invitacion = {
+        estado,
+        respuestaVigente: {
+          version: "v1.0",
+          revision: 1,
+          fecha: "2026-12-01",
+          versionSolicitud: "v1.0",
+        },
+        adendaPublicada: {
+          versionAnterior: "v1.0",
+          versionVigente: "v1.1",
+          publicadaEl: "2026-12-01",
+          anexoId: "anexo",
+        },
+      };
+      expect(servicio.puedeResponderInvitacion(invitacion, solicitudAbierta)).toBe(
+        estado === "aplicando",
+      );
+      expect(
+        servicio.puedeActualizarInvitacion(invitacion, {
+          ...solicitudAbierta,
+          estado: "enviada-con-modificaciones",
+          version: "v1.1",
+        }),
+      ).toBe(estado === "pendiente-ajuste");
+    }
+  });
+
+  it("permite observar durante la recepción sin depender de la ventana posterior", () => {
+    for (const estado of [
+      "aplicando",
+      "oferta-enviada",
+      "pendiente-ajuste",
+      "ajuste-confirmado",
+    ] as const) {
+      expect(
+        servicio.puedeFormularObservacion({ estado }, solicitudAbierta),
+      ).toBe(true);
+      expect(
+        servicio.puedeFormularObservacion(
+          { estado },
+          { ...solicitudAbierta, estado: "en-revision-ordenador" },
+        ),
+      ).toBe(true);
+      expect(
+        servicio.puedeFormularObservacion(
+          { estado },
+          { ...solicitudAbierta, cierre: "01/01/2020" },
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it("habilita observaciones posteriores a la adjudicación solo con plazo vigente", () => {
+    const futura = "2099-12-31T23:59:59-05:00";
+    const pasada = "2020-12-31T23:59:59-05:00";
+    for (const estado of ["no-adjudicada", "adjudicada"] as const) {
+      expect(
+        servicio.puedeFormularObservacion(
+          { estado },
+          {
+            estado: "adjudicada",
+            cierre: "01/01/2020",
+            fechaLimiteObservaciones: futura,
+          },
+        ),
+      ).toBe(true);
+      expect(
+        servicio.puedeFormularObservacion(
+          { estado },
+          {
+            estado: "adjudicada",
+            cierre: "01/01/2020",
+            fechaLimiteObservaciones: pasada,
+          },
+        ),
+      ).toBe(false);
+    }
+    for (const estado of [
+      "no-adjudicada-confirmada",
+      "adjudicada-confirmada",
+      "vencida",
+      "en-evaluacion",
+    ] as const) {
+      expect(
+        servicio.puedeFormularObservacion(
+          { estado },
+          {
+            estado: "adjudicada",
+            cierre: "01/01/2020",
+            fechaLimiteObservaciones: futura,
+          },
+        ),
+      ).toBe(false);
+    }
   });
 });

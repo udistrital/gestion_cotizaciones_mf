@@ -184,7 +184,7 @@ export const ACCIONES_SOLICITUD_POR_ROL_Y_ESTADO: AccionesSolicitudPorRolYEstado
 export const ACCIONES_INVITACION_POR_ROL_Y_ESTADO: AccionesInvitacionPorRolYEstado =
   {
     [environment.ROL.PROVEEDOR]: {
-      borrador: [
+      aplicando: [
         "ver-detalle-proveedor",
         "ver-mi-cotizacion",
         "ver-resultado",
@@ -193,14 +193,20 @@ export const ACCIONES_INVITACION_POR_ROL_Y_ESTADO: AccionesInvitacionPorRolYEsta
         "responder",
         "descargar-anexo",
       ],
-      enviada: [
+      vencida: [
+        "ver-detalle-proveedor",
+        "ver-mi-cotizacion",
+        "ver-resultado",
+        "observar",
+        "descargar-anexo",
+      ],
+      "oferta-enviada": [
         "ver-detalle-proveedor",
         "ver-mi-cotizacion",
         "ver-resultado",
         "subsanar",
         "observar",
         "formular-observacion",
-        "actualizar",
         "descargar-anexo",
       ],
       "pendiente-ajuste": [
@@ -213,38 +219,56 @@ export const ACCIONES_INVITACION_POR_ROL_Y_ESTADO: AccionesInvitacionPorRolYEsta
         "actualizar",
         "descargar-anexo",
       ],
-      excluida: [
+      "ajuste-confirmado": [
+        "ver-detalle-proveedor",
+        "ver-mi-cotizacion",
+        "ver-resultado",
+        "subsanar",
+        "observar",
+        "formular-observacion",
+        "descargar-anexo",
+      ],
+      "en-evaluacion": [
+        "ver-detalle-proveedor",
+        "ver-mi-cotizacion",
+        "ver-resultado",
+        "subsanar",
+        "observar",
+        "descargar-anexo",
+      ],
+      "no-adjudicada": [
+        "ver-detalle-proveedor",
+        "ver-mi-cotizacion",
+        "ver-resultado",
+        "observar",
+        "formular-observacion",
+        "descargar-anexo",
+      ],
+      adjudicada: [
+        "ver-detalle-proveedor",
+        "ver-mi-cotizacion",
+        "ver-resultado",
+        "observar",
+        "formular-observacion",
+        "descargar-anexo",
+      ],
+      "no-adjudicada-confirmada": [
         "ver-detalle-proveedor",
         "ver-mi-cotizacion",
         "ver-resultado",
         "observar",
         "descargar-anexo",
       ],
-      aceptada: [
+      "adjudicada-confirmada": [
         "ver-detalle-proveedor",
         "ver-mi-cotizacion",
         "ver-resultado",
         "observar",
         "descargar-anexo",
       ],
-      rechazada: [
+      desconocido: [
         "ver-detalle-proveedor",
         "ver-mi-cotizacion",
-        "ver-resultado",
-        "observar",
-        "descargar-anexo",
-      ],
-      declinada: [
-        "ver-detalle-proveedor",
-        "ver-mi-cotizacion",
-        "ver-resultado",
-        "observar",
-        "descargar-anexo",
-      ],
-      vencida: [
-        "ver-detalle-proveedor",
-        "ver-mi-cotizacion",
-        "ver-resultado",
         "observar",
         "descargar-anexo",
       ],

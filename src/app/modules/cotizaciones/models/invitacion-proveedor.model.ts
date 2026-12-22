@@ -45,6 +45,11 @@ export interface InvitacionProveedor {
   readonly id: string;
   readonly solicitudId: string;
   readonly estado: EstadoPostulacionProveedor;
+  /** Código y etiqueta reales del catálogo EST_POST_COT cuando están disponibles. */
+  readonly estadoCatalogo?: {
+    readonly codigo: string;
+    readonly etiqueta: string;
+  } | null;
   /** Fecha ISO de radicación; ausente mientras la postulación es borrador. */
   readonly fechaRadicacion?: string;
   /** Última respuesta radicada y sus metadatos de versión. */
@@ -192,17 +197,20 @@ export function grupoDeInvitacion(
   estado: EstadoPostulacionProveedor,
 ): Exclude<GrupoFiltroInvitacion, "todas"> {
   switch (estado) {
-    case "borrador":
+    case "aplicando":
       return "por-responder";
     case "pendiente-ajuste":
       return "con-modificaciones";
-    case "enviada":
+    case "oferta-enviada":
+    case "ajuste-confirmado":
+    case "en-evaluacion":
       return "respondidas";
-    case "excluida":
-    case "aceptada":
-    case "rechazada":
-    case "declinada":
     case "vencida":
+    case "no-adjudicada":
+    case "adjudicada":
+    case "no-adjudicada-confirmada":
+    case "adjudicada-confirmada":
+    case "desconocido":
       return "cerradas";
   }
 }
@@ -247,5 +255,9 @@ export function etiquetaTipoCotizacionProveedor(
 export function tienePostulacionRadicada(
   invitacion: InvitacionProveedor,
 ): boolean {
-  return invitacion.estado !== "borrador" && invitacion.estado !== "vencida";
+  return (
+    invitacion.estado !== "aplicando" &&
+    invitacion.estado !== "vencida" &&
+    invitacion.estado !== "desconocido"
+  );
 }
