@@ -29,7 +29,7 @@ describe("OferentesSolicitudMidService", () => {
   it("consulta con el id raíz y correlaciona identidad por ProveedorId", async () => {
     const resultado = firstValueFrom(servicio.listar(42));
     const base = environment.COTIZACIONES_MID_SERVICE.replace(/\/+$/, "");
-    const req = http.expectOne(`${base}/solicitudes-cotizacion/42/oferentes`);
+    const req = http.expectOne(`${base}/solicitudes-cotizacion/oferentes/42`);
     req.flush({
       Success: true,
       Status: "200",
@@ -118,7 +118,7 @@ describe("OferentesSolicitudMidService", () => {
   it("rechaza datos asociados a otra solicitud", async () => {
     const resultado = firstValueFrom(servicio.listar(42));
     const base = environment.COTIZACIONES_MID_SERVICE.replace(/\/+$/, "");
-    http.expectOne(`${base}/solicitudes-cotizacion/42/oferentes`).flush({
+    http.expectOne(`${base}/solicitudes-cotizacion/oferentes/42`).flush({
       Success: true,
       Status: "200",
       Data: {
@@ -136,7 +136,7 @@ describe("OferentesSolicitudMidService", () => {
   it("conserva una respuesta vacía como resultado válido", async () => {
     const resultado = firstValueFrom(servicio.listar(42));
     const base = environment.COTIZACIONES_MID_SERVICE.replace(/\/+$/, "");
-    http.expectOne(`${base}/solicitudes-cotizacion/42/oferentes`).flush({
+    http.expectOne(`${base}/solicitudes-cotizacion/oferentes/42`).flush({
       Success: true,
       Status: "200",
       Data: {
@@ -156,7 +156,7 @@ describe("OferentesSolicitudMidService", () => {
   it("rechaza identidades ausentes o que no corresponden a un proveedor", async () => {
     const resultado = firstValueFrom(servicio.listar(42));
     const base = environment.COTIZACIONES_MID_SERVICE.replace(/\/+$/, "");
-    http.expectOne(`${base}/solicitudes-cotizacion/42/oferentes`).flush({
+    http.expectOne(`${base}/solicitudes-cotizacion/oferentes/42`).flush({
       Success: true,
       Status: "200",
       Data: {
@@ -174,7 +174,7 @@ describe("OferentesSolicitudMidService", () => {
   it("rechaza direcciones no estructuradas y campos nuevos ausentes", async () => {
     const resultado = firstValueFrom(servicio.listar(42));
     const base = environment.COTIZACIONES_MID_SERVICE.replace(/\/+$/, "");
-    http.expectOne(`${base}/solicitudes-cotizacion/42/oferentes`).flush({
+    http.expectOne(`${base}/solicitudes-cotizacion/oferentes/42`).flush({
       Success: true,
       Status: "200",
       Data: {

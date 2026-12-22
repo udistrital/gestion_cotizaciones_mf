@@ -32,7 +32,7 @@ export class OferentesSolicitudMidService {
       const id = this.validarId(solicitudId);
       return this.http
         .get<unknown>(
-          `${urlBaseMid()}/solicitudes-cotizacion/${id}/oferentes`,
+          `${urlBaseMid()}/solicitudes-cotizacion/oferentes/${id}`,
         )
         .pipe(map((respuesta) => this.interpretar(respuesta, id)));
     }).pipe(
