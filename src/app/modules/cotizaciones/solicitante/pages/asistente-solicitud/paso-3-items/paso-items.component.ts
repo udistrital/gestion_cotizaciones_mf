@@ -270,7 +270,7 @@ export class PasoItemsComponent implements OnInit {
       .subscribe((valor) => this.nombreActual.set(String(valor ?? "")));
 
     this.catalogos
-      .obtenerCatalogoParametro("U_COMERCIO")
+      .obtenerCatalogoParametro("UND_MED_COT")
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (opciones) => {

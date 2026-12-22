@@ -52,7 +52,7 @@ export interface ItemSolicitudEntrada extends Pick<
   ItemSolicitud,
   "tipo" | "nombre" | "descripcion" | "cantidad"
 > {
-  /** Id del catálogo U_COMERCIO seleccionado en el formulario. */
+  /** Id del catálogo UND_MED_COT seleccionado en el formulario. */
   readonly unidadId?: number;
 }
 
@@ -200,11 +200,11 @@ export function construirEdicionItemMid(
 /**
  * Convierte un ítem de la respuesta del MID en `ItemSolicitud`.
  *
- * La unidad se muestra con el texto del catálogo `U_COMERCIO`. Si el catálogo
+ * La unidad se muestra con el texto del catálogo `UND_MED_COT`. Si el catálogo
  * no contiene `UnidadMedidaId`, `unidad` queda vacío y `unidadId` conserva el id.
  *
  * @param remoto Ítem tal como lo devuelve el MID.
- * @param unidades Opciones del catálogo `U_COMERCIO` para resolver el nombre.
+ * @param unidades Opciones del catálogo `UND_MED_COT` para resolver el nombre.
  * @throws {ErrorItemMid} Si `TipoBienServicioId` no corresponde a bien ni a servicio.
  */
 export function itemDesdeMid(

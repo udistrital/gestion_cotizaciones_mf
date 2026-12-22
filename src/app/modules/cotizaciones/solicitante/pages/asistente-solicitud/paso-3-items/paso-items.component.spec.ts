@@ -115,7 +115,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
     catalogos = {
       obtenerCatalogoParametro: jest.fn((tipo: string) =>
         of(
-          tipo === "U_COMERCIO"
+          tipo === "UND_MED_COT"
             ? unidades
             : [{ id: 9, codigo: "6201", nombre: "Desarrollo de software" }],
         ),
@@ -967,12 +967,12 @@ describe("PasoItemsComponent · escritura en el MID", () => {
     });
   });
 
-  describe("catálogo U_COMERCIO", () => {
+  describe("catálogo UND_MED_COT", () => {
     it("consume el catálogo directo de Parámetros", async () => {
       montar();
 
       expect(catalogos.obtenerCatalogoParametro).toHaveBeenCalledWith(
-        "U_COMERCIO",
+        "UND_MED_COT",
       );
     });
 
