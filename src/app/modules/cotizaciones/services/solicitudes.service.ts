@@ -1,5 +1,13 @@
-import { Injectable } from "@angular/core";
-import { Observable, of, throwError, delay } from "rxjs";
+import { Injectable, Optional } from "@angular/core";
+import {
+  Observable,
+  delay,
+  from,
+  map,
+  of,
+  switchMap,
+  throwError,
+} from "rxjs";
 import {
   ESTADOS_SOLICITUD,
   EstadoModificacionOrdenador,
@@ -156,6 +164,8 @@ import {
 } from "../models/subsanacion.model";
 import { filtrarSubsanacionProveedor } from "../models/subsanacion-proveedor.model";
 import { DiferenciasSolicitudService } from "./diferencias-solicitud.service";
+import { SolicitudCotizacionMidService } from "./solicitud-cotizacion-mid.service";
+import { UserService } from "src/app/core/services/user.service";
 import { textoPlanoDesdeHtml } from "src/app/shared/utils/texto-plano";
 import {
   MIN_CARACTERES_JUSTIFICACION,
@@ -4932,7 +4942,13 @@ export class SolicitudesServiceMock extends SolicitudesService {
   /** Periodos de subsanación por solicitud, del más antiguo al más reciente. */
   private readonly subsanaciones = new Map<string, readonly Subsanacion[]>();
 
-  constructor(private readonly diferencias: DiferenciasSolicitudService) {
+  constructor(
+    private readonly diferencias: DiferenciasSolicitudService,
+    @Optional()
+    private readonly mid?: SolicitudCotizacionMidService,
+    @Optional()
+    private readonly usuario?: UserService,
+  ) {
     super();
     for (const [solicitudId, periodos] of Object.entries(SUBSANACIONES_MOCK)) {
       this.subsanaciones.set(solicitudId, periodos);
@@ -6905,6 +6921,48 @@ export class SolicitudesServiceMock extends SolicitudesService {
       return throwError(
         () => new Error("La solicitud ya no existe en el expediente."),
       ).pipe(delay(retardo));
+    }
+    if (
+      actual.mid &&
+      actual.mid.solicitudId > 0 &&
+      this.mid &&
+      this.usuario
+    ) {
+      if (actual.estado === "modificando-solicitud") {
+        return of(this.construirDetalle(actual)).pipe(delay(retardo));
+      }
+      return from(this.usuario.getPersonaId()).pipe(
+        switchMap((usuarioId) => {
+          if (
+            !Number.isSafeInteger(usuarioId) ||
+            usuarioId <= 0
+          ) {
+            return throwError(
+              () => new Error("Usuario no disponible."),
+            );
+          }
+          return this.mid!.modificar(actual.mid!.solicitudId, {
+            UsuarioCreacionId: usuarioId,
+          });
+        }),
+        map((respuesta) => {
+          const actualizada: Solicitud = {
+            ...actual,
+            id: String(respuesta.Id),
+            estado: "modificando-solicitud",
+            estadoModificacionOrigen: actual.estado,
+            solicitudId: respuesta.SolicitudId,
+            versionId: respuesta.Id,
+            origenMid: true,
+            mid: {
+              versionId: respuesta.Id,
+              solicitudId: respuesta.SolicitudId,
+            },
+          };
+          this.filasEditadas.set(String(respuesta.Id), actualizada);
+          return this.construirDetalle(actualizada);
+        }),
+      );
     }
     if (actual.estado === "modificando-solicitud") {
       return of(this.construirDetalle(actual)).pipe(delay(retardo));

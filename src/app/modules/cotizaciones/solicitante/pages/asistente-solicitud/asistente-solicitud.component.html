@@ -75,6 +75,7 @@
         <paso-items
           [form]="itemsForm"
           [versionId]="versionId()"
+          [modoEdicion]="modoEdicion"
           (itemsCambiados)="alCambiarItems()"
         ></paso-items>
       } @else if (pasoActual === 4) {

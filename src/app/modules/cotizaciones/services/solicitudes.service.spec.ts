@@ -1,5 +1,7 @@
-import { firstValueFrom } from "rxjs";
+import { firstValueFrom, of, throwError } from "rxjs";
 import { EstadoSolicitud } from "src/app/core/constants/estados-solicitud.const";
+import { SolicitudCotizacionMidError, SolicitudCotizacionMidService } from "./solicitud-cotizacion-mid.service";
+import { UserService } from "src/app/core/services/user.service";
 import { DiferenciasSolicitudService } from "./diferencias-solicitud.service";
 import {
   SolicitudesServiceMock,
@@ -13,8 +15,15 @@ const JUSTIFICACION_DECISION =
 describe("SolicitudesServiceMock · ciclo de estados actualizado", () => {
   const urlOriginal = window.location.href;
 
-  function crearServicio(): SolicitudesServiceMock {
-    return new SolicitudesServiceMock(new DiferenciasSolicitudService());
+  function crearServicio(
+    mid?: SolicitudCotizacionMidService,
+    usuario?: UserService,
+  ): SolicitudesServiceMock {
+    return new SolicitudesServiceMock(
+      new DiferenciasSolicitudService(),
+      mid,
+      usuario,
+    );
   }
 
   beforeEach(() => {
@@ -23,6 +32,89 @@ describe("SolicitudesServiceMock · ciclo de estados actualizado", () => {
 
   afterEach(() => {
     window.history.replaceState({}, "", urlOriginal);
+  });
+
+  it("abre una modificación real y conserva Data.Id como mid.versionId", async () => {
+    const mid = {
+      modificar: jest.fn(() =>
+        of({
+          Id: 391,
+          SolicitudId: 1588,
+          VersionId: 391,
+          EstadoId: 8194,
+          Estado: "BORRADOR_COT",
+        }),
+      ),
+    } as unknown as SolicitudCotizacionMidService;
+    const usuario = {
+      getPersonaId: jest.fn(() => Promise.resolve(6635)),
+    } as unknown as UserService;
+    const servicio = crearServicio(mid, usuario);
+    const base = await firstValueFrom(servicio.obtenerPorId("SOL-2026-0044"));
+    servicio.registrarBorradorCreado({
+      ...base!,
+      id: "388",
+      estado: "enviada-proveedores",
+      mid: { versionId: 388, solicitudId: 1588 },
+    });
+
+    const iniciada = await firstValueFrom(
+      servicio.iniciarEdicionRestringida("388"),
+    );
+
+    expect(mid.modificar).toHaveBeenCalledWith(1588, {
+      UsuarioCreacionId: 6635,
+    });
+    expect(iniciada.id).toBe("391");
+    expect(iniciada.mid).toEqual({
+      versionId: 391,
+      solicitudId: 1588,
+    });
+  });
+
+  it("no cambia la fila ni navega cuando la modificación responde 409 o 502", async () => {
+    for (const status of [409, 502]) {
+      const mid = {
+        modificar: jest.fn(() =>
+          throwError(
+            () =>
+              new SolicitudCotizacionMidError(
+                status === 409
+                  ? "Ya existe una modificación abierta"
+                  : "No fue posible completar la apertura",
+                status,
+              ),
+          ),
+        ),
+      } as unknown as SolicitudCotizacionMidService;
+      const usuario = {
+        getPersonaId: jest.fn(() => Promise.resolve(6635)),
+      } as unknown as UserService;
+      const servicio = crearServicio(mid, usuario);
+      const base = await firstValueFrom(
+        servicio.obtenerPorId("SOL-2026-0044"),
+      );
+      servicio.registrarBorradorCreado({
+        ...base!,
+        id: "388",
+        estado: "enviada-proveedores",
+        mid: { versionId: 388, solicitudId: 1588 },
+      });
+
+      await expect(
+        firstValueFrom(servicio.iniciarEdicionRestringida("388")),
+      ).rejects.toMatchObject({
+        status,
+      });
+      const conservada = await firstValueFrom(
+        servicio.obtenerPorId("388"),
+      );
+      expect(conservada?.estado).toBe("enviada-proveedores");
+      expect(conservada?.mid).toEqual({
+        versionId: 388,
+        solicitudId: 1588,
+      });
+    }
   });
 
   it("traduce cada estado relevante del catálogo en sus semillas", async () => {

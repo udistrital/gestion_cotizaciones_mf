@@ -69,6 +69,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       versionId?: number | null;
       registros?: ItemSolicitud[];
       modo?: string;
+      modoEdicion?: "restringida" | "completa" | null;
     } = {},
   ): void {
     form = new FormGroup({
@@ -79,6 +80,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
     });
     fixture = TestBed.createComponent(PasoItemsComponent);
     componente = fixture.componentInstance;
+    componente.modoEdicion = opciones.modoEdicion ?? null;
     componente.form = form;
     componente.versionId =
       opciones.versionId === undefined ? VERSION_ID : opciones.versionId;
@@ -139,6 +141,17 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       ],
       schemas: [NO_ERRORS_SCHEMA],
     });
+  });
+
+  it("oculta el cargue masivo en modo restringido y lo vuelve individual", () => {
+    montar({ modo: "masivo", modoEdicion: "restringida" });
+
+    expect(form.get("modo")?.value).toBe("individual");
+    expect(fixture.nativeElement.querySelector(".modos")).toBeNull();
+    expect(fixture.nativeElement.querySelector(".panel-masivo")).toBeNull();
+
+    montar({ modo: "individual", modoEdicion: "completa" });
+    expect(fixture.nativeElement.querySelector(".modos")).not.toBeNull();
   });
 
   describe("al entrar al paso con versión", () => {

@@ -15,6 +15,7 @@ import {
   SolicitudCotizacionListadoData,
   SolicitudCotizacionListadoFiltros,
   SolicitudCotizacionListadoItem,
+  SolicitudCotizacionModificacion,
 } from "../models/solicitud-cotizacion-mid.model";
 import type { SolicitudCotizacionDetalleData } from "../models/solicitud-cotizacion-detalle.model";
 
@@ -88,6 +89,37 @@ export class SolicitudCotizacionMidService {
         .put<unknown>(`${this.urlBase()}/solicitud/${id}`, payload)
         .pipe(map((respuesta) => this.interpretar(respuesta))),
     ).pipe(catchError((error: unknown) => throwError(() => this.traducir(error))));
+  }
+
+  /**
+   * Abre una modificación real a partir del maestro de la solicitud.
+   *
+   * @param idMst Identificador `mst_solicitud_cotizacion.id`.
+   * @param payload Auditoría con el tercero identificado en la sesión.
+   * @returns Nueva versión de modificación devuelta por el MID.
+   */
+  modificar(
+    idMst: number,
+    payload: SolicitudCotizacionModificacion,
+  ): Observable<SolicitudCotizacionData> {
+    const id = this.validarId(idMst, "Id del maestro");
+    return defer(() =>
+      this.http
+        .post<unknown>(
+          `${this.urlBase()}/solicitud/modificar/${id}`,
+          payload,
+        )
+        .pipe(map((respuesta) => this.interpretar(respuesta))),
+    ).pipe(
+      catchError((error: unknown) =>
+        throwError(() =>
+          this.traducir(
+            error,
+            "No fue posible iniciar la modificación de la solicitud.",
+          ),
+        ),
+      ),
+    );
   }
 
   /**

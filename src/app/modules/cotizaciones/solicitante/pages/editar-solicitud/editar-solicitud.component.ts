@@ -1,7 +1,7 @@
 import { Component, DestroyRef, OnInit, inject, signal } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router } from "@angular/router";
-import { catchError, forkJoin, from, map, of, switchMap } from "rxjs";
+import { catchError, forkJoin, from, map, of, switchMap, throwError } from "rxjs";
 import { AlertService } from "src/app/shared/services/alert.service";
 import { UserService } from "src/app/core/services/user.service";
 import { PermisosSolicitudService } from "src/app/core/services/permisos-solicitud.service";
@@ -201,7 +201,12 @@ export class EditarSolicitudComponent implements OnInit {
       return;
     }
 
-    const modo = this.reglas.modoEdicion(solicitud.estado);
+    const rutaModificacion =
+      this.ruta.snapshot.routeConfig?.path?.includes("solicitar-modificacion") ??
+      false;
+    const modo = rutaModificacion
+      ? "restringida"
+      : this.reglas.modoEdicion(solicitud.estado);
     if (!modo) {
       this.tituloBloqueo.set("Esta solicitud ya fue procesada");
       this.motivoBloqueo.set(this.reglas.motivoBloqueo(solicitud.estado));
@@ -209,12 +214,56 @@ export class EditarSolicitudComponent implements OnInit {
       return;
     }
 
-    if (solicitud.origenMid && modo === "restringida") {
-      this.tituloBloqueo.set("Modificación aún no disponible");
-      this.motivoBloqueo.set(
-        "La modificación de solicitudes ya enviadas con persistencia real se habilitará en una entrega posterior.",
-      );
-      this.vista.set("bloqueada");
+    if (
+      solicitud.origenMid &&
+      modo === "restringida" &&
+      solicitud.estado !== "borrador"
+    ) {
+      const idMst = solicitud.solicitudId ?? solicitud.mid?.solicitudId;
+      if (!idMst || !Number.isSafeInteger(idMst) || idMst <= 0) {
+        this.mensajeError.set(
+          "No fue posible identificar la solicitud que debe modificarse.",
+        );
+        this.vista.set("error");
+        return;
+      }
+
+      this.vista.set("cargando");
+      from(this.usuario.getPersonaId())
+        .pipe(
+          switchMap((usuarioId) => {
+            if (
+              !Number.isSafeInteger(usuarioId) ||
+              usuarioId <= 0
+            ) {
+              return throwError(() => new Error("Usuario no disponible."));
+            }
+            return this.mid.modificar(idMst, {
+              UsuarioCreacionId: usuarioId,
+            });
+          }),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe({
+          next: (respuesta) => {
+            void this.router.navigate([
+              "/gestion-cotizaciones",
+              "cotizaciones",
+              "solicitudes",
+              String(respuesta.Id),
+              "solicitar-modificacion",
+            ], { replaceUrl: true });
+            this.cargarSolicitudMid(respuesta.Id);
+          },
+          error: (error: unknown) => {
+            this.mensajeError.set(
+              error instanceof Error
+                ? error.message
+                : "No fue posible iniciar la modificación. Intente nuevamente.",
+            );
+            this.vista.set("error");
+          },
+        });
       return;
     }
 
