@@ -6,6 +6,7 @@ import {
 import { TestBed } from "@angular/core/testing";
 import { firstValueFrom } from "rxjs";
 import { environment } from "src/environments/environment";
+import { SolicitudCotizacionMidError } from "./solicitud-cotizacion-mid.service";
 import { OferentesSolicitudMidService } from "./oferentes-solicitud-mid.service";
 
 describe("OferentesSolicitudMidService", () => {
@@ -150,6 +151,28 @@ describe("OferentesSolicitudMidService", () => {
       SolicitudId: 42,
       Proveedores: [],
       IdentidadProveedores: [],
+    });
+  });
+
+  it("conserva el tipo y status 404 cuando la solicitud no existe", async () => {
+    const resultado = firstValueFrom(servicio.listar(42));
+    const base = environment.COTIZACIONES_MID_SERVICE.replace(/\/+$/, "");
+    http.expectOne(`${base}/solicitudes-cotizacion/oferentes/42`).flush(
+      {
+        Success: false,
+        Status: "404",
+        Message: "La solicitud de cotización no existe",
+        Data: null,
+      },
+      { status: 404, statusText: "Not Found" },
+    );
+
+    const error = await resultado.catch((valor: unknown) => valor);
+
+    expect(error).toBeInstanceOf(SolicitudCotizacionMidError);
+    expect(error).toMatchObject({
+      status: 404,
+      message: "La solicitud de cotización no existe",
     });
   });
 

@@ -5,7 +5,7 @@ import {
   convertToParamMap,
   Router,
 } from "@angular/router";
-import { BehaviorSubject, NEVER, Subject } from "rxjs";
+import { BehaviorSubject, NEVER, Subject, of, throwError } from "rxjs";
 import { PermisosSolicitudService } from "src/app/core/services/permisos-solicitud.service";
 import { AlertService } from "src/app/shared/services/alert.service";
 import type { ResultadoTableroOferentes } from "../../../models/oferente.model";
@@ -13,11 +13,13 @@ import type { SolicitudDetalle } from "../../../models/solicitud.model";
 import type { ResultadoResolverSolicitud } from "../../../resolvers/solicitud.resolver";
 import { OferentesSolicitudMidService } from "../../../services/oferentes-solicitud-mid.service";
 import { OferentesService } from "../../../services/oferentes.service";
+import { SolicitudCotizacionMidError } from "../../../services/solicitud-cotizacion-mid.service";
 import { TableroOferentesComponent } from "./tablero-oferentes.component";
 
 function solicitudDePrueba(
   id: string,
   origenMid = false,
+  solicitudId = Number(id),
 ): SolicitudDetalle {
   return {
     id,
@@ -30,7 +32,7 @@ function solicitudDePrueba(
     tipoCotizacion: "BIEN",
     estado: "enviada-proveedores",
     origenMid,
-    solicitudId: origenMid ? Number(id) : 0,
+    solicitudId: origenMid ? solicitudId : 0,
     cotizacionesRecibidas: 0,
     general: {
       responsable: {
@@ -73,7 +75,17 @@ function montarTableroConRuta(
     ReturnType<OferentesService["listar"]>,
     Parameters<OferentesService["listar"]>
   >,
+  listarMid?: jest.Mock<
+    ReturnType<OferentesSolicitudMidService["listar"]>,
+    Parameters<OferentesSolicitudMidService["listar"]>
+  >,
 ) {
+  const listarSolicitudMid =
+    listarMid ??
+    jest.fn<
+      ReturnType<OferentesSolicitudMidService["listar"]>,
+      Parameters<OferentesSolicitudMidService["listar"]>
+    >(() => NEVER);
   const parametrosRuta = new BehaviorSubject(convertToParamMap({ id }));
   const datosRuta = new BehaviorSubject<{
     solicitud: ResultadoResolverSolicitud;
@@ -92,7 +104,10 @@ function montarTableroConRuta(
       },
       { provide: Router, useValue: {} },
       { provide: OferentesService, useValue: { listar } },
-      { provide: OferentesSolicitudMidService, useValue: {} },
+      {
+        provide: OferentesSolicitudMidService,
+        useValue: { listar: listarSolicitudMid },
+      },
       {
         provide: PermisosSolicitudService,
         useValue: {
@@ -106,7 +121,7 @@ function montarTableroConRuta(
   });
 
   const fixture = TestBed.createComponent(TableroOferentesComponent);
-  fixture.componentInstance.ngOnInit();
+  fixture.detectChanges();
   return {
     fixture,
     componente: fixture.componentInstance,
@@ -131,6 +146,126 @@ function resultadoTablero(total: number): ResultadoTableroOferentes {
 }
 
 describe("TableroOferentesComponent — identidad MID", () => {
+  it("consulta con el ID raíz, presenta las identidades y no usa el servicio mock", () => {
+    const listar = jest.fn<
+      ReturnType<OferentesService["listar"]>,
+      Parameters<OferentesService["listar"]>
+    >(() => NEVER);
+    const listarMid = jest.fn<
+      ReturnType<OferentesSolicitudMidService["listar"]>,
+      Parameters<OferentesSolicitudMidService["listar"]>
+    >(() =>
+      of({
+        SolicitudId: 42,
+        Proveedores: [7],
+        IdentidadProveedores: [
+          {
+            ProveedorId: 7,
+            Documento: {
+              Estado: "disponible",
+              Numero: "900700",
+              DigitoVerificacion: 7,
+            },
+            NombreCompleto: {
+              Estado: "disponible",
+              Valor: "Persona Siete",
+            },
+            TipoPersona: { Estado: "disponible", Valor: "natural" },
+            DireccionRegistrada: {
+              Estado: "disponible",
+              Valor: { Direccion: "Calle 1 # 2-3" },
+            },
+            CorreoNotificaciones: {
+              Estado: "disponible",
+              Valor: "persona@example.org",
+            },
+          },
+        ],
+      }),
+    );
+    const contexto = montarTableroConRuta(
+      "99",
+      solicitudDePrueba("99", true, 42),
+      listar,
+      listarMid,
+    );
+
+    expect(listarMid).toHaveBeenCalledWith(42);
+    expect(listar).not.toHaveBeenCalled();
+    expect(contexto.componente.vista()).toBe("listo");
+    expect(contexto.componente.identidadesProveedores()).toHaveLength(1);
+
+    const texto = contexto.fixture.nativeElement.textContent as string;
+    expect(texto).toContain("Persona Siete");
+    expect(texto).toContain("Calle 1 # 2-3");
+    expect(texto).toContain("persona@example.org");
+  });
+
+  it("presenta el estado vacío del MID sin consultar el servicio mock", () => {
+    const listar = jest.fn<
+      ReturnType<OferentesService["listar"]>,
+      Parameters<OferentesService["listar"]>
+    >(() => NEVER);
+    const listarMid = jest.fn<
+      ReturnType<OferentesSolicitudMidService["listar"]>,
+      Parameters<OferentesSolicitudMidService["listar"]>
+    >(() =>
+      of({
+        SolicitudId: 42,
+        Proveedores: [],
+        IdentidadProveedores: [],
+      }),
+    );
+    const contexto = montarTableroConRuta(
+      "99",
+      solicitudDePrueba("99", true, 42),
+      listar,
+      listarMid,
+    );
+
+    expect(listarMid).toHaveBeenCalledWith(42);
+    expect(listar).not.toHaveBeenCalled();
+    expect(contexto.componente.vista()).toBe("sin-oferentes");
+    expect(contexto.fixture.nativeElement.textContent).toContain(
+      "No hay proveedores asociados",
+    );
+  });
+
+  it("presenta el error 404 del MID y no lo convierte en estado vacío", () => {
+    const listar = jest.fn<
+      ReturnType<OferentesService["listar"]>,
+      Parameters<OferentesService["listar"]>
+    >(() => NEVER);
+    const listarMid = jest.fn<
+      ReturnType<OferentesSolicitudMidService["listar"]>,
+      Parameters<OferentesSolicitudMidService["listar"]>
+    >(() =>
+      throwError(
+        () =>
+          new SolicitudCotizacionMidError(
+            "La solicitud de cotización no existe",
+            404,
+          ),
+      ),
+    );
+    const contexto = montarTableroConRuta(
+      "99",
+      solicitudDePrueba("99", true, 42),
+      listar,
+      listarMid,
+    );
+
+    expect(listarMid).toHaveBeenCalledWith(42);
+    expect(listar).not.toHaveBeenCalled();
+    expect(contexto.componente.vista()).toBe("error");
+    expect(contexto.componente.mensajeError()).toBe(
+      "La solicitud de cotización no existe",
+    );
+    expect(contexto.fixture.nativeElement.textContent).toContain(
+      "No pudimos consultar los proveedores asociados",
+    );
+  });
+
   it("muestra dirección, correo y estados de disponibilidad en la tabla real", () => {
     TestBed.configureTestingModule({
       declarations: [TableroOferentesComponent],
