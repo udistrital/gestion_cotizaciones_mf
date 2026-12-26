@@ -204,9 +204,6 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
    */
   @Output() guardarEdicion = new EventEmitter<string>();
 
-  /** Pide al asistente confirmar el descarte de los cambios. */
-  @Output() descartarEdicion = new EventEmitter<void>();
-
   /**
    * Notifica el cambio de vista del paso (revisión ↔ éxito).
    *
@@ -489,14 +486,6 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
           this.guardarEdicion.emit(this.justificacionTexto);
         }
       });
-  }
-
-  /** Pide confirmar el descarte de los cambios de la edición. */
-  descartar(): void {
-    if (this.guardando) {
-      return;
-    }
-    this.descartarEdicion.emit();
   }
 
   /** Resumen institucional que alimenta el modal y la vista de éxito. */

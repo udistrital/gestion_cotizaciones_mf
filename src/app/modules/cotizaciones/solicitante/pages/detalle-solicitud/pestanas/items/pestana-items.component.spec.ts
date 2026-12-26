@@ -1,61 +1,51 @@
 import { NO_ERRORS_SCHEMA } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
-import { Subject, of, throwError } from "rxjs";
-import { ItemSolicitudMidRespuesta } from "src/app/modules/cotizaciones/models/items-mid.mapper";
+import { ItemSolicitud } from "src/app/modules/cotizaciones/models/items.model";
 import { SolicitudDetalle } from "src/app/modules/cotizaciones/models/solicitud.model";
-import { RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
 import { HtmlSeguroPipe } from "src/app/shared/pipes/html-seguro.pipe";
-import { SolicitudItemsMidService } from "src/app/modules/cotizaciones/services/solicitud-items-mid.service";
-import { SolicitudCotizacionMidError } from "src/app/modules/cotizaciones/services/solicitud-cotizacion-mid.service";
 import { AlertService } from "src/app/shared/services/alert.service";
 import { SolicitudDetalleStore } from "../../solicitud-detalle.store";
 import { PestanaItemsComponent } from "./pestana-items.component";
 
-/**
- * Pruebas de la pestaña "Ítems" del detalle. Los ítems llegan del MID con el
- * `hist_mst_id` de la versión que guarda la solicitud. La solicitud se arma solo
- * con los campos que lee la pestaña.
- */
-describe("PestanaItemsComponent · carga desde el MID", () => {
-  const HIST_MST_ID = 7;
-
-  const remotos: ItemSolicitudMidRespuesta[] = [
+describe("PestanaItemsComponent · detalle desde el MID", () => {
+  const items: readonly ItemSolicitud[] = [
     {
-      Id: 501,
-      DetSolicitudCotizacionId: 1,
-      Nombre: "Monitor 27 IPS",
-      Descripcion: "Panel UHD 4K HDMI DP",
-      TipoBienServicioId: 8213,
-      UnidadMedidaId: 77,
-      Cantidad: 12.5,
+      id: "501",
+      tipo: "bien",
+      nombre: "Monitor 27 IPS",
+      descripcion: "Panel UHD 4K HDMI DP",
+      unidad: "Unidad",
+      unidadId: 77,
+      cantidad: 12.5,
     },
     {
-      Id: 502,
-      DetSolicitudCotizacionId: 2,
-      Nombre: "Mantenimiento preventivo",
-      Descripcion: "Calibración anual de redes",
-      TipoBienServicioId: 8214,
-      UnidadMedidaId: 77,
-      Cantidad: 1,
+      id: "502",
+      tipo: "servicio",
+      nombre: "Mantenimiento preventivo",
+      descripcion: "Calibración anual de redes",
+      unidad: "Unidad",
+      unidadId: 77,
+      cantidad: 1,
     },
   ];
-
-  const catalogoUnidades = [{ id: 77, codigo: "UND", nombre: "Unidad" }];
 
   let fixture: ComponentFixture<PestanaItemsComponent>;
   let componente: PestanaItemsComponent;
   let store: SolicitudDetalleStore;
-  let midItems: { listar: jest.Mock };
-  let catalogos: { obtenerCatalogoParametro: jest.Mock };
   let alerta: { showAlert: jest.Mock };
 
-  function solicitud(mid?: { versionId: number; solicitudId: number }) {
+  function solicitud(
+    itemsDetalle: readonly ItemSolicitud[] = items,
+  ): SolicitudDetalle {
     return {
-      id: "SOL-2026-1007",
+      id: "7",
+      versionId: 7,
+      solicitudId: 3,
+      origenMid: true,
       estado: "borrador",
-      mid,
-      itemsDetalle: null,
-      items: [],
+      mid: { versionId: 7, solicitudId: 3 },
+      itemsDetalle: { unidadEjecutora: "Rectoría", codigoDependencia: "1", sede: "No disponible" },
+      items: itemsDetalle,
     } as unknown as SolicitudDetalle;
   }
 
@@ -68,86 +58,48 @@ describe("PestanaItemsComponent · carga desde el MID", () => {
 
   beforeEach(() => {
     store = new SolicitudDetalleStore();
-    midItems = { listar: jest.fn(() => of(remotos)) };
-    catalogos = {
-      obtenerCatalogoParametro: jest.fn(() => of(catalogoUnidades)),
-    };
     alerta = { showAlert: jest.fn() };
 
     TestBed.configureTestingModule({
       declarations: [PestanaItemsComponent, HtmlSeguroPipe],
       providers: [
         { provide: SolicitudDetalleStore, useValue: store },
-        { provide: SolicitudItemsMidService, useValue: midItems },
-        {
-          provide: RegistroPersonaJuridicaCatalogosService,
-          useValue: catalogos,
-        },
         { provide: AlertService, useValue: alerta },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     });
   });
 
-  it("carga los ítems de la versión con el hist_mst_id de la solicitud", () => {
-    montar(solicitud({ versionId: HIST_MST_ID, solicitudId: 3 }));
+  it("muestra los ítems reales que entrega el detalle del MID", () => {
+    montar(solicitud());
 
-    expect(midItems.listar).toHaveBeenCalledWith(HIST_MST_ID);
     expect(componente.items().map((item) => item.id)).toEqual(["501", "502"]);
-    expect(componente.items()[0]).toMatchObject({
-      tipo: "bien",
-      nombre: "Monitor 27 IPS",
-      unidad: "Unidad",
-      unidadId: 77,
-      cantidad: 12.5,
+    expect(componente.resumen()).toMatchObject({
+      totalItems: 2,
+      bienes: 1,
+      servicios: 1,
+      tipo: "mixta",
     });
-    expect(componente.items()[1].tipo).toBe("servicio");
   });
 
-  it("muestra el estado vacío sin llamar al MID cuando la solicitud no tiene hist_mst_id", () => {
-    montar(solicitud(undefined));
-
-    expect(midItems.listar).not.toHaveBeenCalled();
-    expect(componente.items()).toEqual([]);
-    expect(fixture.nativeElement.textContent).toContain(
-      "Sin ítems registrados",
-    );
-  });
-
-  it("muestra el error de carga cuando el MID responde 502", () => {
-    midItems.listar.mockReturnValue(
-      throwError(
-        () => new SolicitudCotizacionMidError("Dependencia caída", 502),
-      ),
-    );
-
-    montar(solicitud({ versionId: HIST_MST_ID, solicitudId: 3 }));
+  it("muestra el estado vacío cuando la solicitud no tiene ítems registrados", () => {
+    montar(solicitud([]));
 
     expect(componente.items()).toEqual([]);
-    expect(componente.errorCarga()).toContain(
-      "No fue posible cargar los ítems",
-    );
-    expect(fixture.nativeElement.textContent).toContain(
-      "No fue posible cargar los ítems",
-    );
+    expect(fixture.nativeElement.textContent).toContain("Sin ítems registrados");
   });
 
-  it("conserva el filtro, la búsqueda y la página activa al llegar la respuesta", () => {
-    const respuesta = new Subject<ItemSolicitudMidRespuesta[]>();
-    midItems.listar.mockReturnValue(respuesta.asObservable());
+  it("conserva el filtro, la búsqueda y la página activa", () => {
     const lote = Array.from({ length: 7 }, (_, indice) => ({
-      ...remotos[0],
-      Id: 600 + indice,
-      Nombre: `Ítem ${indice + 1}`,
+      ...items[0],
+      id: String(600 + indice),
+      nombre: `Ítem ${indice + 1}`,
     }));
-
-    montar(solicitud({ versionId: HIST_MST_ID, solicitudId: 3 }));
+    montar(solicitud(lote));
     componente.filtro.set("ítem");
     componente.porPagina.set(5);
     componente.pagina.set(2);
-
-    respuesta.next(lote);
-    respuesta.complete();
+    fixture.detectChanges();
 
     expect(componente.filtro()).toBe("ítem");
     expect(componente.pagina()).toBe(2);

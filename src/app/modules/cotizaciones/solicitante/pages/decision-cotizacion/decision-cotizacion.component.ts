@@ -58,6 +58,8 @@ type OrigenDecision = "comparador" | "oferentes";
 /** Estados en los que se puede enviar la decisión a validación. */
 const ESTADOS_CON_ENVIO = [
   "enviada-proveedores",
+  "modificando-solicitud",
+  "modificacion-rechazada",
   "enviada-con-modificaciones",
   "en-evaluacion",
   "desierta",
@@ -151,7 +153,11 @@ export class DecisionCotizacionComponent implements OnInit {
       return "rechazada";
     }
     const estado = this.solicitud()?.estado;
-    if (estado === "adjudicada") {
+    if (
+      estado === "adjudicada" ||
+      estado === "observaciones-adjudicacion" ||
+      estado === "adjudicacion-confirmada"
+    ) {
       return "aprobada";
     }
     if (estado === "desierta") {
@@ -319,7 +325,9 @@ export class DecisionCotizacionComponent implements OnInit {
 
           const fase =
             decision?.fase ??
-            (solicitud.estado === "adjudicada"
+            (solicitud.estado === "adjudicada" ||
+            solicitud.estado === "observaciones-adjudicacion" ||
+            solicitud.estado === "adjudicacion-confirmada"
               ? "aprobada"
               : solicitud.estado === "desierta"
                 ? "rechazada"

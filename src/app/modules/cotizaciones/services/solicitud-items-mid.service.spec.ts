@@ -11,7 +11,10 @@ import {
   construirEdicionItemMid,
 } from "../models/items-mid.mapper";
 import { SolicitudCotizacionMidError } from "./solicitud-cotizacion-mid.service";
-import { SolicitudItemsMidService } from "./solicitud-items-mid.service";
+import {
+  CargueMasivoError,
+  SolicitudItemsMidService,
+} from "./solicitud-items-mid.service";
 
 describe("SolicitudItemsMidService", () => {
   let service: SolicitudItemsMidService;
@@ -56,11 +59,11 @@ describe("SolicitudItemsMidService", () => {
   afterEach(() => http.verify());
 
   describe("listar", () => {
-    it("consulta GET /solicitud/{id}/detalle y devuelve Data", () => {
+    it("consulta GET /solicitud/detalle/{id} y devuelve Data", () => {
       let resultado: ItemSolicitudMidRespuesta[] | undefined;
       service.listar(7).subscribe((items) => (resultado = items));
 
-      const request = http.expectOne(`${baseUrl}/solicitud/7/detalle`);
+      const request = http.expectOne(`${baseUrl}/solicitud/detalle/7`);
       expect(request.request.method).toBe("GET");
       request.flush({
         Success: true,
@@ -77,7 +80,7 @@ describe("SolicitudItemsMidService", () => {
       service.listar(7).subscribe((items) => (resultado = items));
 
       http
-        .expectOne(`${baseUrl}/solicitud/7/detalle`)
+        .expectOne(`${baseUrl}/solicitud/detalle/7`)
         .flush({ Success: true, Status: "200", Message: "", Data: null });
 
       expect(resultado).toEqual([]);
@@ -89,7 +92,7 @@ describe("SolicitudItemsMidService", () => {
         error: (e: SolicitudCotizacionMidError) => (error = e),
       });
 
-      http.expectOne(`${baseUrl}/solicitud/7/detalle`).flush({
+      http.expectOne(`${baseUrl}/solicitud/detalle/7`).flush({
         Success: false,
         Status: "500",
         Message: "Fallo interno",
@@ -106,7 +109,7 @@ describe("SolicitudItemsMidService", () => {
         error: (e: SolicitudCotizacionMidError) => (error = e),
       });
 
-      http.expectOne(`${baseUrl}/solicitud/7/detalle`).flush({
+      http.expectOne(`${baseUrl}/solicitud/detalle/7`).flush({
         Success: true,
         Status: "200",
         Message: "",
@@ -119,11 +122,11 @@ describe("SolicitudItemsMidService", () => {
   });
 
   describe("registrar", () => {
-    it("envía POST /solicitud/{id}/detalle con el cuerpo del contrato y devuelve el ítem creado", () => {
+    it("envía POST /solicitud/detalle/{id} con el cuerpo del contrato y devuelve el ítem creado", () => {
       let resultado: ItemSolicitudMidRespuesta | undefined;
       service.registrar(7, creacion).subscribe((item) => (resultado = item));
 
-      const request = http.expectOne(`${baseUrl}/solicitud/7/detalle`);
+      const request = http.expectOne(`${baseUrl}/solicitud/detalle/7`);
       expect(request.request.method).toBe("POST");
       expect(request.request.body).toEqual(creacion);
       request.flush(
@@ -140,7 +143,7 @@ describe("SolicitudItemsMidService", () => {
         error: (e: SolicitudCotizacionMidError) => (error = e),
       });
 
-      http.expectOne(`${baseUrl}/solicitud/7/detalle`).flush(
+      http.expectOne(`${baseUrl}/solicitud/detalle/7`).flush(
         {
           Success: false,
           Status: "400",
@@ -160,7 +163,7 @@ describe("SolicitudItemsMidService", () => {
         error: (e: SolicitudCotizacionMidError) => (error = e),
       });
 
-      http.expectOne(`${baseUrl}/solicitud/7/detalle`).flush(
+      http.expectOne(`${baseUrl}/solicitud/detalle/7`).flush(
         {
           Success: false,
           Status: "409",
@@ -180,7 +183,7 @@ describe("SolicitudItemsMidService", () => {
         error: (e: SolicitudCotizacionMidError) => (error = e),
       });
 
-      http.expectOne(`${baseUrl}/solicitud/7/detalle`).flush(
+      http.expectOne(`${baseUrl}/solicitud/detalle/7`).flush(
         {
           Success: false,
           Status: "502",
@@ -200,7 +203,7 @@ describe("SolicitudItemsMidService", () => {
       });
 
       http
-        .expectOne(`${baseUrl}/solicitud/7/detalle`)
+        .expectOne(`${baseUrl}/solicitud/detalle/7`)
         .error(new ProgressEvent("error"));
 
       expect(error?.status).toBe(0);
@@ -223,7 +226,7 @@ describe("SolicitudItemsMidService", () => {
       let resultado: ItemSolicitudMidRespuesta | undefined;
       service.editar(7, 501, cuerpo).subscribe((item) => (resultado = item));
 
-      const request = http.expectOne(`${baseUrl}/solicitud/7/detalle/501`);
+      const request = http.expectOne(`${baseUrl}/solicitud/detalle/7/501`);
       expect(request.request.method).toBe("PUT");
       expect(request.request.body).not.toHaveProperty(
         "DetSolicitudCotizacionId",
@@ -254,7 +257,7 @@ describe("SolicitudItemsMidService", () => {
         })
         .subscribe({ error: (e: SolicitudCotizacionMidError) => (error = e) });
 
-      http.expectOne(`${baseUrl}/solicitud/7/detalle/501`).flush(
+      http.expectOne(`${baseUrl}/solicitud/detalle/7/501`).flush(
         {
           Success: false,
           Status: "404",
@@ -281,7 +284,7 @@ describe("SolicitudItemsMidService", () => {
         .subscribe({ error: (e: SolicitudCotizacionMidError) => (error = e) });
 
       http
-        .expectOne(`${baseUrl}/solicitud/7/detalle/501`)
+        .expectOne(`${baseUrl}/solicitud/detalle/7/501`)
         .flush(
           { Success: false, Status: "409", Message: "No Borrador", Data: null },
           { status: 409, statusText: "Conflict" },
@@ -292,13 +295,13 @@ describe("SolicitudItemsMidService", () => {
   });
 
   describe("eliminar", () => {
-    it("envía DELETE /solicitud/{id}/detalle/{detalleId} y completa sin datos", () => {
+    it("envía DELETE /solicitud/detalle/{id}/{detalleId} y completa sin datos", () => {
       let completado = false;
       service
         .eliminar(7, 501)
         .subscribe({ complete: () => (completado = true) });
 
-      const request = http.expectOne(`${baseUrl}/solicitud/7/detalle/501`);
+      const request = http.expectOne(`${baseUrl}/solicitud/detalle/7/501`);
       expect(request.request.method).toBe("DELETE");
       request.flush({ Success: true, Status: "200", Message: "", Data: null });
 
@@ -312,7 +315,7 @@ describe("SolicitudItemsMidService", () => {
         .subscribe({ error: (e: SolicitudCotizacionMidError) => (error = e) });
 
       http
-        .expectOne(`${baseUrl}/solicitud/7/detalle/501`)
+        .expectOne(`${baseUrl}/solicitud/detalle/7/501`)
         .flush(
           { Success: false, Status: "404", Message: "No existe", Data: null },
           { status: 404, statusText: "Not Found" },
@@ -433,4 +436,167 @@ describe("SolicitudItemsMidService", () => {
       expect(error).toBeInstanceOf(SolicitudCotizacionMidError);
     });
   });
+  describe("cargarPlantilla", () => {
+  const cuerpo = {
+    base64data: "UEsDBA==",
+    enlace_plantilla: "https://ejemplo.test/plantilla-prueba.xlsx",
+    UsuarioCreacionId: 6635,
+  };
+  const lote = {
+    Correctos: [
+      { Idx: 3, DetSolicitudCotizacionId: 4, HistDetSolicitudCotizacionId: 901 },
+    ],
+    Erróneos: [{ Idx: 4, Error: "valor no encontrado en el catálogo" }],
+  };
+  const url = `${baseUrl}/solicitud/detalle/cargue-masivo/7`;
+
+  it("envía base64data, enlace_plantilla y UsuarioCreacionId sin el prefijo data:", () => {
+    service
+      .cargarPlantilla(7, {
+        ...cuerpo,
+        base64data:
+          "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,UEsDBA==",
+      })
+      .subscribe();
+
+    const request = http.expectOne(url);
+    expect(request.request.method).toBe("POST");
+    expect(request.request.body).toEqual(cuerpo);
+    request.flush(
+      { Success: true, Status: "201", Message: "", Data: lote },
+      { status: 201, statusText: "Created" },
+    );
+  });
+
+  it("emite estado 201 con el lote cuando todas las filas se crean", () => {
+    let resultado: unknown;
+    service.cargarPlantilla(7, cuerpo).subscribe((r) => (resultado = r));
+
+    http.expectOne(url).flush(
+      { Success: true, Status: "201", Message: "", Data: lote },
+      { status: 201, statusText: "Created" },
+    );
+
+    expect(resultado).toEqual({ estado: 201, lote });
+  });
+
+  it("emite estado 206 con el lote cuando hay filas rechazadas", () => {
+    let resultado: unknown;
+    service.cargarPlantilla(7, cuerpo).subscribe((r) => (resultado = r));
+
+    http.expectOne(url).flush(
+      {
+        Success: false,
+        Status: "206",
+        Message: "Cargue procesado con filas rechazadas",
+        Data: lote,
+        MetaData: { Errors: [] },
+      },
+      { status: 206, statusText: "Partial Content" },
+    );
+
+    expect(resultado).toEqual({ estado: 206, lote });
+  });
+
+  it("trata un 201 sin lote válido como respuesta no válida", () => {
+    let error: unknown;
+    service.cargarPlantilla(7, cuerpo).subscribe({ error: (e) => (error = e) });
+
+    http.expectOne(url).flush(
+      { Success: true, Status: "201", Message: "", Data: null },
+      { status: 201, statusText: "Created" },
+    );
+
+    expect(error).toBeInstanceOf(CargueMasivoError);
+    expect((error as CargueMasivoError).status).toBe(0);
+  });
+
+  it("responde error 400 con el mensaje del MID y sin lote", () => {
+    let error: unknown;
+    service.cargarPlantilla(7, cuerpo).subscribe({ error: (e) => (error = e) });
+
+    http.expectOne(url).flush(
+      {
+        Success: false,
+        Status: "400",
+        Message: "enlace_plantilla es obligatorio",
+        Data: null,
+      },
+      { status: 400, statusText: "Bad Request" },
+    );
+
+    expect(error).toBeInstanceOf(CargueMasivoError);
+    const fallo = error as CargueMasivoError;
+    expect(fallo.status).toBe(400);
+    expect(fallo.message).toBe("enlace_plantilla es obligatorio");
+    expect(fallo.lote).toBeNull();
+    expect(fallo.resultadoDesconocido).toBe(false);
+  });
+
+  it("responde 502 con el lote cuando el resultado no quedó registrado", () => {
+    let error: unknown;
+    service.cargarPlantilla(7, cuerpo).subscribe({ error: (e) => (error = e) });
+
+    http.expectOne(url).flush(
+      {
+        Success: false,
+        Status: "502",
+        Message:
+          "El cargue se procesó, pero su resultado no quedó registrado. Revise el resumen en Data",
+        Data: lote,
+      },
+      { status: 502, statusText: "Bad Gateway" },
+    );
+
+    const fallo = error as CargueMasivoError;
+    expect(fallo.status).toBe(502);
+    expect(fallo.lote).toEqual(lote);
+    expect(fallo.resultadoDesconocido).toBe(false);
+  });
+
+  it("responde 502 sin lote cuando Parámetros o el CRUD fallan antes de crear ítems", () => {
+    let error: unknown;
+    service.cargarPlantilla(7, cuerpo).subscribe({ error: (e) => (error = e) });
+
+    http.expectOne(url).flush(
+      {
+        Success: false,
+        Status: "502",
+        Message: "Parámetros no disponible",
+        Data: null,
+      },
+      { status: 502, statusText: "Bad Gateway" },
+    );
+
+    const fallo = error as CargueMasivoError;
+    expect(fallo.status).toBe(502);
+    expect(fallo.lote).toBeNull();
+    expect(fallo.resultadoDesconocido).toBe(false);
+  });
+
+  it("marca el resultado como desconocido cuando no hay respuesta", () => {
+    let error: unknown;
+    service.cargarPlantilla(7, cuerpo).subscribe({ error: (e) => (error = e) });
+
+    http.expectOne(url).error(new ProgressEvent("error"));
+
+    const fallo = error as CargueMasivoError;
+    expect(fallo.status).toBe(0);
+    expect(fallo.resultadoDesconocido).toBe(true);
+    expect(fallo.lote).toBeNull();
+  });
+
+  it("marca el resultado como desconocido cuando la pasarela responde 504", () => {
+    let error: unknown;
+    service.cargarPlantilla(7, cuerpo).subscribe({ error: (e) => (error = e) });
+
+    http
+      .expectOne(url)
+      .flush(null, { status: 504, statusText: "Gateway Timeout" });
+
+    const fallo = error as CargueMasivoError;
+    expect(fallo.status).toBe(504);
+    expect(fallo.resultadoDesconocido).toBe(true);
+  });
+});
 });

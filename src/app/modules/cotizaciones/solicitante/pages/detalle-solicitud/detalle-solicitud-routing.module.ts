@@ -1,6 +1,6 @@
 import { NgModule } from "@angular/core";
 import { RouterModule, Routes } from "@angular/router";
-import { solicitudResolver } from "../../../resolvers/solicitud.resolver";
+import { solicitudDetalleResolver } from "../../../resolvers/solicitud-detalle.resolver";
 import { DetalleSolicitudComponent } from "./detalle-solicitud.component";
 import { PestanaContratacionPagoComponent } from "./pestanas/contratacion-pago/pestana-contratacion-pago.component";
 import { PestanaDocumentosComponent } from "./pestanas/documentos/pestana-documentos.component";
@@ -25,7 +25,10 @@ const routes: Routes = [
   {
     path: "",
     component: DetalleSolicitudComponent,
-    resolve: { solicitud: solicitudResolver },
+    resolve: { solicitud: solicitudDetalleResolver },
+    // El reintento navega a la misma ruta con un query param distinto; hay
+    // que volver a ejecutar el resolver para consultar de nuevo al MID.
+    runGuardsAndResolvers: "paramsOrQueryParamsChange",
     children: [
       { path: "", pathMatch: "full", redirectTo: "general" },
       {

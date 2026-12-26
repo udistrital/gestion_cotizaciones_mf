@@ -232,14 +232,14 @@
       </label>
       <mat-form-field appearance="outline">
         <mat-icon matPrefix aria-hidden="true">
-          {{ completo() ? "block" : "description" }}
+          {{ completo() && !parametroEnEdicion() ? "block" : "description" }}
         </mat-icon>
         <textarea
           matInput
           id="condicion-pago"
           rows="3"
           formControlName="condicion"
-          [readonly]="completo()"
+          [readonly]="completo() && !parametroEnEdicion()"
           [placeholder]="placeholderCondicion()"
           aria-label="Condición del pago"
         ></textarea>
@@ -260,7 +260,7 @@
       </label>
       <mat-form-field appearance="outline">
         <mat-icon matPrefix aria-hidden="true">
-          {{ completo() || esContraentrega() ? "lock" : "percent" }}
+          {{ (completo() && !parametroEnEdicion()) || esContraentrega() ? "lock" : "percent" }}
         </mat-icon>
         <input
           matInput
@@ -270,7 +270,7 @@
           step="1"
           [attr.max]="maximoPorcentaje()"
           formControlName="porcentaje"
-          [readonly]="completo() || esContraentrega()"
+          [readonly]="(completo() && !parametroEnEdicion()) || esContraentrega()"
           [placeholder]="maximoPorcentaje().toString()"
           aria-label="Porcentaje de pago"
         />
@@ -290,7 +290,7 @@
           </span>
         </span>
       }
-      @if (!completo()) {
+      @if (!completo() || parametroEnEdicion()) {
         <span class="campo__ayuda">
           @if (esContraentrega()) {
             Porcentaje fijo: el desembolso de la contraentrega es único y siempre
@@ -306,25 +306,36 @@
       <button
         class="boton-recto boton-recto--vino"
         type="button"
-        [disabled]="completo()"
-        (click)="agregarParametro(parametroForm)"
+        [disabled]="operacionRemotaEnCurso() || (completo() && !parametroEnEdicion())"
+        (click)="parametroEnEdicion() ? guardarEdicionParametro(parametroForm) : agregarParametro(parametroForm)"
       >
         <mat-icon aria-hidden="true">
-          {{ completo() ? "add" : "add_circle" }}
+          {{ parametroEnEdicion() ? "save" : "add_circle" }}
         </mat-icon>
         <span>
           {{
-            completo()
-              ? "Agregar"
+            parametroEnEdicion()
+              ? "Guardar cambios"
               : esContraentrega()
                 ? "Registrar pago único"
                 : "Agregar parámetro de pago"
           }}
         </span>
       </button>
+      @if (parametroEnEdicion()) {
+        <button
+          class="boton-recto"
+          type="button"
+          [disabled]="operacionRemotaEnCurso()"
+          (click)="cancelarEdicionParametro()"
+        >
+          <mat-icon aria-hidden="true">close</mat-icon>
+          <span>Cancelar edición</span>
+        </button>
+      }
     </div>
 
-    @if (completo()) {
+    @if (completo() && !parametroEnEdicion()) {
       <span class="campo__ayuda campo__ayuda--bloque">
         <mat-icon aria-hidden="true">info</mat-icon>
         Criterio completado: el total suma 100 %. Para agregar nuevas
@@ -377,10 +388,21 @@
             </td>
             <td class="tabla-paso__fin">
               <button
+                class="boton-icono"
+                type="button"
+                title="Editar parámetro"
+                aria-label="Editar parámetro de pago"
+                [disabled]="operacionRemotaEnCurso() || parametroEnEdicion() !== null"
+                (click)="editarParametro(parametro.id)"
+              >
+                <mat-icon aria-hidden="true">edit</mat-icon>
+              </button>
+              <button
                 class="boton-icono boton-icono--peligro"
                 type="button"
                 title="Eliminar parámetro"
                 aria-label="Eliminar parámetro de pago"
+                [disabled]="operacionRemotaEnCurso() || parametroEnEdicion() !== null"
                 (click)="eliminarParametro(parametro.id)"
               >
                 <mat-icon aria-hidden="true">delete</mat-icon>

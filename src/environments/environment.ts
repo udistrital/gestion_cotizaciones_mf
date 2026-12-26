@@ -5,6 +5,7 @@ export const environment = {
     "https://autenticacion.portaloas.udistrital.edu.co/apioas/autenticacion_mid/v1/",
   GESTION_PERSONAS_MID_SERVICE: "PENDIENTE_CONFIGURAR",
   COTIZACIONES_MID_SERVICE: "http://localhost:8084/v1",
+  PLANTILLA_ITEMS_ENLACE: "Prueba", //TODO: cambiar a enlace real de la plantilla oficial de cargue masivo de ítems
   OIKOS_SERVICE:
     "https://autenticacion.portaloas.udistrital.edu.co/apioas/oikos_crud_api/v2/",
   PARAMETROS_SERVICE:
@@ -43,4 +44,6 @@ export const environment = {
    * elegida y esta variable se retira.
    */
   TIPO_DOCUMENTO_REQUERIDO_ID: 1,
+  
+  COTIZACIONES_TIPO_PARAMETRO_ESTADO_SOLICITUD: "EST_SOL_COT"
 };

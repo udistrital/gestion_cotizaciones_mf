@@ -288,6 +288,7 @@ describe("items-mid.mapper", () => {
         unidad: "Unidad",
         unidadId: 77,
         cantidad: 12.5,
+        detalleId: 3,
       });
     });
 

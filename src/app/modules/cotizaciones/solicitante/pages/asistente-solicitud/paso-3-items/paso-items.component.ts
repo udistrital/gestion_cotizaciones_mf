@@ -35,7 +35,6 @@ import {
   ModoRegistro,
   OpcionUnidadMedida,
   PLANTILLA_MASIVA,
-  RechazoMasivo,
   TIPOS_ITEM,
   TipoItem,
   formatoCantidad,
@@ -44,8 +43,18 @@ import {
 } from "../../../../models/items.model";
 import { OpcionCatalogo, RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
 import { RegistroPersonaJuridicaUnspscService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-unspsc.service";
-import { SolicitudItemsMidService } from "src/app/modules/cotizaciones/services/solicitud-items-mid.service";
+import {
+  CargueMasivoError,
+  SolicitudItemsMidService,
+} from "src/app/modules/cotizaciones/services/solicitud-items-mid.service";
 import { SolicitudCotizacionMidError } from "src/app/modules/cotizaciones/services/solicitud-cotizacion-mid.service";
+import {
+  archivoABase64,
+  prepararCargue,
+} from "src/app/modules/cotizaciones/services/cargue-masivo-plantilla";
+import { ResultadoCargueMasivo } from "src/app/modules/cotizaciones/models/cargue-masivo.model";
+import { filasRechazadas, rechazosDesdeLote } from "./rechazos-cargue";
+import { environment } from "src/environments/environment";
 import {
   AccionItem,
   mensajeErrorItem,
@@ -154,8 +163,7 @@ export class PasoItemsComponent implements OnInit {
       titulo: "Cargue masivo de elementos",
       descripcion:
         "Importe múltiples bienes o servicios mediante la plantilla institucional oficial en formato Excel (.xlsx).",
-      /** El cargue masivo llega en una entrega posterior: la tarjeta queda deshabilitada. */
-      disponible: false,
+      disponible: true,
     },
   ];
 
@@ -196,6 +204,9 @@ export class PasoItemsComponent implements OnInit {
 
   /** Nombre del archivo elegido para el cargue masivo. */
   readonly nombreArchivo = signal("");
+
+  /** Archivo elegido para el cargue masivo, que se envía al MID al procesarlo. */
+  private archivoSeleccionado: File | null = null;
 
   /** Tamaño legible del archivo elegido. */
   readonly tamanoArchivo = signal("");
@@ -645,63 +656,179 @@ export class PasoItemsComponent implements OnInit {
 
     this.nombreArchivo.set(archivo.name);
     this.tamanoArchivo.set(formatoTamano(archivo.size));
+    this.archivoSeleccionado = archivo;
     this.controlOpcional("archivo")?.setValue(archivo.name);
   }
 
   /** Quita el archivo elegido antes de procesarlo. */
   descartarArchivo(): void {
+    this.archivoSeleccionado = null;
     this.nombreArchivo.set("");
     this.tamanoArchivo.set("");
     this.controlOpcional("archivo")?.setValue("");
   }
 
   /**
-   * Simula el procesamiento del archivo y genera el balance del lote.
-   *
-   * Sin backend ni parser real: los ítems aceptados y la lista de rechazos son
-   * datos de ejemplo fijos, de modo que el resultado sea estable y verificable
-   * en pantalla hasta que exista el servicio de importación.
+   * Procesa la plantilla elegida: valida el tope, la envía al MID y muestra el
+   * resultado. Mientras espera al MID bloquea el portal.
    */
   cargarItems(): void {
-    if (!this.hayArchivo || this.procesando()) {
+    const archivo = this.archivoSeleccionado;
+    if (!archivo || this.procesando()) {
+      return;
+    }
+    const versionId = this.versionId;
+    if (versionId === null) {
+      this.avisarSinVersion();
+      return;
+    }
+    this.procesando.set(true);
+    this.alerta.mostrarEspera(
+      "Procesando la plantilla",
+      "No cierre ni recargue la página.",
+    );
+    void this.enviarPlantilla(versionId, archivo);
+  }
+
+  /**
+   * Valida la plantilla y la envía al MID con el persona_id de la sesión y el
+   * enlace de la plantilla configurado. No reintenta: el resultado es el que
+   * informa el MID.
+   */
+  private async enviarPlantilla(versionId: number, archivo: File): Promise<void> {
+    const enlace = environment.PLANTILLA_ITEMS_ENLACE.trim();
+    if (!enlace) {
+      this.terminarProcesamiento();
+      this.alerta.showAlert(
+        "Plantilla no disponible",
+        "La plantilla oficial aún no está disponible para el cargue masivo.",
+      );
       return;
     }
 
-    this.procesando.set(true);
-    setTimeout(() => {
-      const aceptados = this.itemsAceptadosMock();
-      const archivo = this.nombreArchivo() || "plantilla_diligenciada.xlsx";
-      const nuevo: ItemSolicitud[] = [];
+    let contenido: ArrayBuffer;
+    try {
+      contenido = await archivo.arrayBuffer();
+      prepararCargue(contenido);
+    } catch (error) {
+      this.terminarProcesamiento();
+      this.alerta.showAlert(
+        "Plantilla no válida",
+        error instanceof Error ? error.message : "No fue posible leer la plantilla.",
+      );
+      return;
+    }
 
-      for (let indice = 0; indice < aceptados.length; indice += 1) {
-        nuevo.push({
-          id: `${indice + 1}`.padStart(2, "0"),
-          tipo: aceptados[indice].tipo,
-          nombre: aceptados[indice].nombre,
-          descripcion: aceptados[indice].descripcion,
-          unidad: aceptados[indice].unidad,
-          cantidad: aceptados[indice].cantidad
-        });
-      }
+    const usuarioId = await this.usuarioDeSesion();
+    if (usuarioId === null) {
+      this.terminarProcesamiento();
+      return;
+    }
 
-      this.items.set(nuevo);
-      this.balance.set({
-        lote: "BATCH-UD-2026-0319",
-        aceptados: nuevo.length,
-        rechazados: this.rechazosMock().length,
-        total: nuevo.length + this.rechazosMock().length,
-        archivo,
-        tamano: this.tamanoArchivo() || "148 KB",
-        rechazos: this.rechazosMock(),
+    this.midItems
+      .cargarPlantilla(versionId, {
+        base64data: archivoABase64(contenido),
+        enlace_plantilla: enlace,
+        UsuarioCreacionId: usuarioId,
+      })
+      .subscribe({
+        next: (resultado) => {
+          this.terminarProcesamiento();
+          this.mostrarResultado(resultado, archivo);
+          this.recargarDesdeMid();
+        },
+        error: (error: unknown) => {
+          this.terminarProcesamiento();
+          this.tratarErrorCargue(error);
+        },
       });
-      this.controlOpcional("modo")?.setValue("masivo");
-      this.controlOpcional("procesado")?.setValue(true);
-      this.sincronizarLista();
-      this.pagina.set(1);
-      this.filtro.set("");
-      this.procesando.set(false);
-    }, 400);
   }
+
+  /** Nombre del ítem incorporado, tomado de la lista que devolvió el MID tras el cargue. */
+  nombreIncorporado(histDetId: number): string {
+    const item = this.items().find((candidato) => candidato.id === String(histDetId));
+    return item?.nombre ?? "No disponible en la lista";
+  }
+
+  /** Quita el estado de procesamiento y cierra el aviso de espera. */
+  private terminarProcesamiento(): void {
+    this.procesando.set(false);
+    this.alerta.cerrarEspera();
+  }
+
+  /** Muestra el balance del lote con el estado que corresponde a sus filas. */
+  private mostrarResultado(resultado: ResultadoCargueMasivo, archivo: File): void {
+    const aceptados = resultado.lote.Correctos.length;
+    const rechazados = filasRechazadas(resultado.lote.Erróneos);
+    let estado: BalanceMasivo["estado"] = "observaciones";
+    if (aceptados === 0) {
+      estado = "fallido";
+    } else if (rechazados === 0) {
+      estado = "exito";
+    }
+    this.balance.set({
+      estado,
+      aceptados,
+      rechazados,
+      total: aceptados + rechazados,
+      archivo: archivo.name,
+      tamano: formatoTamano(archivo.size),
+      rechazos: rechazosDesdeLote(resultado.lote.Erróneos),
+      creados: resultado.lote.Correctos.map((fila) => ({
+        fila: fila.Idx,
+        detalleId: fila.DetSolicitudCotizacionId,
+        histDetId: fila.HistDetSolicitudCotizacionId,
+      })),
+    });
+    this.controlOpcional("procesado")?.setValue(true);
+    this.pagina.set(1);
+    this.filtro.set("");
+  }
+
+  /**
+   * Muestra el error del cargue. Un resultado desconocido recarga la lista para
+   * que el usuario vea lo que sí se creó; un 409 bloquea las escrituras.
+   */
+  private tratarErrorCargue(error: unknown): void {
+    if (!(error instanceof CargueMasivoError)) {
+      this.alerta.showAlert(
+        "Cargue no procesado",
+        "No fue posible enviar la plantilla. Intente nuevamente.",
+      );
+      return;
+    }
+    if (error.resultadoDesconocido) {
+      this.recargarDesdeMid({
+        alRecargar: () =>
+          this.alerta.showAlert("Resultado del cargue desconocido", error.message),
+        alFallar: () =>
+          this.alerta.showAlert(
+            "Resultado del cargue desconocido",
+            `${error.message} Tampoco fue posible recargar la lista.`,
+          ),
+      });
+      return;
+    }
+    if (error.status === 409) {
+      this.estadoBloqueo.set(error.message);
+      this.alerta.showAlert("Solicitud no editable", error.message);
+      return;
+    }
+    if (error.lote) {
+      this.recargarDesdeMid({
+        alRecargar: () =>
+          this.alerta.showAlert("Resultado no registrado", error.message),
+        alFallar: () =>
+          this.alerta.showAlert(
+            "Resultado no registrado",
+            `${error.message} Tampoco fue posible recargar la lista.`,
+          ),
+      });
+      return;
+    }
+    this.alerta.showAlert("No fue posible procesar la plantilla", error.message);
+  }
+
 
   /** Vuelve a la vista de parámetros del cargue masivo. */
   cargarArchivoCorregido(): void {
@@ -709,8 +836,8 @@ export class PasoItemsComponent implements OnInit {
     this.descartarArchivo();
     this.controlOpcional("procesado")?.setValue(false);
     this.alerta.showAlert(
-      "Cargue corregido",
-      "Descargue de nuevo la plantilla, corrija las filas rechazadas y vuelva a cargar el archivo.",
+      "Solo registros corregidos",
+      "El nuevo archivo debe contener solo los registros corregidos. Los registros ya cargados se conservan en la solicitud; si se incluyen de nuevo, se duplicarán.",
     );
   }
 
@@ -741,6 +868,17 @@ export class PasoItemsComponent implements OnInit {
     return !!this.balance();
   }
 
+  /** Título del estado del balance, con el mismo criterio que plan_anual_auditoria_mf. */
+  get etiquetaEstado(): string {
+    const estado = this.balance()?.estado;
+    if (estado === "exito") {
+      return "Cargue exitoso";
+    }
+    return estado === "observaciones"
+      ? "Cargue con observaciones"
+      : "Cargue fallido";
+  }
+
   /** Porcentaje de registros aceptados sobre el total ("85.7" → "85.7"). */
   porcentajeExito(): string {
     const balance = this.balance();
@@ -759,18 +897,8 @@ export class PasoItemsComponent implements OnInit {
     return this.formatearPorcentaje(balance.rechazados / balance.total);
   }
 
-  /**
-   * Cambia el modo de registro desde las tarjetas del selector. El cargue masivo
-   * no está disponible en esta entrega: el modo no cambia y se avisa.
-   */
+  /** Cambia el modo de registro desde las tarjetas del selector. */
   seleccionarModo(modo: ModoRegistro): void {
-    if (modo === "masivo") {
-      this.alerta.showAlert(
-        "Cargue masivo no disponible",
-        "El cargue masivo por plantilla estará disponible en una entrega posterior. Registre los ítems uno a uno.",
-      );
-      return;
-    }
     this.controlOpcional("modo")?.setValue(modo);
   }
 
@@ -801,91 +929,6 @@ export class PasoItemsComponent implements OnInit {
     return valor.endsWith(".0") ? valor.slice(0, -2) : valor;
   }
 
-  /** Ítems de ejemplo que devolvería el parser (mock del cargue). */
-  private itemsAceptadosMock(): readonly ItemSolicitud[] {
-    return [
-      {
-        id: "1",
-        tipo: "bien",
-        nombre: "Servidor Rack 2U Enterprise",
-        descripcion:
-          "Procesador Dual Xeon Silver 4410Y, 128GB RAM ECC, 4x 1.92TB SSD SAS Enterprise, doble fuente redundante certificada 80 Plus Platinum.",
-        unidad: "Unidad",
-        cantidad: 2,
-      },
-      {
-        id: "2",
-        tipo: "servicio",
-        nombre: "Licenciamiento Sistema Virtualización",
-        descripcion:
-          "Suscripción anual soporte enterprise hypervisor para clúster de cómputo académico, incluye parches y actualizaciones de seguridad.",
-        unidad: "Licencia",
-        cantidad: 16,
-      },
-      {
-        id: "3",
-        tipo: "bien",
-        nombre: "Switch Núcleo 48 Puertos 10GbE",
-        descripcion:
-          "Capa 3 gestionable, 48x SFP+ 10Gbps, 4x QSFP28 100Gbps uplinks, protocolo OSPF/BGP, fuentes y ventiladores hot-swap.",
-        unidad: "Unidad",
-        cantidad: 4,
-      },
-      {
-        id: "4",
-        tipo: "servicio",
-        nombre: "Instalación y Cableado Estructurado",
-        descripcion:
-          "Certificación Categoría 6A en puntos de red para laboratorio Sala 304 Aduanilla de Paiba, tendido con canaleta perimetral y marquillado.",
-        unidad: "Punto",
-        cantidad: 48,
-      },
-      {
-        id: "5",
-        tipo: "bien",
-        nombre: "UPS Industrial 20 kVA",
-        descripcion:
-          "Topología doble conversión, banco de baterías VRLA externo para 30 minutos de autonomía plena carga, tarjeta de monitoreo SNMP.",
-        unidad: "Unidad",
-        cantidad: 3,
-      },
-    ];
-  }
-
-  /** Filas rechazadas de ejemplo que devolvería el parser (mock del cargue). */
-  private rechazosMock(): readonly RechazoMasivo[] {
-    return [
-      {
-        fila: "Fila 7",
-        hoja: "BIEN",
-        campo: "Cantidad",
-        valor: '"cinco"',
-        motivo: "Error de tipo de dato:",
-        detalle: "la cantidad debe ser un número entero positivo sin letras.",
-        icono: "error",
-      },
-      {
-        fila: "Fila 12",
-        hoja: "BIEN",
-        campo: "Unidad de medida",
-        valor: '"Paquete"',
-        motivo: "Valor no homologado:",
-        detalle:
-          "no coincide con el catálogo de unidades de medida institucional (DANE/UD). Usar UNIDAD o KIT.",
-        icono: "warning",
-      },
-      {
-        fila: "Fila 19",
-        hoja: "SERVICIO",
-        campo: "Descripción",
-        valor: "",
-        motivo: "Campo obligatorio omitido:",
-        detalle:
-          "se requiere ficha técnica o alcance descriptivo del servicio solicitado.",
-        icono: "priority_high",
-      },
-    ];
-  }
 
   /** Guarda la edición de un ítem ya registrado en el MID. */
   private guardarEdicion(

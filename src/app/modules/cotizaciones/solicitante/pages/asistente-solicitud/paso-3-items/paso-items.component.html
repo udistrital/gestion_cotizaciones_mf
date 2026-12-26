@@ -244,8 +244,8 @@
           <div>
             <span class="plantilla__nombre">{{ plantillaMasiva }}</span>
             <span class="plantilla__texto">
-              Use la hoja BIEN o SERVICIO según corresponda. Para agregar filas
-              copie el formato; no extienda las celdas.
+              Use la primera hoja del archivo. Cada fila es un ítem: Tipo Bien o
+              Servicio. Para agregar filas copie el formato; no extienda las celdas.
             </span>
           </div>
         </div>
@@ -269,9 +269,7 @@
             <div class="estructura">
               <div class="estructura__cabecera">
                 <span class="estructura__hoja">
-                  <mat-icon aria-hidden="true">
-                    {{ estructura.esBien ? "widgets" : "handyman" }}
-                  </mat-icon>
+                  <mat-icon aria-hidden="true">table_view</mat-icon>
                   Hoja: {{ estructura.hoja }}
                 </span>
                 <span class="estructura__columnas">
@@ -286,7 +284,9 @@
                   <span class="estructura__campo">{{ columna }}</span>
                 }
               </div>
-              <span class="estructura__ejemplo">{{ estructura.ejemplo }}</span>
+              @for (linea of estructura.ejemplos; track linea) {
+                <span class="estructura__ejemplo">{{ linea }}</span>
+              }
             </div>
           }
         </div>
@@ -384,15 +384,13 @@
         <div class="resultado-cabecera__titulo">
           <mat-icon aria-hidden="true">analytics</mat-icon>
           <h3>Balance de la importación masiva</h3>
+          <span class="resultado-cabecera__estado">{{ etiquetaEstado }}</span>
         </div>
         <div class="resultado-cabecera__meta">
           <span class="resultado-cabecera__archivo">
             <mat-icon aria-hidden="true">table_view</mat-icon>
             <span>{{ balance()?.archivo }}</span>
             <span class="resultado-cabecera__peso">{{ balance()?.tamano }}</span>
-          </span>
-          <span class="resultado-cabecera__lote">
-            Lote: {{ balance()?.lote }}
           </span>
         </div>
       </div>
@@ -455,24 +453,16 @@
             en la plantilla.
           </p>
         </div>
-        <button
-          class="boton-recto"
-          type="button"
-          (click)="descargarPlantilla('el reporte de errores')"
-        >
-          <mat-icon aria-hidden="true">file_download</mat-icon>
-          <span>Descargar reporte de errores (.xlsx)</span>
-        </button>
       </div>
 
-      <!-- Tabla de rechazos -->
-      @if ((balance()?.rechazos?.length ?? 0) > 0) {
-        <div class="rechazos">
-          <div class="rechazos__cabecera">
-            <span class="rechazos__punto" aria-hidden="true"></span>
-            <h4>Detalle de registros no procesados</h4>
-            <span class="chip chip--error">
-              {{ balance()?.rechazos?.length }} filas inválidas
+      <!-- Ítems incorporados: mismo formato que la tabla de rechazos -->
+      @if ((balance()?.creados?.length ?? 0) > 0) {
+        <div class="incorporados">
+          <div class="incorporados__cabecera">
+            <span class="incorporados__punto" aria-hidden="true"></span>
+            <h4>Ítems incorporados</h4>
+            <span class="chip chip--exito">
+              {{ balance()?.creados?.length }} filas incorporadas
             </span>
           </div>
 
@@ -481,40 +471,75 @@
               <thead>
                 <tr>
                   <th scope="col">Fila de plantilla</th>
-                  <th scope="col">Hoja</th>
-                  <th scope="col">Campo afectado</th>
-                  <th scope="col">Valor detectado</th>
+                  <th scope="col">Identificador</th>
+                  <th scope="col">Nombre del ítem</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (creado of balance()?.creados; track creado.detalleId) {
+                  <tr>
+                    <td>
+                      <span class="chip-codigo">{{ creado.fila }}</span>
+                    </td>
+                    <td>
+                      <span class="chip-codigo">{{ creado.detalleId }}</span>
+                    </td>
+                    <td class="tabla-paso__fuerte">
+                      {{ nombreIncorporado(creado.histDetId) }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+
+      <!-- Tabla de rechazos -->
+      @if ((balance()?.rechazos?.length ?? 0) > 0) {
+        <div class="rechazos">
+          <div class="rechazos__cabecera">
+            <span class="rechazos__punto" aria-hidden="true"></span>
+            <h4>Detalle de registros no procesados</h4>
+            <span class="chip chip--error">
+              {{ balance()?.rechazados }} filas inválidas
+            </span>
+          </div>
+
+          <div class="tabla-scroll">
+            <table class="tabla-paso">
+              <thead>
+                <tr>
+                  <th scope="col">Fila de plantilla</th>
+                  <th scope="col">Columna</th>
+                  <th scope="col">Valor</th>
                   <th scope="col">Motivo del rechazo</th>
                 </tr>
               </thead>
               <tbody>
-                @for (rechazo of balance()?.rechazos; track rechazo.fila) {
+                @for (rechazo of balance()?.rechazos; track $index) {
                   <tr>
                     <td>
                       <span class="chip-codigo">{{ rechazo.fila }}</span>
                     </td>
                     <td>
-                      <span class="chip chip--neutro">
-                        <mat-icon aria-hidden="true">
-                          {{ rechazo.hoja === "BIEN" ? "devices" : "handyman" }}
-                        </mat-icon>
-                        <span>{{ rechazo.hoja }}</span>
-                      </span>
-                    </td>
-                    <td class="tabla-paso__fuerte">{{ rechazo.campo }}</td>
-                    <td>
-                      <span class="tabla-paso__valor">
-                        {{ rechazo.valor || "[Vacío]" }}
-                      </span>
+                      @if (rechazo.columna) {
+                        Columna {{ rechazo.columna }}
+                      } @else {
+                        —
+                      }
                     </td>
                     <td>
-                      <span class="rechazo-motivo">
-                        <mat-icon aria-hidden="true">{{ rechazo.icono }}</mat-icon>
-                        <span>
-                          <strong>{{ rechazo.motivo }}</strong>
-                          {{ rechazo.detalle }}
-                        </span>
-                      </span>
+                      @if (rechazo.valor === null) {
+                        —
+                      } @else if (rechazo.valor === "") {
+                        (vacío)
+                      } @else {
+                        "{{ rechazo.valor }}"
+                      }
+                    </td>
+                    <td>
+                      <span class="rechazo-motivo">{{ rechazo.motivo }}</span>
                     </td>
                   </tr>
                 }
@@ -531,13 +556,13 @@
           <div>
             <span class="aviso-parcial__etiqueta">Por definir</span>
             <span class="aviso-parcial__titulo">
-              Comportamiento de validación parcial
+              Carga parcial
             </span>
             <p class="aviso-parcial__texto">
               Actualmente se importan los registros válidos ({{
                 balance()?.aceptados
-              }}) y se permite continuar o reintentar la carga con los
-              {{ balance()?.rechazados }} corregidos en una nueva plantilla.
+              }}) y se permite continuar o cargar los
+              {{ balance()?.rechazados }} registros corregidos en una nueva planilla.
             </p>
           </div>
         </div>
@@ -547,7 +572,7 @@
           (click)="cargarArchivoCorregido()"
         >
           <mat-icon aria-hidden="true">publish</mat-icon>
-          <span>Cargar archivo corregido</span>
+          <span>Cargar otro archivo</span>
         </button>
       </div>
     </div>
@@ -591,6 +616,7 @@
       <thead>
         <tr>
           <th scope="col" class="tabla-paso__num">#</th>
+          <th scope="col" class="tabla-paso__centro">Identificador</th>
           <th scope="col">Nombre</th>
           <th scope="col">Descripción técnica</th>
           <th scope="col" class="tabla-paso__centro">Tipo</th>
@@ -604,6 +630,9 @@
           <tr>
             <td class="tabla-paso__num">
               {{ rangoPagina().desde + indice }}
+            </td>
+            <td class="tabla-paso__centro">
+              <span class="chip-codigo">{{ item.detalleId ?? "—" }}</span>
             </td>
             <td class="tabla-paso__fuerte">
               {{ item.nombre }}
@@ -650,7 +679,7 @@
           </tr>
         } @empty {
           <tr>
-            <td colspan="7" class="tabla-paso__vacio">
+            <td colspan="8" class="tabla-paso__vacio">
               <mat-icon aria-hidden="true">inventory_2</mat-icon>
               <span>
                 Todavía no hay ítems en la solicitud. Agréguelos de a uno o

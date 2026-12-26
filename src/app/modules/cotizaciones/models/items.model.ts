@@ -28,6 +28,8 @@ export interface ItemSolicitud {
   /** Identificador numérico de U_COMERCIO, cuando la unidad viene del catálogo. */
   readonly unidadId?: number;
   readonly cantidad: number;
+  /** DetSolicitudCotizacionId: identificador del ítem dentro de la solicitud, que ve el usuario. */
+  readonly detalleId?: number;
   /** Valor unitario techo publicado, cuando el proceso lo informa. */
   readonly valorUnitarioTecho?: number | null;
   /** Icono Material de la nota ("format_image_left"); por defecto `verified`. */
@@ -61,28 +63,30 @@ export const TIPOS_ITEM: readonly OpcionItem[] = [
  * Los mockups documentan dos hojas con distinto número de columnas.
  */
 export interface EstructuraPlantilla {
+  /** Hoja que se lee. El MID procesa siempre la primera hoja del archivo. */
   readonly hoja: string;
   readonly columnas: readonly string[];
   readonly resumenColumnas: string;
-  readonly ejemplo: string;
-  /** true ⇒ hoja de bienes; false ⇒ hoja de servicios. */
-  readonly esBien: boolean;
+  /** Filas tal como aparecen en el archivo, de arriba hacia abajo. */
+  readonly ejemplos: readonly string[];
 }
 
+/**
+ * Forma de la plantilla que lee el cargue masivo: una sola hoja, con un título
+ * opcional encima del encabezado, cinco columnas para bienes y servicios, y un
+ * ítem por fila. El ejemplo sigue el archivo de verificación del MID.
+ */
 export const ESTRUCTURAS_PLANTILLA: readonly EstructuraPlantilla[] = [
   {
-    hoja: "BIEN",
+    hoja: "Primera hoja del archivo",
     columnas: ["Tipo", "Nombre", "Descripción", "Unidad", "Cantidad"],
-    resumenColumnas: "5 columnas estrictas",
-    ejemplo: "Ej: BIEN | Monitor 27 IPS | Panel UHD 4K HDMI DP | Unidad | 12",
-    esBien: true,
-  },
-  {
-    hoja: "SERVICIO",
-    columnas: ["Tipo", "Nombre", "Descripción", "Cantidad"],
-    resumenColumnas: "4 columnas estrictas",
-    ejemplo: "Ej: SERVICIO | Mantenimiento preventivo | Calibración anual redes | 1",
-    esBien: false,
+    resumenColumnas: "5 columnas. Encabezado en las primeras 50 filas",
+    ejemplos: [
+      "Fila 1: Carga de ítems de solicitud",
+      "Fila 2: Tipo | Nombre | Descripción | Unidad | Cantidad",
+      "Fila 3: Bien | Monitor 27 IPS | Panel UHD 4K HDMI DP | UNIDAD | 12",
+      "Fila 4: Servicio | Mantenimiento preventivo | Calibración anual de redes | HORA DE SERVICIO | 1",
+    ],
   },
 ];
 
@@ -95,35 +99,40 @@ export const MAX_ARCHIVO_MB = 5;
 /** Nombre canónico de la plantilla institucional del cargue (mockup). */
 export const PLANTILLA_MASIVA = "Plantilla Oficial ÁGORA v3.4 (2025)";
 
-/** Rechazo individual del cargue masivo (tabla de inconsistencias). */
+/** Fila del cargue masivo que no se creó, con el motivo que devuelve el MID. */
 export interface RechazoMasivo {
-  /** Fila de la plantilla ("Fila 7"). */
-  readonly fila: string;
-  readonly hoja: "BIEN" | "SERVICIO";
-  /** Campo afectado ("Cantidad", "Unidad de medida", …). */
-  readonly campo: string;
-  /** Valor detectado; vacío ⇒ "[Vacío]". */
-  readonly valor: string;
-  /** Titular del motivo ("Error de tipo de dato:"). */
+  /** Número de fila en el archivo, contando título y encabezado. */
+  readonly fila: number;
+  /** Letra de la columna del archivo con el error. Vacía en un motivo de lote. */
+  readonly columna: string;
+  /** Texto de la celda. Null cuando no se muestra. */
+  readonly valor: string | null;
   readonly motivo: string;
-  /** Explicación del rechazo. */
-  readonly detalle: string;
-  /** Variante del icono de la fila. */
-  readonly icono: "error" | "warning" | "priority_high";
 }
 
-/** Balance del cargue masivo (tarjeta del resultado). */
+/** Fila del cargue masivo que se creó, con el identificador de solicitud que ve el usuario. */
+export interface FilaIncorporadaMasiva {
+  /** Número de fila en el archivo, contando título y encabezado. */
+  readonly fila: number;
+  /** DetSolicitudCotizacionId asignado al ítem. */
+  readonly detalleId: number;
+  /** Identificador del registro en la versión (HistDetSolicitudCotizacionId), que usa la lista de ítems. */
+  readonly histDetId: number;
+}
+
+/** Resultado de un cargue masivo, con los tres estados de la presentación de plan_anual_auditoria_mf. */
 export interface BalanceMasivo {
-  /** Lote procesado ("BATCH-UD-2026-0319"). */
-  readonly lote: string;
+  /** exito: todas las filas se crearon. observaciones: algunas sí. fallido: ninguna. */
+  readonly estado: "exito" | "observaciones" | "fallido";
   readonly aceptados: number;
   readonly rechazados: number;
   readonly total: number;
   /** Nombre del archivo procesado. */
   readonly archivo: string;
-  /** Tamaño legible del archivo ("148 KB"). */
+  /** Tamaño legible del archivo. */
   readonly tamano: string;
   readonly rechazos: readonly RechazoMasivo[];
+  readonly creados: readonly FilaIncorporadaMasiva[];
 }
 
 /** Resumen numérico de los ítems agregados. */

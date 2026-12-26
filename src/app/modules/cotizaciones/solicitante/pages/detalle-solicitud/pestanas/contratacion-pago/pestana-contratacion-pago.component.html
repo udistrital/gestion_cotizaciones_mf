@@ -257,28 +257,37 @@
       subtitulo="Responsabilidad de la verificación de hitos y de la autorización de cada desembolso"
     >
       <ng-container acciones>
-        <span class="chip chip--recto">Decreto 1082 / Estatuto UD</span>
+        <span class="chip chip--recto">Datos persistidos</span>
       </ng-container>
 
-      <p class="bloque-lectura" [innerHTML]="c.supervisor.parrafoHtml | htmlSeguro"></p>
+      @if (c.supervisor.parrafoHtml && c.supervisor.parrafoHtml !== "No disponible") {
+        <p class="bloque-lectura" [innerHTML]="c.supervisor.parrafoHtml | htmlSeguro"></p>
+      } @else {
+        <p class="bloque-lectura">
+          La supervisión técnica y las validaciones obligatorias de pago no están
+          disponibles en los registros consultados.
+        </p>
+      }
 
-      <div class="datos-grid datos-grid--dos">
-        @for (garantia of garantias(); track garantia.titulo) {
-          <div class="bloque-icono">
-            <mat-icon class="bloque-icono__icono" aria-hidden="true">
-              {{ garantia.icono }}
-            </mat-icon>
-            <div class="garantia__textos">
-              <span class="bloque-icono__texto bloque-icono__texto--fuerte">
-                {{ garantia.titulo }}
-              </span>
-              <span class="bloque-icono__texto bloque-icono__texto--suave">
-                {{ garantia.descripcion }}
-              </span>
+      @if (garantias().length > 0) {
+        <div class="datos-grid datos-grid--dos">
+          @for (garantia of garantias(); track garantia.titulo) {
+            <div class="bloque-icono">
+              <mat-icon class="bloque-icono__icono" aria-hidden="true">
+                {{ garantia.icono }}
+              </mat-icon>
+              <div class="garantia__textos">
+                <span class="bloque-icono__texto bloque-icono__texto--fuerte">
+                  {{ garantia.titulo }}
+                </span>
+                <span class="bloque-icono__texto bloque-icono__texto--suave">
+                  {{ garantia.descripcion }}
+                </span>
+              </div>
             </div>
-          </div>
-        }
-      </div>
+          }
+        </div>
+      }
     </tarjeta-seccion>
   } @else {
     <!-- ───────────── Estado: sin información de contratación ───────────── -->

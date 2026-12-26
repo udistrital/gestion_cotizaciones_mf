@@ -101,4 +101,24 @@ export class AlertService {
       },
     });
   }
+
+  /**
+   * Muestra un aviso de espera que cubre la pantalla sin botones ni cierre por
+   * clic fuera o Escape. Se cierra con `cerrarEspera`.
+   */
+  mostrarEspera(titulo: string, texto: string): void {
+    Swal.fire({
+      title: titulo,
+      text: texto,
+      allowOutsideClick: false,
+      allowEscapeKey: false,
+      showConfirmButton: false,
+      didOpen: () => Swal.showLoading(),
+    });
+  }
+
+  /** Cierra el aviso de espera abierto con `mostrarEspera`. */
+  cerrarEspera(): void {
+    Swal.close();
+  }
 }

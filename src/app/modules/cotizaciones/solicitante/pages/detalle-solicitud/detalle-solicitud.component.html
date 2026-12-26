@@ -22,8 +22,28 @@
             <div class="cabecera__chips">
               <span class="chip chip--recto">
                 <span class="cabecera__chip-etiqueta">N.° Solicitud:</span>
-                <span class="cabecera__chip-valor">{{ s.id }}</span>
+                <span class="cabecera__chip-valor">{{ s.numeroSolicitud || "---" }}</span>
               </span>
+              @if (s.solicitudId) {
+                <span class="chip chip--recto">
+                  <span class="cabecera__chip-etiqueta">ID solicitud:</span>
+                  <span class="cabecera__chip-valor">{{ s.solicitudId }}</span>
+                </span>
+              }
+              @if (s.versionId) {
+                <span class="chip chip--recto">
+                  <span class="cabecera__chip-etiqueta">ID versión:</span>
+                  <span class="cabecera__chip-valor">{{ s.versionId }}</span>
+                </span>
+              }
+              @if (s.origenMid) {
+                <span class="chip chip--recto">
+                  <span class="cabecera__chip-etiqueta">Versión:</span>
+                  <span class="cabecera__chip-valor">
+                    {{ s.registroActual ? "Vigente" : "Histórica" }}
+                  </span>
+                </span>
+              }
               <span class="chip chip--recto">
                 <span class="cabecera__chip-etiqueta">Vigencia:</span>
                 <span class="cabecera__chip-valor">{{ s.vigencia }}</span>
@@ -36,7 +56,7 @@
                 <span class="cabecera__chip-etiqueta">Tipo:</span>
                 <span class="cabecera__chip-valor">{{ etiquetaTipo() }}</span>
               </span>
-              @if (versionActual(); as version) {
+              @if (!s.origenMid && versionActual(); as version) {
                 <span class="chip chip--recto">
                   <span class="cabecera__chip-etiqueta">Versión:</span>
                   <span class="cabecera__chip-valor">
@@ -44,7 +64,10 @@
                   </span>
                 </span>
               }
-              <chip-estado [estado]="s.estado"></chip-estado>
+              <chip-estado
+                [estado]="s.estado"
+                [etiqueta]="s.estadoCatalogo?.etiqueta ?? null"
+              ></chip-estado>
             </div>
           </div>
 
@@ -54,8 +77,12 @@
                 <mat-icon>groups</mat-icon>
               </span>
               <div>
-                <div class="metrica__valor">{{ s.cotizacionesRecibidas }}</div>
-                <div class="metrica__texto">cotizaciones recibidas</div>
+                <div class="metrica__valor">
+                  {{ s.origenMid ? "—" : s.cotizacionesRecibidas }}
+                </div>
+                <div class="metrica__texto">
+                  {{ s.origenMid ? "ofertas no disponibles" : "cotizaciones recibidas" }}
+                </div>
               </div>
             </div>
 

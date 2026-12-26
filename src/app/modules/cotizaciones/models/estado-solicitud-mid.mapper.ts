@@ -10,7 +10,7 @@ import type { EstadoSolicitud } from "src/app/core/constants/estados-solicitud.c
  * | `BORRADOR_COT`         | `borrador`                   |
  * | `ENVIADA_PROV_COT`     | `enviada-proveedores`        |
  * | `MODIFICANDO_SOL_COT`  | `modificando-solicitud`      |
- * | `EN_REVISION_ORD_COT`  | `en-aprobacion`              |
+ * | `EN_REVISION_ORD_COT`  | `en-revision-ordenador`      |
  * | `MODIF_RECHAZADA_COT`  | `modificacion-rechazada`     |
  * | `ENVIADA_PROV_MOD_COT` | `enviada-con-modificaciones` |
  * | `EN_EVALUACION_COT`    | `en-evaluacion`              |
@@ -28,7 +28,7 @@ export const ESTADO_POR_CODIGO_MID: Readonly<Record<string, EstadoSolicitud>> = 
   BORRADOR_COT: "borrador",
   ENVIADA_PROV_COT: "enviada-proveedores",
   MODIFICANDO_SOL_COT: "modificando-solicitud",
-  EN_REVISION_ORD_COT: "en-aprobacion",
+  EN_REVISION_ORD_COT: "en-revision-ordenador",
   MODIF_RECHAZADA_COT: "modificacion-rechazada",
   ENVIADA_PROV_MOD_COT: "enviada-con-modificaciones",
   EN_EVALUACION_COT: "en-evaluacion",

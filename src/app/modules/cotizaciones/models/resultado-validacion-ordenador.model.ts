@@ -76,7 +76,11 @@ type SolicitudParaEstado = SolicitudConDecision &
 export function estadoVistaResultadoValidacion(
   solicitud: SolicitudParaEstado,
 ): EstadoResultadoValidacion {
-  if (solicitud.estado === "cancelada" || solicitud.estado === "borrador") {
+  if (
+    solicitud.estado === "cancelada" ||
+    solicitud.estado === "borrador" ||
+    solicitud.estado === "desconocido"
+  ) {
     return "no-disponible";
   }
 

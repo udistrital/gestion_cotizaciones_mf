@@ -10,7 +10,7 @@ describe("estado-solicitud-mid.mapper", () => {
   it("traduce los estados de la máquina de estados", () => {
     expect(estadoDesdeCodigoMid("BORRADOR_COT")).toBe("borrador");
     expect(estadoDesdeCodigoMid("ENVIADA_PROV_COT")).toBe("enviada-proveedores");
-    expect(estadoDesdeCodigoMid("EN_REVISION_ORD_COT")).toBe("en-aprobacion");
+    expect(estadoDesdeCodigoMid("EN_REVISION_ORD_COT")).toBe("en-revision-ordenador");
     expect(estadoDesdeCodigoMid("ENVIADA_PROV_MOD_COT")).toBe("enviada-con-modificaciones");
     expect(estadoDesdeCodigoMid("APROBACION_ORD_COT")).toBe("aprobacion-ordenador");
     expect(estadoDesdeCodigoMid(" desierta_cot ")).toBe("desierta");
@@ -20,9 +20,11 @@ describe("estado-solicitud-mid.mapper", () => {
   it("cubre todos los estados del MF, uno a uno", () => {
     const estados = Object.values(ESTADO_POR_CODIGO_MID);
     expect(new Set(estados).size).toBe(estados.length);
-    for (const estado of ESTADOS_SOLICITUD_LISTA) {
+    // `desconocido` es el estado seguro del MF: no existe en Parámetros.
+    for (const estado of ESTADOS_SOLICITUD_LISTA.filter((e) => e !== "desconocido")) {
       expect(codigoMidDesdeEstado(estado)).not.toBeNull();
     }
+    expect(codigoMidDesdeEstado("desconocido")).toBeNull();
   });
 
   it("no traduce códigos que no están en la máquina de estados", () => {

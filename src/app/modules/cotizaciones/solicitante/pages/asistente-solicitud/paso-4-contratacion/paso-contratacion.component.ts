@@ -16,7 +16,7 @@ import {
   ValidatorFn,
   Validators,
 } from "@angular/forms";
-import { map } from "rxjs";
+import { finalize, map, switchMap } from "rxjs";
 import {
   CONDICION_CONTRAENTREGA_SUGERIDA,
   FORMA_PAGO_CONTRAENTREGA,
@@ -32,6 +32,11 @@ import {
   formatoPorcentajePago,
   reglaDesembolso,
 } from "../../../../models/contratacion.model";
+import {
+  FormaPagoRemota,
+  FormaPagoSolicitudPayload,
+  FormaPagoSolicitudService,
+} from "src/app/modules/cotizaciones/services/forma-pago-solicitud.service";
 import { AlertService } from "src/app/shared/services/alert.service";
 import { RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
 
@@ -123,13 +128,30 @@ export class PasoContratacionComponent implements OnInit {
   /** Subgrupo `contratacion` del `FormGroup` raíz del asistente. */
   @Input({ required: true }) form!: FormGroup;
 
+  /** Radicado real disponible al editar una solicitud existente. */
+  @Input() numeroSolicitud: string | null = null;
+
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
   private readonly alerta = inject(AlertService);
+  private readonly servicioFormasPago = inject(FormaPagoSolicitudService);
   private readonly catalogos = inject(RegistroPersonaJuridicaCatalogosService);
 
   /** Parámetros de pago agregados (alimenta la tabla y el medidor). */
   readonly parametros = signal<readonly ParametroPago[]>([]);
+
+  /** Registros del MID; se mantienen separados del borrador local. */
+  readonly formasPagoRemotas = signal<readonly FormaPagoRemota[]>([]);
+  readonly solicitudIdRemota = signal<number | null>(null);
+
+  /** Identificador del parámetro que se encuentra en edición. */
+  readonly parametroEnEdicion = signal<string | null>(null);
+
+  /** Bloquea operaciones mientras existe una petición pendiente al MID. */
+  readonly operacionRemotaEnCurso = signal(false);
+
+  /** Última modalidad válida seleccionada en el formulario. */
+  private ultimaFormaPago = "";
 
   /** Subformulario del parámetro (creado una sola vez). */
   readonly parametroForm: FormGroup;
@@ -164,6 +186,7 @@ export class PasoContratacionComponent implements OnInit {
               ? FORMA_PAGO_CONTRAENTREGA
               : "pagos_parciales",
             etiqueta: opcion.nombre,
+            idCatalogo: opcion.id,
           })),
         })),
         takeUntilDestroyed(this.destroyRef),
@@ -216,18 +239,84 @@ export class PasoContratacionComponent implements OnInit {
         .subscribe(() => this.marcas.update((cantidad) => cantidad + 1));
     }
 
-    // La forma de pago manda sobre la captura: al cambiarla se revisa que los
-    // parámetros ya registrados sigan siendo válidos.
+    // La forma de pago manda sobre la captura, pero no puede provocar la
+    // pérdida automática de parámetros ya registrados.
+    this.ultimaFormaPago = this.formaPagoActual();
+
     this.controlOpcional("formaPago")
       ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((valor: string) => {
+        const nuevaFormaPago = String(valor ?? "");
+        const lista = this.parametros();
+        const cumplePagoUnico =
+          lista.length === 0 ||
+          (lista.length === 1 &&
+            Number(lista[0]?.porcentaje ?? 0) === PORCENTAJE_PAGO_UNICO);
+
+        if (esPagoUnico(nuevaFormaPago) && !cumplePagoUnico) {
+          this.controlOpcional("formaPago")?.setValue(
+            this.ultimaFormaPago,
+            { emitEvent: false },
+          );
+          this.marcas.update((cantidad) => cantidad + 1);
+          this.alerta.showAlert(
+            "No es posible cambiar la modalidad",
+            "Existen parámetros de pago que no cumplen la regla de contraentrega. Ajuste o elimine explícitamente esos parámetros antes de cambiar la modalidad.",
+          );
+          return;
+        }
+
+        this.ultimaFormaPago = nuevaFormaPago;
         this.marcas.update((cantidad) => cantidad + 1);
-        this.reconciliarParametros(String(valor ?? ""));
+        this.reconciliarParametros(nuevaFormaPago);
       });
 
-    // Normaliza el borrador restaurado: un borrador anterior a esta regla
-    // podría venir en contraentrega con más de un parámetro.
+    // Revisa el borrador restaurado sin eliminar información automáticamente.
     this.reconciliarParametros(this.formaPagoActual());
+
+    // Consulta las formas de pago persistidas y las incorpora al formulario.
+    if (this.numeroSolicitud?.trim()) {
+      this.servicioFormasPago
+        .resolverSolicitudId(this.numeroSolicitud)
+        .pipe(
+          switchMap((solicitudId) =>
+            this.servicioFormasPago.listar(solicitudId).pipe(
+              map((registros) => ({ solicitudId, registros })),
+            ),
+          ),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe({
+          next: ({ solicitudId, registros }) => {
+            this.solicitudIdRemota.set(solicitudId);
+            this.formasPagoRemotas.set(registros);
+
+            const parametrosRemotos: readonly ParametroPago[] =
+              registros.map((registro) => ({
+                id: String(registro.Id),
+                idRemoto: registro.Id,
+                condicion: registro.Condicion,
+                porcentaje: Number(registro.PorcentajePago),
+              }));
+
+            // Para una solicitud existente, el MID es la fuente de verdad,
+            // incluso cuando no existen registros activos.
+            this.parametros.set(parametrosRemotos);
+            this.sincronizarLista();
+
+            // Valida también los registros recibidos de forma asíncrona.
+            // Si no cumplen la contraentrega, se conservan y se informa.
+            this.reconciliarParametros(this.formaPagoActual());
+          },
+          error: (error: unknown) => {
+            const mensaje =
+              error instanceof Error
+                ? error.message
+                : "No fue posible consultar las formas de pago.";
+            this.alerta.showAlert("Consulta de pagos", mensaje);
+          },
+        });
+    }
   }
 
   // ── Estado derivado ──────────────────────────────────────────────────────
@@ -282,22 +371,190 @@ export class PasoContratacionComponent implements OnInit {
     );
   });
 
-  /** Porcentaje máximo que admite el campo de captura. */
-  readonly maximoPorcentaje = computed(() =>
-    Math.max(0, PORCENTAJE_TOTAL - this.resumen().total),
-  );
+  /** Porcentaje máximo disponible, excluyendo el registro que se edita. */
+  readonly maximoPorcentaje = computed(() => {
+    const idEdicion = this.parametroEnEdicion();
+    const parametroEditado = idEdicion
+      ? this.parametros().find((item) => item.id === idEdicion)
+      : undefined;
+    const totalRestante =
+      this.resumen().total - Number(parametroEditado?.porcentaje ?? 0);
+
+    return Math.max(0, PORCENTAJE_TOTAL - totalRestante);
+  });
 
   // ── Parámetros de pago ───────────────────────────────────────────────────
 
-  /** Agrega el parámetro diligenciado a la tabla consolidada. */
+  /** Agrega el parámetro y lo persiste cuando la solicitud ya existe en el MID. */
   agregarParametro(form: FormGroup): void {
+    if (this.operacionRemotaEnCurso()) {
+      return;
+    }
+
     if (this.completo()) {
       return;
     }
-    // La contraentrega admite un único parámetro de pago.
+
     if (this.esContraentrega() && this.parametros().length > 0) {
       return;
     }
+
+    if (form.invalid) {
+      form.markAllAsTouched();
+      return;
+    }
+
+    const valores = form.getRawValue() as {
+      condicion: string;
+      porcentaje: number;
+    };
+
+    const pagoUnico = this.esContraentrega();
+    const porcentaje = pagoUnico
+      ? PORCENTAJE_PAGO_UNICO
+      : Number(valores.porcentaje);
+
+    const controlPorcentaje = form.get("porcentaje");
+
+    if (!pagoUnico && porcentaje > this.maximoPorcentaje()) {
+      controlPorcentaje?.setErrors({
+        maximo: { maximo: this.maximoPorcentaje() },
+      });
+      controlPorcentaje?.markAsTouched();
+      return;
+    }
+
+    const condicion = valores.condicion.trim();
+
+    const agregarLocal = (registro?: FormaPagoRemota): void => {
+      this.parametros.update((lista) => [
+        ...lista,
+        {
+          id: registro ? String(registro.Id) : this.nuevoId(),
+          ...(registro ? { idRemoto: registro.Id } : {}),
+          condicion,
+          porcentaje,
+        },
+      ]);
+
+      if (registro) {
+        this.formasPagoRemotas.update((lista) => [...lista, registro]);
+      }
+
+      this.sincronizarLista();
+
+      form.reset({
+        condicion: "",
+        porcentaje: pagoUnico ? PORCENTAJE_PAGO_UNICO : null,
+      });
+    };
+
+    if (this.numeroSolicitud?.trim()) {
+      const solicitudId = this.solicitudIdRemota();
+
+      if (!solicitudId) {
+        this.alerta.showAlert(
+          "Solicitud no disponible",
+          "No se ha podido identificar la solicitud en el MID. No se registró la forma de pago.",
+        );
+        return;
+      }
+
+      const formaSeleccionada = this.formasPago.find(
+        (opcion) => opcion.valor === this.formaPagoActual(),
+      );
+
+      if (!formaSeleccionada?.idCatalogo) {
+        this.alerta.showAlert(
+          "Catálogo no disponible",
+          "No fue posible identificar el tipo de forma de pago seleccionado.",
+        );
+        return;
+      }
+
+      const payload: FormaPagoSolicitudPayload = {
+        MstSolicitudCotizacionId: { Id: solicitudId },
+        TipoFormaPagoId: formaSeleccionada.idCatalogo,
+        Condicion: condicion,
+        PorcentajePago: porcentaje,
+      };
+
+      this.operacionRemotaEnCurso.set(true);
+
+      this.servicioFormasPago.registrar(payload)
+        .pipe(
+          takeUntilDestroyed(this.destroyRef),
+          finalize(() => this.operacionRemotaEnCurso.set(false)),
+        )
+        .subscribe({
+          next: (registro) => agregarLocal(registro),
+          error: (error: unknown) => {
+            const mensaje =
+              error instanceof Error
+                ? error.message
+                : "No fue posible registrar la forma de pago en el MID.";
+
+            this.alerta.showAlert("Registro de pago", mensaje);
+          },
+        });
+
+      return;
+    }
+
+    agregarLocal();
+  }
+
+  /** Carga un parámetro existente en el formulario para editarlo. */
+  editarParametro(id: string): void {
+    if (this.operacionRemotaEnCurso()) {
+      return;
+    }
+
+    const parametro = this.parametros().find((item) => item.id === id);
+
+    if (!parametro) {
+      return;
+    }
+
+    this.parametroEnEdicion.set(id);
+    this.parametroForm.reset({
+      condicion: parametro.condicion,
+      porcentaje: parametro.porcentaje,
+    });
+    this.marcas.update((valor) => valor + 1);
+  }
+
+  /** Cancela la edición sin modificar el parámetro. */
+  cancelarEdicionParametro(): void {
+    if (this.operacionRemotaEnCurso()) {
+      return;
+    }
+
+    this.parametroEnEdicion.set(null);
+    this.parametroForm.reset({
+      condicion: "",
+      porcentaje: this.esContraentrega() ? PORCENTAJE_PAGO_UNICO : null,
+    });
+    this.marcas.update((valor) => valor + 1);
+  }
+
+  /** Guarda los cambios localmente o mediante PUT cuando el registro existe en el MID. */
+  guardarEdicionParametro(form: FormGroup): void {
+    if (this.operacionRemotaEnCurso()) {
+      return;
+    }
+
+    const id = this.parametroEnEdicion();
+    if (!id) {
+      return;
+    }
+
+    const parametro = this.parametros().find((item) => item.id === id);
+    if (!parametro) {
+      this.cancelarEdicionParametro();
+      return;
+    }
+
     if (form.invalid) {
       form.markAllAsTouched();
       return;
@@ -308,44 +565,155 @@ export class PasoContratacionComponent implements OnInit {
       porcentaje: number;
     };
     const pagoUnico = this.esContraentrega();
-    // En contraentrega el porcentaje no es un dato que capture el solicitante:
-    // el desembolso es único y siempre es del 100 %.
+    const condicion = valores.condicion.trim();
     const porcentaje = pagoUnico
       ? PORCENTAJE_PAGO_UNICO
       : Number(valores.porcentaje);
-    const controlPorcentaje = form.get("porcentaje");
+    const maximo = this.maximoPorcentaje();
 
-    if (!pagoUnico && porcentaje > this.maximoPorcentaje()) {
-      controlPorcentaje?.setErrors({ maximo: { maximo: this.maximoPorcentaje() } });
+    if (
+      !pagoUnico &&
+      (!Number.isFinite(porcentaje) || porcentaje < PORCENTAJE_MINIMO || porcentaje > maximo)
+    ) {
+      const controlPorcentaje = form.get("porcentaje");
+      controlPorcentaje?.setErrors({
+        ...(controlPorcentaje.errors ?? {}),
+        maximo: { maximo },
+      });
       controlPorcentaje?.markAsTouched();
       return;
     }
 
-    this.parametros.update((lista) => [
-      ...lista,
-      {
-        id: this.nuevoId(),
-        condicion: valores.condicion.trim(),
-        porcentaje,
-      },
-    ]);
-    this.sincronizarLista();
-    form.reset({
-      condicion: "",
-      porcentaje: pagoUnico ? PORCENTAJE_PAGO_UNICO : null,
-    });
+    const actualizarLocal = (registro?: FormaPagoRemota): void => {
+      this.parametros.update((lista) =>
+        lista.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                condicion: registro?.Condicion ?? condicion,
+                porcentaje: Number(registro?.PorcentajePago ?? porcentaje),
+              }
+            : item,
+        ),
+      );
+
+      if (registro) {
+        this.formasPagoRemotas.update((lista) =>
+          lista.map((item) => (item.Id === registro.Id ? registro : item)),
+        );
+      }
+
+      this.sincronizarLista();
+
+      // Cierra la edición directamente: finalize libera el bloqueo
+      // después de ejecutar el callback next del PUT.
+      this.parametroEnEdicion.set(null);
+      this.parametroForm.reset({
+        condicion: "",
+        porcentaje: this.esContraentrega() ? PORCENTAJE_PAGO_UNICO : null,
+      });
+      this.marcas.update((valor) => valor + 1);
+    };
+
+    if (parametro.idRemoto) {
+      const solicitudId = this.solicitudIdRemota();
+      const formaSeleccionada = this.formasPago.find(
+        (opcion) => opcion.valor === this.formaPagoActual(),
+      );
+
+      if (!solicitudId || !formaSeleccionada?.idCatalogo) {
+        this.alerta.showAlert(
+          "Actualización de pago",
+          "No fue posible identificar la solicitud o el tipo de forma de pago. No se modificó el registro.",
+        );
+        return;
+      }
+
+      const payload: FormaPagoSolicitudPayload = {
+        MstSolicitudCotizacionId: { Id: solicitudId },
+        TipoFormaPagoId: formaSeleccionada.idCatalogo,
+        Condicion: condicion,
+        PorcentajePago: porcentaje,
+      };
+
+      this.operacionRemotaEnCurso.set(true);
+
+      this.servicioFormasPago
+        .actualizar(parametro.idRemoto, payload)
+        .pipe(
+          takeUntilDestroyed(this.destroyRef),
+          finalize(() => this.operacionRemotaEnCurso.set(false)),
+        )
+        .subscribe({
+          next: (registro) => actualizarLocal(registro),
+          error: (error: unknown) => {
+            const mensaje =
+              error instanceof Error
+                ? error.message
+                : "No fue posible actualizar la forma de pago en el MID.";
+            this.alerta.showAlert("Actualización de pago", mensaje);
+          },
+        });
+      return;
+    }
+
+    actualizarLocal();
   }
 
-  /** Quita un parámetro de la tabla. */
+  /** Elimina un parámetro localmente o mediante eliminación lógica en el MID. */
   eliminarParametro(id: string): void {
-    this.parametros.update((lista) =>
-      lista.filter((parametro) => parametro.id !== id),
-    );
-    this.sincronizarLista();
-    // En contraentrega el campo de captura vuelve a quedar fijo en 100 %.
-    if (this.esContraentrega()) {
-      this.fijarPorcentajeUnico();
+    if (this.operacionRemotaEnCurso()) {
+      return;
     }
+
+    const parametro = this.parametros().find((item) => item.id === id);
+
+    if (!parametro) {
+      return;
+    }
+
+    const eliminarLocal = (): void => {
+      this.parametros.update((lista) =>
+        lista.filter((item) => item.id !== id),
+      );
+
+      if (parametro.idRemoto) {
+        this.formasPagoRemotas.update((lista) =>
+          lista.filter((registro) => registro.Id !== parametro.idRemoto),
+        );
+      }
+
+      this.sincronizarLista();
+
+      if (this.esContraentrega()) {
+        this.fijarPorcentajeUnico();
+      }
+    };
+
+    if (parametro.idRemoto) {
+      this.operacionRemotaEnCurso.set(true);
+
+      this.servicioFormasPago.eliminar(parametro.idRemoto)
+        .pipe(
+          takeUntilDestroyed(this.destroyRef),
+          finalize(() => this.operacionRemotaEnCurso.set(false)),
+        )
+        .subscribe({
+          next: () => eliminarLocal(),
+          error: (error: unknown) => {
+            const mensaje =
+              error instanceof Error
+                ? error.message
+                : "No fue posible retirar la forma de pago en el MID.";
+
+            this.alerta.showAlert("Eliminación de pago", mensaje);
+          },
+        });
+
+      return;
+    }
+
+    eliminarLocal();
   }
 
   /** true si el campo ya recibió interacción y es inválido. */
@@ -357,11 +725,9 @@ export class PasoContratacionComponent implements OnInit {
   // ── Apoyo ────────────────────────────────────────────────────────────────
 
   /**
-   * Ajusta los parámetros registrados a la forma de pago elegida.
-   *
-   * La contraentrega admite un único parámetro al 100 %: si lo que hay
-   * capturado no cumple esa forma, se limpia la lista y se avisa al
-   * solicitante para que diligencie solo la condición del pago final.
+   * Ajusta los campos auxiliares según la modalidad seleccionada.
+   * Nunca elimina parámetros automáticamente: la contraentrega requiere
+   * un único parámetro al 100 %, y la selección se valida antes del cambio.
    */
   private reconciliarParametros(formaPago: string): void {
     if (!esPagoUnico(formaPago)) {
@@ -374,16 +740,16 @@ export class PasoContratacionComponent implements OnInit {
 
     const lista = this.parametros();
     const cumple =
-      lista.length === 1 &&
-      Number(lista[0]?.porcentaje ?? 0) === PORCENTAJE_PAGO_UNICO;
+      lista.length === 0 ||
+      (lista.length === 1 &&
+        Number(lista[0]?.porcentaje ?? 0) === PORCENTAJE_PAGO_UNICO);
 
-    if (!cumple && lista.length > 0) {
-      this.parametros.set([]);
-      this.sincronizarLista();
+    if (!cumple) {
       this.alerta.showAlert(
-        "Forma de pago actualizada",
-        "La contraentrega se paga en un solo desembolso del 100 %, por lo que se eliminaron los parámetros de pago que no aplican a esta forma de pago. Registre únicamente la condición del pago final.",
+        "Parámetros de pago pendientes",
+        "La contraentrega requiere un único desembolso del 100 %. Los parámetros existentes se conservaron; ajuste o elimine los que no cumplen esta regla.",
       );
+      return;
     }
 
     this.fijarPorcentajeUnico();

@@ -5,6 +5,7 @@ export const environment = {
     "https://autenticacion.portaloas.udistrital.edu.co/apioas/autenticacion_mid/v1/",
   GESTION_PERSONAS_MID_SERVICE: "PENDIENTE_CONFIGURAR",
   COTIZACIONES_MID_SERVICE: "PENDIENTE_CONFIGURAR",
+  PLANTILLA_ITEMS_ENLACE: "",
   OIKOS_SERVICE:
     "https://autenticacion.portaloas.udistrital.edu.co/apioas/oikos_crud_api/v2/",
   PARAMETROS_SERVICE:
