@@ -69,8 +69,13 @@ export class EditarSolicitudComponent implements OnInit {
   private readonly alerta = inject(AlertService);
   private readonly destroyRef = inject(DestroyRef);
 
-  /** Identificador de la solicitud que se está editando. */
-  readonly solicitudId = this.ruta.snapshot.paramMap.get("id") ?? "";
+  /**
+   * Id de la versión que se está editando.
+   *
+   * Nace con el id de la ruta y se actualiza cuando se abre una modificación,
+   * para que guardar y volver al detalle apunten a la versión editada.
+   */
+  solicitudId = this.ruta.snapshot.paramMap.get("id") ?? "";
 
   readonly breadcrumb =
     "<p>Gestión Proveedor › Cotizaciones › Mis Solicitudes de Cotización › <b>Modificar solicitud</b></p>";
@@ -98,19 +103,20 @@ export class EditarSolicitudComponent implements OnInit {
       : "Modificar borrador de solicitud";
   }
 
-  /** Carga la solicitud y resuelve el modo de edición habilitado. */
+  /** Carga la solicitud del id de la ruta y resuelve el modo de edición habilitado. */
   cargar(): void {
+    const idRuta = this.ruta.snapshot.paramMap.get("id") ?? "";
     this.vista.set("cargando");
     this.mensajeError.set("");
     this.contexto.set(null);
 
-    if (esIdVersionMid(this.solicitudId)) {
-      this.cargarSolicitudMid(Number(this.solicitudId));
+    if (esIdVersionMid(idRuta)) {
+      this.cargarSolicitudMid(Number(idRuta));
       return;
     }
 
     this.solicitudes
-      .obtenerPorId(this.solicitudId)
+      .obtenerPorId(idRuta)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (solicitud) => {
@@ -185,6 +191,19 @@ export class EditarSolicitudComponent implements OnInit {
       });
   }
 
+  /**
+   * Aviso cuando la dirección no cambia tras crear la modificación.
+   *
+   * La modificación ya quedó creada en el MID: el editor se abre de todos
+   * modos y solo se informa que la URL no se actualizó.
+   */
+  private avisoRutaApertura(): void {
+    this.alerta.showAlert(
+      "Dirección no actualizada",
+      "La modificación ya fue creada, pero no pudimos cambiar la dirección de la pantalla. Puede continuar en el editor; si la cierra, vuelva al listado para encontrarla.",
+    );
+  }
+
   /** Decide si la solicitud se puede editar y en qué modo. */
   private evaluar(
     solicitud: SolicitudDetalle,
@@ -214,10 +233,13 @@ export class EditarSolicitudComponent implements OnInit {
       return;
     }
 
+    // Una versión que ya es la modificación abierta entra al editor sin
+    // volver a llamar al MID; los demás estados de origen sí lo llaman.
     if (
       solicitud.origenMid &&
       modo === "restringida" &&
-      solicitud.estado !== "borrador"
+      solicitud.estado !== "borrador" &&
+      solicitud.estado !== "modificando-solicitud"
     ) {
       const idMst = solicitud.solicitudId ?? solicitud.mid?.solicitudId;
       if (!idMst || !Number.isSafeInteger(idMst) || idMst <= 0) {
@@ -246,13 +268,25 @@ export class EditarSolicitudComponent implements OnInit {
         )
         .subscribe({
           next: (respuesta) => {
-            void this.router.navigate([
-              "/gestion-cotizaciones",
-              "cotizaciones",
-              "solicitudes",
-              String(respuesta.Id),
-              "solicitar-modificacion",
-            ], { replaceUrl: true });
+            this.solicitudId = String(respuesta.Id);
+            this.router
+              .navigate(
+                [
+                  "cotizaciones",
+                  "solicitudes",
+                  String(respuesta.Id),
+                  "solicitar-modificacion",
+                ],
+                { replaceUrl: true },
+              )
+              .then(
+                (navego) => {
+                  if (!navego) {
+                    this.avisoRutaApertura();
+                  }
+                },
+                () => this.avisoRutaApertura(),
+              );
             this.cargarSolicitudMid(respuesta.Id);
           },
           error: (error: unknown) => {
