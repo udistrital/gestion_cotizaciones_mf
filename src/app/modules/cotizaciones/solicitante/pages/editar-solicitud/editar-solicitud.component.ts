@@ -192,6 +192,15 @@ export class EditarSolicitudComponent implements OnInit {
   ): void {
     this.solicitud.set(solicitud);
 
+    if (solicitud.registroActual === false) {
+      this.tituloBloqueo.set("Versión histórica");
+      this.motivoBloqueo.set(
+        "Esta versión se conserva como registro de la solicitud y es de solo lectura. Para modificar la solicitud abra la versión vigente desde el detalle.",
+      );
+      this.vista.set("bloqueada");
+      return;
+    }
+
     if (!this.reglas.puedeEditarPorRol()) {
       this.tituloBloqueo.set("No tiene permisos para modificar");
       this.motivoBloqueo.set(

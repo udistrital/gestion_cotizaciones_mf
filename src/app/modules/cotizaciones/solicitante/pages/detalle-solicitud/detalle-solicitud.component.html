@@ -36,13 +36,28 @@
                   <span class="cabecera__chip-valor">{{ s.versionId }}</span>
                 </span>
               }
-              @if (s.origenMid) {
-                <span class="chip chip--recto">
-                  <span class="cabecera__chip-etiqueta">Versión:</span>
-                  <span class="cabecera__chip-valor">
-                    {{ s.registroActual ? "Vigente" : "Histórica" }}
-                  </span>
-                </span>
+              @if (s.origenMid || versiones().length > 0) {
+                <button
+                  class="cabecera__versiones"
+                  [class.cabecera__versiones--historica]="esVersionHistorica()"
+                  type="button"
+                  [disabled]="cargandoVersiones()"
+                  [attr.aria-label]="
+                    'Consultar versiones de la solicitud. ' +
+                    etiquetaSelectorVersiones()
+                  "
+                  (click)="abrirPanelVersiones()"
+                >
+                  @if (cargandoVersiones()) {
+                    <mat-spinner diameter="16"></mat-spinner>
+                  } @else {
+                    <mat-icon aria-hidden="true">history</mat-icon>
+                  }
+                  <span>{{ etiquetaSelectorVersiones() }}</span>
+                  <mat-icon class="cabecera__versiones-flecha" aria-hidden="true">
+                    expand_more
+                  </mat-icon>
+                </button>
               }
               <span class="chip chip--recto">
                 <span class="cabecera__chip-etiqueta">Vigencia:</span>
@@ -56,7 +71,7 @@
                 <span class="cabecera__chip-etiqueta">Tipo:</span>
                 <span class="cabecera__chip-valor">{{ etiquetaTipo() }}</span>
               </span>
-              @if (!s.origenMid && versionActual(); as version) {
+              @if (!s.origenMid && versiones().length === 0 && versionActual(); as version) {
                 <span class="chip chip--recto">
                   <span class="cabecera__chip-etiqueta">Versión:</span>
                   <span class="cabecera__chip-valor">
@@ -86,8 +101,9 @@
               </div>
             </div>
 
-            <div class="cabecera__acciones">
-              @if (puedeVerObservaciones()) {
+            @if (versionOperable()) {
+              <div class="cabecera__acciones">
+                @if (puedeVerObservaciones()) {
                 <button
                   class="boton-recto boton-recto--vino"
                   type="button"
@@ -151,10 +167,42 @@
                   <span>Descargar solicitud (PDF)</span>
                 </button>
               </mat-menu>
-            </div>
+              </div>
+            }
           </div>
         </div>
       </header>
+
+      @if (esVersionHistorica()) {
+        <section class="version-historica" role="status" aria-labelledby="version-historica-titulo">
+          <span class="version-historica__icono" aria-hidden="true">
+            <mat-icon>lock</mat-icon>
+          </span>
+          <div class="version-historica__textos">
+            <h3 id="version-historica-titulo" class="version-historica__titulo">
+              Está consultando una versión histórica
+              @if (versionSeleccionada(); as version) {
+                <span>{{ version.etiqueta }}</span>
+              }
+            </h3>
+            <p class="version-historica__texto">
+              Esta versión se conserva como registro de la solicitud y es de
+              solo lectura. Para modificar la solicitud debe volver a la versión
+              vigente.
+            </p>
+          </div>
+          @if (versionVigente(); as vigente) {
+            <button
+              class="boton-recto boton-recto--vino version-historica__accion"
+              type="button"
+              (click)="volverAVersionVigente()"
+            >
+              <mat-icon aria-hidden="true">restore</mat-icon>
+              <span>Ir a {{ vigente.etiqueta }}</span>
+            </button>
+          }
+        </section>
+      }
 
       @if (s.modificacionPendiente; as pendiente) {
         <!--
