@@ -24,14 +24,17 @@ export type EstadoSolicitud =
   | "desconocido";
 
 export type EstadoPostulacionProveedor =
-  | "borrador"
-  | "enviada"
+  | "aplicando"
+  | "vencida"
+  | "oferta-enviada"
   | "pendiente-ajuste"
-  | "excluida"
-  | "aceptada"
-  | "rechazada"
-  | "declinada"
-  | "vencida";
+  | "ajuste-confirmado"
+  | "en-evaluacion"
+  | "no-adjudicada"
+  | "adjudicada"
+  | "no-adjudicada-confirmada"
+  | "adjudicada-confirmada"
+  | "desconocido";
 
 /**
  * Estado de presentación de un oferente dentro del tablero S-07.
@@ -331,46 +334,10 @@ export const ESTADOS_SOLICITUD: Readonly<
 export const ESTADOS_POSTULACION_PROVEEDOR: Readonly<
   Record<EstadoPostulacionProveedor, EstadoSolicitudMeta>
 > = {
-  borrador: {
-    etiqueta: "Borrador",
+  aplicando: {
+    etiqueta: "Aplicando",
     tono: "advertencia",
     icono: null,
-    pulso: false,
-  },
-  enviada: {
-    etiqueta: "Enviada",
-    tono: "info",
-    icono: null,
-    pulso: true,
-  },
-  "pendiente-ajuste": {
-    etiqueta: "Pendiente de Ajuste",
-    tono: "advertencia",
-    icono: "edit_note",
-    pulso: true,
-  },
-  excluida: {
-    etiqueta: "Excluida",
-    tono: "neutro",
-    icono: "block",
-    pulso: false,
-  },
-  aceptada: {
-    etiqueta: "Aceptada",
-    tono: "exito",
-    icono: "verified",
-    pulso: false,
-  },
-  rechazada: {
-    etiqueta: "Rechazada",
-    tono: "neutro",
-    icono: "cancel",
-    pulso: false,
-  },
-  declinada: {
-    etiqueta: "Declinada",
-    tono: "neutro",
-    icono: "do_not_disturb_on",
     pulso: false,
   },
   vencida: {
@@ -379,7 +346,138 @@ export const ESTADOS_POSTULACION_PROVEEDOR: Readonly<
     icono: "schedule",
     pulso: false,
   },
+  "oferta-enviada": {
+    etiqueta: "Oferta enviada",
+    tono: "info",
+    icono: null,
+    pulso: true,
+  },
+  "pendiente-ajuste": {
+    etiqueta: "Pendiente de ajuste",
+    tono: "advertencia",
+    icono: "edit_note",
+    pulso: true,
+  },
+  "ajuste-confirmado": {
+    etiqueta: "Ajuste confirmado",
+    tono: "primario",
+    icono: "task_alt",
+    pulso: false,
+  },
+  "en-evaluacion": {
+    etiqueta: "En evaluación",
+    tono: "primario",
+    icono: null,
+    pulso: false,
+  },
+  "no-adjudicada": {
+    etiqueta: "No adjudicada",
+    tono: "advertencia",
+    icono: "visibility",
+    pulso: false,
+  },
+  adjudicada: {
+    etiqueta: "Adjudicada",
+    tono: "exito",
+    icono: "verified",
+    pulso: false,
+  },
+  "no-adjudicada-confirmada": {
+    etiqueta: "No adjudicación confirmada",
+    tono: "neutro",
+    icono: "block",
+    pulso: false,
+  },
+  "adjudicada-confirmada": {
+    etiqueta: "Adjudicación confirmada",
+    tono: "exito",
+    icono: "verified",
+    pulso: false,
+  },
+  desconocido: {
+    etiqueta: "Estado desconocido",
+    tono: "neutro",
+    icono: "help_outline",
+    pulso: false,
+  },
 };
+
+/** Códigos del catálogo EST_POST_COT para cada estado de postulación. */
+export const CODIGO_POSTULACION_POR_ESTADO: Readonly<
+  Partial<Record<EstadoPostulacionProveedor, string>>
+> = {
+  aplicando: "APLICANDO_POST",
+  vencida: "VENCIDA_POST",
+  "oferta-enviada": "OFERTA_ENVIADA_POST",
+  "pendiente-ajuste": "PEND_AJUSTE_POST",
+  "ajuste-confirmado": "AJUSTE_CONF_POST",
+  "en-evaluacion": "EN_EVALUACION_POST",
+  "no-adjudicada": "NO_ADJUDICADA_POST",
+  adjudicada: "ADJUDICADA_POST",
+  "no-adjudicada-confirmada": "NO_ADJUDIC_CONF_POST",
+  "adjudicada-confirmada": "ADJUDICADA_CONF_POST",
+};
+
+/** Traducción de códigos vigentes e históricos del catálogo de postulación. */
+const ESTADO_POSTULACION_POR_CODIGO: Readonly<
+  Record<string, EstadoPostulacionProveedor>
+> = {
+  APLICANDO_POST: "aplicando",
+  VENCIDA_POST: "vencida",
+  OFERTA_ENVIADA_POST: "oferta-enviada",
+  PEND_AJUSTE_POST: "pendiente-ajuste",
+  AJUSTE_CONF_POST: "ajuste-confirmado",
+  EN_EVALUACION_POST: "en-evaluacion",
+  NO_ADJUDICADA_POST: "no-adjudicada",
+  ADJUDICADA_POST: "adjudicada",
+  NO_ADJUDIC_CONF_POST: "no-adjudicada-confirmada",
+  ADJUDICADA_CONF_POST: "adjudicada-confirmada",
+  // Alias provisionales usados antes de la carga del catálogo definitivo.
+  BORRADOR: "aplicando",
+  VENCIDA: "vencida",
+  OFERTA_ENVIADA: "oferta-enviada",
+  PENDIENTE_AJUSTE: "pendiente-ajuste",
+  AJUSTE_CONFIRMADO: "ajuste-confirmado",
+  SIN_AJUSTE_CONFIRMADO: "ajuste-confirmado",
+  EN_EVALUACION: "en-evaluacion",
+  NO_ADJUDICADA: "no-adjudicada",
+  ADJUDICADA: "adjudicada",
+  NO_ADJUDICADA_CONFIRMADA: "no-adjudicada-confirmada",
+  ADJUDICADA_CONFIRMADA: "adjudicada-confirmada",
+  // Alias de lectura de los estados anteriores del prototipo.
+  ENVIADA: "oferta-enviada",
+  PUBLICADA: "oferta-enviada",
+  ACEPTADA: "adjudicada",
+  RECHAZADA: "no-adjudicada",
+  EXCLUIDA: "no-adjudicada",
+  DECLINADA: "no-adjudicada-confirmada",
+  INVITADO: "aplicando",
+  SIN_RESPUESTA: "vencida",
+  PARTICIPA: "oferta-enviada",
+  DECLINA: "no-adjudicada-confirmada",
+};
+
+export function estadoPostulacionDesdeCodigo(
+  codigo: string | null | undefined,
+): EstadoPostulacionProveedor {
+  const clave = (codigo ?? "").trim().toUpperCase();
+  return ESTADO_POSTULACION_POR_CODIGO[clave] ?? "desconocido";
+}
+
+/** Estados de postulación en el orden de la máquina de estados aprobada. */
+export const ESTADOS_POSTULACION_PROVEEDOR_LISTA: readonly EstadoPostulacionProveedor[] =
+  [
+    "aplicando",
+    "oferta-enviada",
+    "pendiente-ajuste",
+    "ajuste-confirmado",
+    "en-evaluacion",
+    "adjudicada",
+    "no-adjudicada",
+    "adjudicada-confirmada",
+    "no-adjudicada-confirmada",
+    "vencida",
+  ];
 
 /** Metadatos visuales del estado de actualización de la respuesta (P-05). */
 export const ESTADOS_ACTUALIZACION_RESPUESTA: Readonly<
