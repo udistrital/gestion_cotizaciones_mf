@@ -12,7 +12,6 @@ import {
   SolicitudCotizacionListadoData,
   SolicitudCotizacionListadoItem,
 } from "../../../models/solicitud-cotizacion-mid.model";
-import type { Solicitud } from "../../../models/solicitud.model";
 import { RegistroPersonaJuridicaCatalogosService } from "../../../services/catalogos/registro-persona-juridica-catalogos.service";
 import { DependenciasService } from "../../../services/dependencias.service";
 import { SolicitudCotizacionMidService } from "../../../services/solicitud-cotizacion-mid.service";
@@ -39,7 +38,7 @@ describe("ListadoSolicitudesComponent · integración con MID", () => {
   let fixture: ComponentFixture<ListadoSolicitudesComponent>;
   let componente: ListadoSolicitudesComponent;
   let mid: { listarSolicitante: jest.Mock };
-  let servicioMock: { listar: jest.Mock };
+  let general: { listar: jest.Mock };
   let usuario: { getPersonaId: jest.Mock };
   let catalogos: { obtenerCatalogoParametro: jest.Mock };
   let dependencias: { obtenerDependencias: jest.Mock };
@@ -67,30 +66,11 @@ describe("ListadoSolicitudesComponent · integración con MID", () => {
     Data: filas,
   });
 
-  const solicitudMock = (
-    id: string,
-    cambios: Partial<Solicitud> = {},
-  ): Solicitud =>
-    ({
-      id,
-      vigencia: 2026,
-      unidadEjecutora: "RECTORIA",
-      titulo: `Solicitud ${id}`,
-      apertura: "02/03/2026",
-      cierre: "23/03/2026",
-      dependencia: "Facultad de Ingeniería",
-      tipoCotizacion: "BIEN",
-      estado: "borrador",
-      version: "v1.0",
-      revision: 1,
-      ...cambios,
-    }) as Solicitud;
-
   beforeEach(() => {
     mid = {
       listarSolicitante: jest.fn(() => of(respuestaListado())),
     };
-    servicioMock = {
+    general = {
       listar: jest.fn(() => of({ solicitudes: [], total: 0 })),
     };
     usuario = { getPersonaId: jest.fn(() => Promise.resolve(100)) };
@@ -138,7 +118,7 @@ describe("ListadoSolicitudesComponent · integración con MID", () => {
       declarations: [ListadoSolicitudesComponent],
       imports: [MatMenuModule],
       providers: [
-        { provide: SolicitudesService, useValue: servicioMock },
+        { provide: SolicitudesService, useValue: general },
         { provide: SolicitudCotizacionMidService, useValue: mid },
         { provide: UserService, useValue: usuario },
         {
@@ -254,17 +234,11 @@ describe("ListadoSolicitudesComponent · integración con MID", () => {
       100,
       expect.objectContaining({ estado: 8462 }),
     );
-    expect(servicioMock.listar).toHaveBeenLastCalledWith(
-      expect.objectContaining({ estado: "en-revision-ordenador" }),
-      0,
-      1000,
-    );
 
     componente.filtrar({ vigencia: "2026", estado: "8199" });
-    expect(servicioMock.listar).toHaveBeenLastCalledWith(
-      expect.objectContaining({ estado: "aprobacion-ordenador" }),
-      0,
-      1000,
+    expect(mid.listarSolicitante).toHaveBeenLastCalledWith(
+      100,
+      expect.objectContaining({ estado: 8199 }),
     );
   });
 
@@ -337,7 +311,7 @@ describe("ListadoSolicitudesComponent · integración con MID", () => {
     expect(mid.listarSolicitante).toHaveBeenCalledTimes(2);
   });
 
-  it("deja el estado vacío cuando el MID y los mocks devuelven Total 0", async () => {
+  it("deja el estado vacío cuando el MID devuelve Total 0", async () => {
     mid.listarSolicitante.mockReturnValue(of(respuestaListado([], 0)));
     await montar();
 
@@ -346,113 +320,15 @@ describe("ListadoSolicitudesComponent · integración con MID", () => {
     expect(componente.solicitudes).toEqual([]);
   });
 
-  it("muestra las solicitudes mockeadas cuando el MID no tiene solicitudes propias", async () => {
-    mid.listarSolicitante.mockReturnValue(of(respuestaListado([], 0)));
-    servicioMock.listar.mockReturnValue(
-      of({
-        solicitudes: [
-          solicitudMock("SOL-2026-0001", { estado: "borrador" }),
-          solicitudMock("SOL-2026-0002", { estado: "en-evaluacion" }),
-        ],
-        total: 2,
-      }),
+  it("solo muestra las solicitudes del usuario, sin el listado general", async () => {
+    general.listar.mockReturnValue(
+      of({ solicitudes: [{ id: "SOL-AJENA", titulo: "Borrador ajeno" }], total: 1 }),
     );
     await montar();
 
-    expect(servicioMock.listar).toHaveBeenCalledWith(
-      { vigencia: "2026" },
-      0,
-      1000,
-    );
-    expect(componente.vista()).toBe("listo");
-    expect(componente.total).toBe(2);
-    expect(componente.solicitudes.map((fila) => fila.id)).toEqual([
-      "SOL-2026-0001",
-      "SOL-2026-0002",
-    ]);
-    expect(fixture.nativeElement.textContent).toContain("SOL-2026-0001");
-  });
-
-  it("combina reales primero y mockeadas después respetando la paginación", async () => {
-    const filaReal2: SolicitudCotizacionListadoItem = {
-      ...filaMid,
-      Id: 16,
-      Titulo: "Segunda solicitud real",
-    };
-    mid.listarSolicitante.mockImplementation(
-      (_tercero: number, filtros: { pagina: number; tamanio: number }) =>
-        of({
-          Total: 2,
-          Pagina: filtros.pagina,
-          TamanioPagina: filtros.tamanio,
-          Data: filtros.pagina === 0 ? [filaMid, filaReal2] : [],
-        }),
-    );
-    const mockeadas = Array.from({ length: 12 }, (_, indice) =>
-      solicitudMock(`SOL-2026-${String(indice + 1).padStart(4, "0")}`),
-    );
-    servicioMock.listar.mockReturnValue(
-      of({ solicitudes: mockeadas, total: mockeadas.length }),
-    );
-    await montar();
-
-    expect(componente.total).toBe(14);
-    expect(componente.solicitudes).toHaveLength(10);
-    expect(componente.solicitudes.slice(0, 2).map((fila) => fila.id)).toEqual([
-      "15",
-      "16",
-    ]);
-    expect(
-      componente.solicitudes.slice(2).map((fila) => fila.id),
-    ).toEqual(mockeadas.slice(0, 8).map((fila) => fila.id));
-
-    componente.irAPagina(1);
-    expect(mid.listarSolicitante).toHaveBeenLastCalledWith(100, {
-      pagina: 1,
-      tamanio: 10,
-      vigencia: 2026,
-    });
-    expect(componente.total).toBe(14);
-    expect(componente.solicitudes.map((fila) => fila.id)).toEqual(
-      mockeadas.slice(8).map((fila) => fila.id),
-    );
-  });
-
-  it("traduce filtros de la tabla al formato del mock y busca solo por título", async () => {
-    mid.listarSolicitante.mockReturnValue(of(respuestaListado([], 0)));
-    servicioMock.listar.mockReturnValue(
-      of({
-        solicitudes: [
-          solicitudMock("SOL-2026-0001", { titulo: "Equipos de red" }),
-          solicitudMock("SOL-2026-0002", { titulo: "Otro servicio" }),
-        ],
-        total: 2,
-      }),
-    );
-    await montar();
-
-    componente.filtrar({
-      vigencia: "historico",
-      unidadEjecutora: "8454",
-      estado: "8195",
-      tipoCotizacion: "BIENES_SERVICIOS",
-      busqueda: "  red  ",
-    });
-
-    expect(servicioMock.listar).toHaveBeenLastCalledWith(
-      {
-        vigencia: "historico",
-        unidadEjecutora: "RECTORIA",
-        estado: "enviada-proveedores",
-        tipoCotizacion: "mixto",
-      },
-      0,
-      1000,
-    );
+    expect(general.listar).not.toHaveBeenCalled();
+    expect(componente.solicitudes.map((fila) => fila.id)).toEqual(["15"]);
     expect(componente.total).toBe(1);
-    expect(componente.solicitudes.map((fila) => fila.id)).toEqual([
-      "SOL-2026-0001",
-    ]);
   });
 
   it("muestra error si no se puede obtener el tercero de la sesión", async () => {

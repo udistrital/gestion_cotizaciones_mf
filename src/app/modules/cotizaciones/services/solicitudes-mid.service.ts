@@ -75,10 +75,10 @@ export class SolicitudesServiceMid extends SolicitudesServiceMock {
   /**
    * Detalle mínimo de una solicitud real (ver `detalleDesdeMid`).
    *
-   * `id` es el de la URL: el número de la solicitud o, si no tiene número, su
-   * Id. Si la fila no está en el último listado (por ejemplo, al recargar la
-   * página) se pide al MID con el filtro `numero` o `solicitudId`. Devuelve
-   * `null` si la solicitud no existe en la base de datos.
+   * `id` es el número de la solicitud. Si la fila no está en el último listado
+   * (por ejemplo, al recargar la página) se pide al MID con el filtro `numero`.
+   * Devuelve `null` si la solicitud no existe en la base de datos o si `id` es
+   * un entero: ese es el Id de la versión y lo carga `solicitudDetalleResolver`.
    */
   override obtenerPorId(id: string): Observable<SolicitudDetalle | null> {
     return this.filaPorId(id).pipe(
@@ -139,20 +139,24 @@ export class SolicitudesServiceMid extends SolicitudesServiceMock {
     );
   }
 
-  /** Fila del último listado o, si no está, la que devuelve el MID. */
+  /**
+   * Fila del último listado o, si no está, la que devuelve el MID.
+   *
+   * Un id entero no se busca: en las URL es el Id de la versión, y tratarlo
+   * como Id de la solicitud abriría la de otro expediente.
+   */
   private filaPorId(id: string): Observable<Solicitud | null> {
     const clave = id.trim();
-    if (!clave) {
+    if (!clave || /^\d+$/.test(clave)) {
       return of(null);
     }
     const enMemoria = this.filasMid.get(clave);
     if (enMemoria) {
       return of(enMemoria);
     }
-    const porId = /^\d+$/.test(clave) ? Number(clave) : undefined;
     return this.listadoMid
       .listar({
-        ...(porId ? { solicitudId: porId } : { numero: clave }),
+        numero: clave,
         limit: 1,
         offset: 0,
       })
@@ -210,7 +214,7 @@ export class SolicitudesServiceMid extends SolicitudesServiceMock {
  * ("14/12/2026 10:05 COT"). Si el CRUD envía un formato que el navegador no
  * interpreta, se usa la hora actual (el registro acaba de ocurrir).
  */
-function fechaHoraConstancia(fechaMid: string): string {
+export function fechaHoraConstancia(fechaMid: string): string {
   const leida = new Date(fechaMid);
   const fecha = isNaN(leida.getTime()) ? new Date() : leida;
   const dosDigitos = (n: number): string => String(n).padStart(2, "0");

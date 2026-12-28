@@ -29,7 +29,7 @@ import { SolicitudesService } from "./solicitudes.service";
  * Capa de datos del tablero de oferentes (S-07), del comparador (S-09) y del
  * detalle del proveedor y su oferta (S-10).
  *
- * Recibe la solicitud ya resuelta por `solicitudResolver` (no repite la
+ * Recibe la solicitud ya resuelta por `solicitudDetalleResolver` (no repite la
  * petición del detalle) y devuelve la página, los contadores globales, el
  * comparativo, el detalle de la oferta y las ubicaciones para los filtros. Es
  * el único punto de enlace con el backend cuando exista `OferentesServiceHttp`.

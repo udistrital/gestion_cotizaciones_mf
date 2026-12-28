@@ -112,12 +112,13 @@ describe("SolicitudesServiceMid.obtenerPorId", () => {
     expect(detalle?.titulo).toBe("Solicitud 4");
   });
 
-  it("consulta el MID por Id cuando la URL trae un número entero", () => {
+  it("no interpreta un id entero (el de la versión) como Id de la solicitud", () => {
     respuesta = [{ ...fila(7, "BORRADOR_COT"), NumeroSolicitud: null }];
     let detalle: SolicitudDetalle | null | undefined;
+    service.listar({}, 0, 10).subscribe();
     service.obtenerPorId("7").subscribe((d) => (detalle = d));
-    expect(filtros[0]).toEqual({ solicitudId: 7, limit: 1, offset: 0 });
-    expect(detalle?.id).toBe("7");
+    expect(detalle).toBeNull();
+    expect(filtros).toHaveLength(1);
   });
 
   it("devuelve null si la solicitud no existe o su estado no se muestra", () => {

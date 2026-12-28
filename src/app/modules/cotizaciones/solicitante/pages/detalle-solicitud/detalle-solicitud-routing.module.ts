@@ -13,7 +13,7 @@ import { PestanaProveedoresObjetivoComponent } from "./pestanas/proveedores-obje
 /**
  * Rutas del detalle de una solicitud (S-03).
  *
- * El padre resuelve la solicitud con `solicitudResolver`, de modo que las siete
+ * El padre resuelve la solicitud con `solicitudDetalleResolver`, de modo que las siete
  * pestañas hijas comparten la misma instancia sin volver a pedirla. La pestaña
  * activa vive en la URL (segmento de ruta), así que se conserva al recargar.
  *
