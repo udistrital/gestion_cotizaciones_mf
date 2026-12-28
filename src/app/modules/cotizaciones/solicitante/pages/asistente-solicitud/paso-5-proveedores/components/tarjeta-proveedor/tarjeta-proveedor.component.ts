@@ -1,8 +1,5 @@
 import { Component, Input } from "@angular/core";
-import {
-  ProveedorObjetivo,
-  perfilNbc,
-} from "../../../../../../models/proveedores.model";
+import { ProveedorCoincidenteMid } from "src/app/modules/cotizaciones/services/proveedores-objetivo-mid.service";
 
 /**
  * Tarjeta presentacional de un proveedor objetivo (tarjeta 4 del paso 5).
@@ -17,16 +14,23 @@ import {
   standalone: false,
 })
 export class TarjetaProveedorComponent {
-  /** Proveedor habilitado que se muestra. */
-  @Input({ required: true }) proveedor!: ProveedorObjetivo;
+  /** Proveedor coincidente devuelto por el MID. */
+  @Input({ required: true }) proveedor!: ProveedorCoincidenteMid;
 
-  /** Códigos CIIU acreditados ("6201, 6202, 6209"). */
-  get codigos(): string {
-    return this.proveedor.actividades.join(", ");
+  /** Identificadores de las actividades económicas coincidentes. */
+  get actividadesEconomicas(): string {
+    return this.proveedor.ActividadesEconomicas.join(", ") || "Sin actividades reportadas";
   }
 
-  /** Etiqueta del perfil técnico del primer NBC acreditado. */
-  get nucleo(): string {
-    return perfilNbc(this.proveedor.nucleos[0] ?? "").titulo;
+  /** Identificación reportada por el MID. */
+  get identificacion(): string {
+    const tipo = this.proveedor.TipoDocumento?.trim();
+    const numero = this.proveedor.NumeroDocumento?.trim();
+
+    if (!tipo && !numero) {
+      return "Documento no disponible";
+    }
+
+    return [tipo, numero].filter(Boolean).join(": ");
   }
 }
