@@ -118,6 +118,54 @@ export interface SolicitudCotizacionListadoData {
   Data: SolicitudCotizacionListadoItem[];
 }
 
+/** Filtros de `GET /v1/solicitudes-cotizacion/proveedor/:terceroId`. */
+export interface SolicitudCotizacionProveedorFiltros {
+  vigencia?: number;
+  unidadEjecutora?: number;
+  dependencia?: number;
+  estado?: string;
+  tipo?: string;
+  busqueda?: string;
+  grupo?: string;
+  orden?: "asc" | "desc";
+  pagina: number;
+  tamanio: number;
+}
+
+/** Fila del listado de solicitudes desde la vista del proveedor. */
+export interface SolicitudCotizacionProveedorItem {
+  Id: number;
+  SolicitudId: number;
+  InvitacionId: number;
+  ProveedorId: number;
+  NumeroSolicitud?: string | null;
+  Vigencia?: number | null;
+  UnidadEjecutoraId?: number | null;
+  Titulo?: string | null;
+  FechaApertura?: string | null;
+  FechaCierre?: string | null;
+  DependenciaSolicitanteId?: number | null;
+  OrdenadorGastoId?: number | null;
+  TipoBienServicioId?: number | null;
+  Tipo?: string | null;
+  EstadoId: number;
+  Estado?: string | null;
+  EstadoPostulacionId?: number | null;
+  EstadoPostulacion: string;
+  FechaAdjudicacion?: string | null;
+  FechaLimiteObservaciones?: string | null;
+  FechaModificacion?: string | null;
+}
+
+/** Contenido de `Data` en la respuesta del listado del proveedor. */
+export interface SolicitudCotizacionProveedorData {
+  Total: number;
+  Pagina: number;
+  TamanioPagina: number;
+  Conteos?: Partial<Record<string, number>>;
+  Data: SolicitudCotizacionProveedorItem[];
+}
+
 /** Envelope estándar de la OAS. */
 export interface RespuestaMidCotizaciones<T> {
   Success: boolean;

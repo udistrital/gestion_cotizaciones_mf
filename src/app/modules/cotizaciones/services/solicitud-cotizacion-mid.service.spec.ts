@@ -232,4 +232,87 @@ describe("SolicitudCotizacionMidService · listado", () => {
       FechaApertura: "2026-03-02",
     });
   });
+
+  it("consulta GET /solicitudes-cotizacion/proveedor/:terceroId con filtros de postulación", () => {
+    let resultado:
+      | {
+          Total: number;
+          Pagina: number;
+          TamanioPagina: number;
+          Data: readonly { EstadoPostulacion: string }[];
+        }
+      | undefined;
+    service
+      .listarProveedor(100, {
+        vigencia: 2026,
+        dependencia: 77,
+        estado: "adjudicada_post",
+        tipo: "BIEN_Y_SERVICIO",
+        grupo: "cerradas",
+        orden: "asc",
+        busqueda: " equipos ",
+        pagina: 1,
+        tamanio: 20,
+      })
+      .subscribe((data) => (resultado = data));
+
+    const request = http.expectOne(
+      (req) =>
+        req.url === `${baseUrl}/solicitudes-cotizacion/proveedor/100` &&
+        req.params.get("pagina") === "1" &&
+        req.params.get("tamanio") === "20" &&
+        req.params.get("vigencia") === "2026" &&
+        req.params.get("dependencia") === "77" &&
+        req.params.get("estado") === "ADJUDICADA_POST" &&
+        req.params.get("tipo") === "BIEN_Y_SERVICIO" &&
+        req.params.get("busqueda") === "equipos" &&
+        req.params.get("grupo") === "cerradas" &&
+        req.params.get("orden") === "asc",
+    );
+    expect(request.request.method).toBe("GET");
+    const data = {
+      Total: 1,
+      Pagina: 1,
+      TamanioPagina: 20,
+      Conteos: { todas: 1, cerradas: 1 },
+      Data: [
+        {
+          Id: 15,
+          SolicitudId: 10,
+          InvitacionId: 3,
+          ProveedorId: 500,
+          EstadoId: 8199,
+          Estado: "ADJUDICADA_COT",
+          EstadoPostulacionId: 8546,
+          EstadoPostulacion: "ADJUDICADA_POST",
+        },
+      ],
+    };
+    request.flush({ Success: true, Status: "200", Message: "", Data: data });
+
+    expect(resultado?.Total).toBe(1);
+    expect(resultado?.Data[0].EstadoPostulacion).toBe("ADJUDICADA_POST");
+  });
+
+  it("rechaza una fila del proveedor sin EstadoPostulacion", () => {
+    let error: SolicitudCotizacionMidError | undefined;
+    service
+      .listarProveedor(100, { pagina: 0, tamanio: 10 })
+      .subscribe({
+        error: (e: SolicitudCotizacionMidError) => (error = e),
+      });
+    http.expectOne((req) => req.url.includes("/proveedor/100")).flush({
+      Success: true,
+      Status: "200",
+      Message: "",
+      Data: {
+        Total: 1,
+        Pagina: 0,
+        TamanioPagina: 10,
+        Data: [{ Id: 15, SolicitudId: 10 }],
+      },
+    });
+    expect(error).toBeInstanceOf(SolicitudCotizacionMidError);
+    expect(error?.status).toBe(0);
+  });
 });

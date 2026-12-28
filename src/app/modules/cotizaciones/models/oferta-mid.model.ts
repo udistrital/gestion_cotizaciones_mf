@@ -218,7 +218,7 @@ export function oferenteDesdeMid(
   const invitacion: InvitacionProveedor = {
     id: String(fila.InvitacionId),
     solicitudId,
-    estado: respuesta ? "enviada" : visibles ? "vencida" : "borrador",
+    estado: respuesta ? "oferta-enviada" : visibles ? "vencida" : "aplicando",
     fechaRadicacion: respuesta?.fechaEnvioIso,
   };
   const ultimaAccionIso = respuesta?.fechaEnvioIso || fila.FechaInvitacion;
