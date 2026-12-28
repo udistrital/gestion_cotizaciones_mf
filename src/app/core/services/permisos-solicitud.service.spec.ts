@@ -51,8 +51,9 @@ describe("PermisosSolicitudService · catálogo EST_SOL_COT actualizado", () => 
       ["en-evaluacion", ["ver-detalle", "foro", "oferentes"]],
       ["aprobacion-ordenador", ["ver-detalle", "foro", "oferentes"]],
       ["adjudicada", ["ver-detalle", "foro", "oferentes"]],
-      ["observaciones-adjudicacion", ["ver-detalle"]],
-      ["adjudicacion-confirmada", ["ver-detalle"]],
+      ["observaciones-adjudicacion", ["ver-detalle", "foro", "oferentes"]],
+      // El foro se cierra con el cierre definitivo de la solicitud.
+      ["adjudicacion-confirmada", ["ver-detalle", "oferentes"]],
       ["desierta", ["ver-detalle"]],
       ["cancelada", ["ver-detalle"]],
       ["desconocido", ["ver-detalle"]],

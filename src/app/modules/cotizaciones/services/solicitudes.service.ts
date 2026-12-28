@@ -5880,7 +5880,7 @@ export class SolicitudesServiceMock extends SolicitudesService {
   /**
    * Registra el envío a validación de una oferta (S-11).
    *
-   * Es el único punto que cambia el estado a `en-aprobacion` y guarda la
+   * Es el único punto que cambia el estado a `en-revision-ordenador` y guarda la
    * decisión. La validación final la registrarán las vistas exclusivas del
    * Ordenador del Gasto; aquí solo se deja preparada la estructura.
    */

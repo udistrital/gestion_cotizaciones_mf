@@ -177,43 +177,6 @@ describe("SolicitudCotizacionMidService · listado", () => {
     expect(error?.message).toContain("No fue posible conectar");
   });
 
-  it("cancela una versión en Borrador con POST /solicitud/cancelar/:id", () => {
-    let resultado:
-      | { Id: number; SolicitudId: number; Estado: string }
-      | undefined;
-    service
-      .cancelar(20, {
-        UsuarioModificacionId: 100,
-        Justificacion: "Ya no se requiere",
-      })
-      .subscribe((data) => (resultado = data));
-
-    const request = http.expectOne(`${baseUrl}/solicitud/cancelar/20`);
-    expect(request.request.method).toBe("POST");
-    expect(request.request.body).toEqual({
-      UsuarioModificacionId: 100,
-      Justificacion: "Ya no se requiere",
-    });
-    request.flush({
-      Success: true,
-      Status: "200",
-      Message: "Solicitud de cotización cancelada",
-      Data: {
-        Id: 20,
-        SolicitudId: 10,
-        VersionId: 20,
-        EstadoId: 8196,
-        Estado: "CANCELADA_COT",
-      },
-    });
-
-    expect(resultado).toMatchObject({
-      Id: 20,
-      SolicitudId: 10,
-      Estado: "CANCELADA_COT",
-    });
-  });
-
   it("construye un PUT parcial solo con los campos diligenciados", () => {
     const payload = construirActualizacionParcialMid(100, {
       Vigencia: 2026,

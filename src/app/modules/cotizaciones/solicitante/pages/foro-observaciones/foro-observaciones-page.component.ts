@@ -9,8 +9,8 @@ import {
   RespuestaObservacionEntrada,
 } from "../../../models/observacion.model";
 import { SolicitudDetalle } from "../../../models/solicitud.model";
+import type { ResultadoResolverSolicitud } from "../../../resolvers/solicitud.resolver";
 import { ObservacionesService } from "../../../services/observaciones.service";
-import { SolicitudesService } from "../../../services/solicitudes.service";
 
 type EstadoPaginaForo =
   "cargando" | "listo" | "bloqueado" | "no-encontrada" | "error";
@@ -24,7 +24,6 @@ type EstadoPaginaForo =
 export class ForoObservacionesPageComponent implements OnInit {
   private readonly ruta = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly solicitudes = inject(SolicitudesService);
   private readonly observacionesService = inject(ObservacionesService);
   private readonly permisos = inject(PermisosSolicitudService);
   private readonly roles = inject(RolService);
@@ -69,42 +68,34 @@ export class ForoObservacionesPageComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const id = this.ruta.snapshot.paramMap.get("id");
-    if (!id) {
-      this.estado.set("no-encontrada");
-      return;
-    }
-    this.cargarSolicitud(id);
+    // `data` vuelve a emitir cuando el reintento ejecuta de nuevo el resolver.
+    this.ruta.data
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((datos) =>
+        this.aplicarResolucion(datos["solicitud"] as ResultadoResolverSolicitud),
+      );
   }
 
-  cargarSolicitud(id: string): void {
-    this.estado.set("cargando");
+  private aplicarResolucion(resultado: ResultadoResolverSolicitud): void {
     this.errorCarga.set("");
-    this.solicitudes
-      .obtenerPorId(id)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (solicitud) => {
-          if (!solicitud) {
-            this.estado.set("no-encontrada");
-            return;
-          }
-          this.solicitud.set(solicitud);
-          if (!this.esSolicitante()) {
-            this.estado.set("bloqueado");
-            return;
-          }
-          this.estado.set("listo");
-          this.cargarObservaciones();
-        },
-        error: (error: Error) => {
-          this.errorCarga.set(
-            error.message ||
-              "No fue posible cargar la solicitud. Intente nuevamente.",
-          );
-          this.estado.set("error");
-        },
-      });
+    if (resultado.estado !== "ok") {
+      this.solicitud.set(null);
+      if (resultado.estado === "error") {
+        this.errorCarga.set(
+          resultado.mensaje ||
+            "No fue posible cargar la solicitud. Intente nuevamente.",
+        );
+      }
+      this.estado.set(resultado.estado);
+      return;
+    }
+    this.solicitud.set(resultado.solicitud);
+    if (!this.esSolicitante()) {
+      this.estado.set("bloqueado");
+      return;
+    }
+    this.estado.set("listo");
+    this.cargarObservaciones();
   }
 
   cargarObservaciones(): void {
@@ -185,10 +176,13 @@ export class ForoObservacionesPageComponent implements OnInit {
     );
   }
 
+  /** Repite la navegación con otro query param para volver a resolver. */
   reintentarCargaSolicitud(): void {
-    const id = this.ruta.snapshot.paramMap.get("id");
-    if (id) {
-      this.cargarSolicitud(id);
-    }
+    this.estado.set("cargando");
+    void this.router.navigate([], {
+      relativeTo: this.ruta,
+      queryParams: { reintento: Date.now() },
+      queryParamsHandling: "merge",
+    });
   }
 }

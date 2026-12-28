@@ -10,7 +10,7 @@ import { DetalleProveedorOfertaComponent } from "./pages/detalle-proveedor-ofert
 import { DecisionCotizacionComponent } from "./pages/decision-cotizacion/decision-cotizacion.component";
 import { ConfigurarSubsanacionComponent } from "./pages/subsanacion/configurar-subsanacion/configurar-subsanacion.component";
 import { HistorialSubsanacionComponent } from "./pages/subsanacion/historial-subsanacion/historial-subsanacion.component";
-import { solicitudResolver } from "../resolvers/solicitud.resolver";
+import { solicitudDetalleResolver } from "../resolvers/solicitud-detalle.resolver";
 
 /**
  * Rutas del área solicitante.
@@ -18,6 +18,9 @@ import { solicitudResolver } from "../resolvers/solicitud.resolver";
  * Las dos entradas de edición (S-04) van antes de `:id` para que el detalle no
  * capture el segmento de la acción. Ambas montan el mismo armazón: el modo
  * (completo o restringido) lo decide el estado real de la solicitud, no la URL.
+ *
+ * El `:id` numérico es el Id de la versión, el mismo que entrega el listado:
+ * todas las rutas que cargan la solicitud usan `solicitudDetalleResolver`.
  */
 const routes: Routes = [
   {
@@ -46,43 +49,46 @@ const routes: Routes = [
   {
     path: ":id/observaciones",
     component: ForoObservacionesPageComponent,
+    resolve: { solicitud: solicitudDetalleResolver },
+    // El reintento cambia un query param para volver a ejecutar el resolver.
+    runGuardsAndResolvers: "paramsOrQueryParamsChange",
     title: "ÁGORA · Foro de observaciones",
     data: { titulo: "Foro de observaciones", pantalla: "S-06" },
   },
   {
     path: ":id/oferentes",
     component: TableroOferentesComponent,
-    resolve: { solicitud: solicitudResolver },
+    resolve: { solicitud: solicitudDetalleResolver },
     title: "ÁGORA · Tablero de oferentes",
   },
   {
     path: ":id/evaluacion/proveedores/:proveedorId",
     component: DetalleProveedorOfertaComponent,
-    resolve: { solicitud: solicitudResolver },
+    resolve: { solicitud: solicitudDetalleResolver },
     title: "ÁGORA · Detalle del proveedor y su oferta",
   },
   {
     path: ":id/evaluacion/decision",
     component: DecisionCotizacionComponent,
-    resolve: { solicitud: solicitudResolver },
+    resolve: { solicitud: solicitudDetalleResolver },
     title: "ÁGORA · Decisión y justificación",
   },
   {
     path: ":id/evaluacion",
     component: ComparadorCotizacionesComponent,
-    resolve: { solicitud: solicitudResolver },
+    resolve: { solicitud: solicitudDetalleResolver },
     title: "ÁGORA · Comparador de cotizaciones",
   },
   {
     path: ":id/subsanacion/historial",
     component: HistorialSubsanacionComponent,
-    resolve: { solicitud: solicitudResolver },
+    resolve: { solicitud: solicitudDetalleResolver },
     title: "ÁGORA · Historial de subsanación",
   },
   {
     path: ":id/subsanacion",
     component: ConfigurarSubsanacionComponent,
-    resolve: { solicitud: solicitudResolver },
+    resolve: { solicitud: solicitudDetalleResolver },
     title: "ÁGORA · Subsanación documental",
   },
   {

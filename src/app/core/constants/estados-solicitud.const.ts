@@ -7,6 +7,11 @@
  * acciones) y sus etiquetas, iconos y rutas.
  */
 
+/**
+ * Estados de la solicitud según la máquina de estados acordada el 15/12/2026.
+ * La traducción con los códigos de Parámetros está en
+ * `estado-solicitud-mid.mapper.ts`.
+ */
 export type EstadoSolicitud =
   | "borrador"
   | "enviada-proveedores"
