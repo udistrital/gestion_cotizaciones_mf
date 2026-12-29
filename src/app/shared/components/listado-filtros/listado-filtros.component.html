@@ -30,6 +30,26 @@
             </mat-select>
           </mat-form-field>
         </div>
+      } @else if (campo.tipo === "search-select") {
+        <div class="campo-filtro">
+          <label class="campo-filtro__etiqueta" [for]="idCampo(campo.clave)">
+            {{ campo.etiqueta }}
+            @if (campo.requerido) {
+              <span class="campo-filtro__requerido" aria-hidden="true">*</span>
+            }
+          </label>
+          <app-search-selection
+            [id]="idCampo(campo.clave)"
+            [ngModel]="valores[campo.clave]"
+            (ngModelChange)="valores[campo.clave] = $event"
+            [ngModelOptions]="{ standalone: true }"
+            [items]="campo.opciones ?? []"
+            labelKey="etiqueta"
+            valueKey="valor"
+            [placeholder]="campo.placeholder ?? 'Seleccione una opción'"
+            [ariaLabel]="campo.etiqueta"
+          ></app-search-selection>
+        </div>
       } @else if (campo.tipo === "fecha") {
         <div class="campo-filtro">
           <campo-fecha

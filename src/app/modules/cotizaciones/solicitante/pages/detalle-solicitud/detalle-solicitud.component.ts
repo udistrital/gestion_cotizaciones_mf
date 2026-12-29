@@ -46,7 +46,7 @@ type EstadoVista = "listo" | "no-encontrada" | "error";
 /**
  * Armazón del detalle de una solicitud (S-03).
  *
- * Carga la solicitud con `solicitudResolver` (una sola vez para todas las
+ * Carga la solicitud con `solicitudDetalleResolver` (una sola vez para todas las
  * pestañas), pinta el encabezado de página, la barra de las 7 pestañas y las
  * acciones según estado y rol, y deja el contenido a las pestañas hijas vía
  * `router-outlet`.
@@ -348,7 +348,7 @@ export class DetalleSolicitudComponent implements OnInit {
    * Reintenta la carga resolviendo de nuevo la solicitud.
    *
    * Se navega a la misma ruta con un parámetro de consulta distinto: al cambiar
-   * la URL, el router vuelve a ejecutar `solicitudResolver` sin tocar la
+   * la URL, el router vuelve a ejecutar `solicitudDetalleResolver` sin tocar la
    * configuración global del router.
    */
   reintentar(): void {
