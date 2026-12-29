@@ -1,6 +1,12 @@
-import { firstValueFrom } from "rxjs";
+import { firstValueFrom, of, throwError } from "rxjs";
 import { EstadoSolicitud } from "src/app/core/constants/estados-solicitud.const";
+import type { DetalleInvitacionProveedor } from "../models/invitacion-proveedor.model";
+import { SUBSANACIONES_MOCK } from "../models/subsanacion.model";
+import { DocumentosRequeridosService } from "./documentos-requeridos.service";
+import type { DocumentoRequeridoRemoto } from "./documentos-requeridos.service";
 import { DiferenciasSolicitudService } from "./diferencias-solicitud.service";
+import { RespuestaProveedorServiceMock } from "./respuesta-proveedor.service";
+import { SubsanacionServiceMock } from "./subsanacion.service";
 import {
   SolicitudesServiceMock,
 } from "./solicitudes.service";
@@ -13,8 +19,15 @@ const JUSTIFICACION_DECISION =
 describe("SolicitudesServiceMock · ciclo de estados actualizado", () => {
   const urlOriginal = window.location.href;
 
-  function crearServicio(): SolicitudesServiceMock {
-    return new SolicitudesServiceMock(new DiferenciasSolicitudService());
+  function crearServicio(
+    documentosRequeridos: Pick<DocumentosRequeridosService, "listar"> = {
+      listar: () => of([]),
+    },
+  ): SolicitudesServiceMock {
+    return new SolicitudesServiceMock(
+      new DiferenciasSolicitudService(),
+      documentosRequeridos,
+    );
   }
 
   beforeEach(() => {
@@ -227,5 +240,196 @@ describe("SolicitudesServiceMock · ciclo de estados actualizado", () => {
         ),
       ),
     ).rejects.toThrow("ya no se puede cancelar");
+  });
+
+  it("consulta los requisitos con el id real y sustituye solo la colección documental", async () => {
+    const id = "SOL-2026-0160";
+    const solicitudCotizacionId = 321;
+    const requisitos: readonly DocumentoRequeridoRemoto[] = [
+      {
+        Id: 11,
+        SolicitudCotizacionId: solicitudCotizacionId,
+        TipoDocumentoId: 81,
+        Descripcion: "Certificación vigente",
+        Obligatorio: true,
+        Activo: true,
+      },
+      {
+        Id: 12,
+        SolicitudCotizacionId: solicitudCotizacionId,
+        TipoDocumentoId: 82,
+        Descripcion: "Requisito inactivo",
+        Obligatorio: false,
+        Activo: false,
+      },
+      {
+        Id: 13,
+        SolicitudCotizacionId: solicitudCotizacionId + 1,
+        TipoDocumentoId: 83,
+        Descripcion: "Otra solicitud",
+        Obligatorio: false,
+        Activo: true,
+      },
+      {
+        Id: 0,
+        SolicitudCotizacionId: solicitudCotizacionId,
+        TipoDocumentoId: 84,
+        Descripcion: "Sin id persistido",
+        Obligatorio: true,
+        Activo: true,
+      },
+    ];
+    const documentosRequeridos = {
+      listar: jest.fn(() => of(requisitos)),
+    };
+    const servicio = crearServicio(documentosRequeridos);
+    const base = await firstValueFrom(servicio.obtenerPorId(id));
+    expect(base).not.toBeNull();
+    servicio.registrarBorradorCreado({
+      ...base!,
+      solicitudId: solicitudCotizacionId,
+    });
+
+    const original = await firstValueFrom(
+      crearServicio().obtenerDetalleProveedor(id),
+    );
+    const detalle = await firstValueFrom(
+      servicio.obtenerDetalleProveedor(id),
+    );
+
+    expect(documentosRequeridos.listar).toHaveBeenCalledWith(
+      solicitudCotizacionId,
+    );
+    expect(detalle?.solicitud.solicitudCotizacionId).toBe(
+      solicitudCotizacionId,
+    );
+    expect(detalle?.solicitud.documentos?.requeridos).toEqual([
+      {
+        id: "11",
+        nombre: "Tipo documental 81",
+        clasificacion: "obligatorio",
+        instruccion: "Certificación vigente",
+        fijo: false,
+        icono: "description",
+        documentoId: 11,
+        tipoDocumentoId: 81,
+        solicitudCotizacionId,
+        obligatorio: true,
+        activo: true,
+      },
+    ]);
+    expect(detalle?.solicitud.documentos?.anexos).toEqual(
+      original?.solicitud.documentos?.anexos,
+    );
+    expect(detalle?.solicitud.titulo).toBe(original?.solicitud.titulo);
+    expect(detalle?.solicitud.items).toEqual(original?.solicitud.items);
+    expect(detalle?.invitacion).toEqual(original?.invitacion);
+    expect(detalle?.proveedor).toEqual(original?.proveedor);
+    expect(detalle?.solicitud.errorDocumentosRequeridos).toBeUndefined();
+  });
+
+  it("no expone requisitos simulados cuando falta el id persistido", async () => {
+    const documentosRequeridos = {
+      listar: jest.fn(() => of([])),
+    };
+    const detalle = await firstValueFrom(
+      crearServicio(documentosRequeridos).obtenerDetalleProveedor(
+        "SOL-2026-0160",
+      ),
+    );
+
+    expect(documentosRequeridos.listar).not.toHaveBeenCalled();
+    expect(detalle?.solicitud.documentos?.requeridos).toEqual([]);
+    expect(detalle?.solicitud.errorDocumentosRequeridos).toContain(
+      "identificador persistido válido",
+    );
+    expect(detalle?.solicitud.titulo).toBeTruthy();
+    expect(detalle?.invitacion).toBeTruthy();
+  });
+
+  it("conserva el resto del detalle pero vacía requisitos si falla el MID", async () => {
+    const documentosRequeridos = {
+      listar: jest.fn(() =>
+        throwError(() => new Error("MID no disponible")),
+      ),
+    };
+    const servicio = crearServicio(documentosRequeridos);
+    const base = await firstValueFrom(
+      servicio.obtenerPorId("SOL-2026-0160"),
+    );
+    servicio.registrarBorradorCreado({
+      ...base!,
+      solicitudId: 321,
+    });
+
+    const detalle = await firstValueFrom(
+      servicio.obtenerDetalleProveedor("SOL-2026-0160"),
+    );
+
+    expect(documentosRequeridos.listar).toHaveBeenCalledWith(321);
+    expect(detalle?.solicitud.documentos?.requeridos).toEqual([]);
+    expect(detalle?.solicitud.errorDocumentosRequeridos).toBe(
+      "MID no disponible",
+    );
+    expect(detalle?.solicitud.titulo).toBe(base?.titulo);
+    expect(detalle?.invitacion).toBeTruthy();
+    expect(detalle?.proveedor).toBeTruthy();
+  });
+
+  it("mantiene independiente la matriz P-08 de los requisitos persistidos", async () => {
+    const id = "SOL-2026-0160";
+    const solicitudCotizacionId = 321;
+    const documentosRequeridos = {
+      listar: jest.fn(() =>
+        of([
+          {
+            Id: 11,
+            SolicitudCotizacionId: solicitudCotizacionId,
+            TipoDocumentoId: 81,
+            Descripcion: "Certificación vigente",
+            Obligatorio: true,
+            Activo: true,
+          },
+        ]),
+      ),
+    };
+    const solicitudes = crearServicio(documentosRequeridos);
+    const base = await firstValueFrom(solicitudes.obtenerPorId(id));
+    solicitudes.registrarBorradorCreado({
+      ...base!,
+      solicitudId: solicitudCotizacionId,
+    });
+
+    const detalle = await firstValueFrom(
+      solicitudes.obtenerDetalleProveedor(id),
+    );
+    const detalleP08: DetalleInvitacionProveedor = {
+      ...detalle!,
+      yaRespondio: false,
+      proveedor: { ...detalle!.proveedor, id: "prov-01" },
+      solicitud: {
+        ...detalle!.solicitud,
+        subsanacion: SUBSANACIONES_MOCK[id][0],
+      },
+    };
+    const p08 = await firstValueFrom(
+      new SubsanacionServiceMock(
+        solicitudes,
+        new RespuestaProveedorServiceMock(solicitudes),
+      ).obtenerProveedor(detalleP08, "prov-01"),
+    );
+
+    expect(detalle?.solicitud.documentos?.requeridos.map(({ id: reqId }) => reqId))
+      .toEqual(["11"]);
+    expect(p08?.documentos.map(({ id: documentoId }) => documentoId)).toEqual([
+      "doc-cotizacion-propia",
+      "doc-rut",
+      "doc-certificacion-bancaria",
+      "doc-catalogo-tecnico",
+    ]);
+    expect(p08?.documentos.filter(({ habilitado }) => habilitado).map(({ id: documentoId }) => documentoId))
+      .toEqual(["doc-rut"]);
+    expect(p08?.total).toBe(1);
+    expect(p08?.puedeEditar).toBe(true);
   });
 });

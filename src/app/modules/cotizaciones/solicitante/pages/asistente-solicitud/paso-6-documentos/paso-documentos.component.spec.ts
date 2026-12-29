@@ -341,6 +341,50 @@ describe("PasoDocumentosComponent · documentos requeridos", () => {
 
       expect(requeridos.listar).not.toHaveBeenCalled();
       expect(componente.documentos().length).toBeGreaterThan(0);
+
+    const archivo = new File(["a".repeat(1000)], "soporte.pdf", {
+      type: "application/pdf",
+    });
+    componente.alElegirArchivos({
+      target: { files: [archivo], value: "" },
+    } as unknown as Event);
+
+    expect(documentosAnexos.cargar).not.toHaveBeenCalled();
+    expect(componente.anexos()[0]).toMatchObject({
+      nombre: "soporte.pdf",
+      estado: "error",
+      error: "solicitud",
+    });
+    expect(componente.anexos()[0].detalle).toContain(
+      "SolicitudId maestro confirmado",
+    );
+    expect(alerta.showAlert).toHaveBeenCalledWith(
+      "Archivos no vinculados",
+      expect.stringContaining("SolicitudId maestro confirmado"),
+    );
+    });
+
+    it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])(
+    "no carga con un SolicitudId maestro inválido (%p)",
+    (idSolicitud) => {
+      montar({ idSolicitud });
+
+      const archivo = new File(["a".repeat(1000)], "soporte.pdf", {
+        type: "application/pdf",
+      });
+      componente.alElegirArchivos({
+        target: { files: [archivo], value: "" },
+      } as unknown as Event);
+
+      expect(documentosAnexos.cargar).not.toHaveBeenCalled();
+      expect(componente.anexos()[0]).toMatchObject({
+        estado: "error",
+        error: "solicitud",
+      });
+      expect(alerta.showAlert).toHaveBeenCalledWith(
+        "Archivos no vinculados",
+        expect.stringContaining("SolicitudId maestro confirmado"),
+      );
     });
 
     it("prioriza el nombre remoto y conserva solo filas locales no consolidadas", () => {

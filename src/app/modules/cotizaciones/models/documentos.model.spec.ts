@@ -11,6 +11,27 @@ function archivoHtmlDeTamano(tamano: number): File {
 
 describe("validarArchivo", () => {
   it.each([
+    ["anexo.pdf", "application/x-pdf"],
+    ["anexo.jpg", "image/pjpeg"],
+    ["anexo.xlsx", "application/zip"],
+  ])("acepta alias MIME compatibles en %s", (nombre, mime) => {
+    const archivo = new File(["x".repeat(748)], nombre, { type: mime });
+    expect(validarArchivo(archivo).error).toBeNull();
+  });
+
+  it("admite MIME vacío para inferir el tipo canónico desde la extensión", () => {
+    const archivo = new File(["x".repeat(748)], "anexo.pdf");
+    expect(validarArchivo(archivo).error).toBeNull();
+  });
+
+  it("rechaza MIME incompatible con la extensión", () => {
+    const archivo = new File(["<html><body>ok</body></html>"], "anexo.html", {
+      type: "application/pdf",
+    });
+    expect(validarArchivo(archivo).error).toBe("formato");
+  });
+
+  it.each([
     {
       nombre: "debajo del mínimo Base64",
       tamano: 747,

@@ -79,6 +79,22 @@ export interface SolicitudCotizacionData {
   VersionId?: number | null;
   EstadoId: number;
   Estado: string;
+  NumeroSolicitud?: string | null;
+  Solicitud?: Record<string, unknown> | null;
+}
+
+/** Fila de `GET /v1/solicitud` usada para confirmar un borrador persistido. */
+export interface SolicitudCotizacionConsultaItem {
+  SolicitudId: number;
+  VersionId: number;
+  NumeroSolicitud: string;
+  EstadoCodigo: string;
+}
+
+/** Data de `GET /v1/solicitud`. */
+export interface SolicitudCotizacionConsultaData {
+  Solicitudes: SolicitudCotizacionConsultaItem[];
+  Total: number;
 }
 
 /** Filtros y paginación de `GET /v1/solicitudes-cotizacion/solicitante/:terceroId`. */

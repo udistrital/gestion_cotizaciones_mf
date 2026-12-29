@@ -33,7 +33,7 @@ import { RespuestaProveedorService } from "./respuesta-proveedor.service";
 import { SolicitudesService } from "./solicitudes.service";
 
 /** Tamaño máximo por archivo en P-08, alineado con P-04. */
-const TAMANO_MAX_SUBSANACION_MB = 10;
+const TAMANO_MAX_SUBSANACION_MB = 5;
 
 /**
  * Capa de datos de la subsanación documental (S-12).
@@ -209,7 +209,7 @@ export class SubsanacionServiceMock extends SubsanacionService {
     }
     const periodo =
       modo === "programada" ? programarPeriodo(periodoBase) : periodoBase;
-    const requeridos = detalle.solicitud.documentos?.requeridos ?? [];
+    const requeridos = detalle.solicitud.requeridosSubsanacion ?? [];
 
     return this.documentosActuales(detalle, proveedorId).pipe(
       map((documentos) =>
@@ -301,7 +301,7 @@ export class SubsanacionServiceMock extends SubsanacionService {
       return throwError(
         () =>
           new Error(
-            "Formato no permitido. Use PDF, XLS, XLSX, DOC o DOCX (RN-41).",
+            "Formato no permitido. Use XLSX, HTML, PNG, JPG o PDF.",
           ),
       ).pipe(delay(retardo));
     }
@@ -309,12 +309,12 @@ export class SubsanacionServiceMock extends SubsanacionService {
       return throwError(
         () =>
           new Error(
-            `El archivo supera el máximo de ${TAMANO_MAX_SUBSANACION_MB} MB por documento.`,
+            `El archivo supera el máximo de ${TAMANO_MAX_SUBSANACION_MB} MiB por documento.`,
           ),
       ).pipe(delay(retardo));
     }
 
-    const requeridos = detalle.solicitud.documentos?.requeridos ?? [];
+    const requeridos = detalle.solicitud.requeridosSubsanacion ?? [];
     const usuario = usuarioProveedor(detalle);
     const rol = "Representante Legal · Proveedor";
 
@@ -431,7 +431,7 @@ export class SubsanacionServiceMock extends SubsanacionService {
       ).pipe(delay(retardo));
     }
 
-    const requeridos = detalle.solicitud.documentos?.requeridos ?? [];
+    const requeridos = detalle.solicitud.requeridosSubsanacion ?? [];
     const justificacion = textoPlanoDesdeHtml(justificacionHtml).trim();
     const usuario = usuarioProveedor(detalle);
 

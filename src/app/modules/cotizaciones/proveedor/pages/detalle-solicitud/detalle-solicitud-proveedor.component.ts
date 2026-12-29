@@ -76,6 +76,7 @@ export class DetalleSolicitudProveedorComponent implements OnInit {
     if (resultado.estado === "ok") {
       this.detalle.set(resultado.detalle);
       this.vista.set("listo");
+      this.notificarErrorRequisitos(resultado.detalle);
     } else if (resultado.estado === "error") {
       this.mensajeError.set(resultado.mensaje);
       this.vista.set("error");
@@ -100,12 +101,25 @@ export class DetalleSolicitudProveedorComponent implements OnInit {
           }
           this.detalle.set(detalle);
           this.vista.set("listo");
+          this.notificarErrorRequisitos(detalle);
         },
         error: (error: Error) => {
           this.mensajeError.set(error.message);
           this.vista.set("error");
         },
       });
+  }
+
+  private notificarErrorRequisitos(
+    detalle: DetalleInvitacionProveedor,
+  ): void {
+    const mensaje = detalle.solicitud.errorDocumentosRequeridos;
+    if (mensaje) {
+      void this.alerta.showNotification(
+        "Requisitos documentales no disponibles",
+        mensaje,
+      );
+    }
   }
 
   get puedeObservar(): boolean {

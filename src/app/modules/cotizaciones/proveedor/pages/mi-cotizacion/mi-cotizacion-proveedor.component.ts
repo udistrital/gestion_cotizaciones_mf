@@ -16,16 +16,27 @@ import { AlertService } from "src/app/shared/services/alert.service";
 import type {
   DetalleInvitacionProveedor,
 } from "../../../models/invitacion-proveedor.model";
-import type { DocumentoOfertaRadicado } from "../../../models/documentos.model";
+import type {
+  DocumentoOfertaPersistido,
+  DocumentoOfertaRadicado,
+} from "../../../models/documentos.model";
 import type { MiCotizacion } from "../../../models/mi-cotizacion.model";
-import { construirMiCotizacion } from "../../../models/mi-cotizacion.model";
-import type { RespuestaProveedor } from "../../../models/respuesta-proveedor.model";
+import {
+  construirMiCotizacion,
+  documentosDesdePersistidos,
+} from "../../../models/mi-cotizacion.model";
+import type {
+  DocumentoRespuestaProveedor,
+  RespuestaProveedor,
+} from "../../../models/respuesta-proveedor.model";
 import { solicitudCerrada } from "../../../models/solicitud.model";
 import { RespuestaProveedorService } from "../../../services/respuesta-proveedor.service";
+import { DocumentosOfertaProveedorMidService } from "../../../services/documentos-oferta-proveedor-mid.service";
 import { SolicitudesService } from "../../../services/solicitudes.service";
 import { ResultadoResolverDetalleProveedor } from "../detalle-solicitud/detalle-proveedor.resolver";
 
 type EstadoVista = "cargando" | "listo" | "error" | "no-encontrada";
+type EstadoDocumentos = "cargando" | "listo" | "vacio" | "error";
 
 const FILAS_POR_PAGINA = [5, 10, 25] as const;
 
@@ -52,6 +63,7 @@ export class MiCotizacionProveedorComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly solicitudes = inject(SolicitudesService);
   private readonly respuestas = inject(RespuestaProveedorService);
+  private readonly documentosOferta = inject(DocumentosOfertaProveedorMidService);
   private readonly permisos = inject(PermisosSolicitudService);
   private readonly auth = inject(ImplicitAutenticationService);
   private readonly alerta = inject(AlertService);
@@ -61,8 +73,13 @@ export class MiCotizacionProveedorComponent implements OnInit {
   readonly detalle = signal<DetalleInvitacionProveedor | null>(null);
   readonly respuesta = signal<RespuestaProveedor | null>(null);
   readonly error = signal("");
+  readonly errorRespuesta = signal("");
   readonly descargando = signal<string | null>(null);
   readonly errorDescarga = signal("");
+  readonly documentosPersistidos = signal<readonly DocumentoOfertaPersistido[]>([]);
+  readonly estadoDocumentos = signal<EstadoDocumentos>("cargando");
+  readonly errorDocumentos = signal("");
+  readonly cotizacionId = signal<number | null>(null);
   readonly pagina = signal(0);
   readonly porPagina = signal<number>(FILAS_POR_PAGINA[0]);
   readonly opcionesPorPagina = FILAS_POR_PAGINA;
@@ -81,6 +98,16 @@ export class MiCotizacionProveedorComponent implements OnInit {
         detalle.solicitud,
       ),
     );
+  });
+
+  readonly documentosSinRespuesta = computed<readonly DocumentoOfertaRadicado[]>(() => {
+    const detalle = this.detalle();
+    return detalle
+      ? documentosDesdePersistidos(
+          detalle.solicitud.documentos?.requeridos ?? [],
+          this.documentosPersistidos(),
+        )
+      : [];
   });
 
   readonly filasPagina = computed(() => {
@@ -207,6 +234,7 @@ export class MiCotizacionProveedorComponent implements OnInit {
       return;
     }
     this.detalle.set(resultado.detalle);
+    this.notificarErrorRequisitos(resultado.detalle);
     void this.cargarRespuesta();
   }
 
@@ -221,6 +249,7 @@ export class MiCotizacionProveedorComponent implements OnInit {
           return;
         }
         this.detalle.set(detalle);
+        this.notificarErrorRequisitos(detalle);
         return this.cargarRespuesta();
       })
       .catch((error: unknown) => {
@@ -376,7 +405,12 @@ export class MiCotizacionProveedorComponent implements OnInit {
     }
     this.vista.set("cargando");
     this.error.set("");
+    this.errorRespuesta.set("");
     this.errorDescarga.set("");
+    this.estadoDocumentos.set("cargando");
+    this.errorDocumentos.set("");
+    this.documentosPersistidos.set([]);
+    this.cotizacionId.set(null);
     try {
       const proveedorId = String((await this.auth.getDocument()) ?? "").trim();
       if (!proveedorId) {
@@ -384,10 +418,40 @@ export class MiCotizacionProveedorComponent implements OnInit {
           "No fue posible identificar al proveedor en la sesión.",
         );
       }
-      const respuesta = await firstValueFrom(
+      const proveedorNumero = Number(detalle.proveedor.id);
+      const solicitudNumero = detalle.solicitud.solicitudCotizacionId ?? 0;
+      const respuestaPromise = firstValueFrom(
         this.respuestas.obtenerMiCotizacion(detalle, proveedorId),
+      ).then(
+        (respuesta) => ({ respuesta, error: "" }),
+        (error: unknown) => ({
+          respuesta: null,
+          error:
+            error instanceof Error
+              ? error.message
+              : "No fue posible consultar el detalle de la respuesta.",
+        }),
       );
-      this.respuesta.set(respuesta);
+      const documentosPromise = this.cargarDocumentosPersistidos(
+        solicitudNumero,
+        proveedorNumero,
+      );
+      const [resultadoRespuesta] = await Promise.all([
+        respuestaPromise,
+        documentosPromise,
+      ]);
+      this.errorRespuesta.set(resultadoRespuesta.error);
+      this.respuesta.set(
+        resultadoRespuesta.respuesta
+          ? {
+              ...resultadoRespuesta.respuesta,
+              archivos: this.archivosRespuestaDesdePersistidos(
+                detalle,
+                this.documentosPersistidos(),
+              ),
+            }
+          : null,
+      );
       this.vista.set("listo");
     } catch (error: unknown) {
       this.error.set(
@@ -396,6 +460,90 @@ export class MiCotizacionProveedorComponent implements OnInit {
           : "No fue posible consultar su cotización radicada.",
       );
       this.vista.set("error");
+    }
+  }
+
+  private async cargarDocumentosPersistidos(
+    solicitudId: number,
+    proveedorId: number,
+  ): Promise<void> {
+    if (
+      !Number.isInteger(proveedorId) ||
+      proveedorId <= 0 ||
+      !Number.isInteger(solicitudId) ||
+      solicitudId <= 0
+    ) {
+      this.estadoDocumentos.set("error");
+      this.errorDocumentos.set(
+        "No fue posible identificar una cotización persistida con identificadores válidos.",
+      );
+      return;
+    }
+
+    try {
+      const cotizacionId = await firstValueFrom(
+        this.documentosOferta.obtenerCotizacionId(solicitudId, proveedorId),
+      );
+      const documentos = await firstValueFrom(
+        this.documentosOferta.listar(
+          solicitudId,
+          proveedorId,
+          cotizacionId,
+        ),
+      );
+      const detalle = this.detalle();
+      if (detalle) {
+        documentosDesdePersistidos(
+          detalle.solicitud.documentos?.requeridos ?? [],
+          documentos,
+        );
+      }
+      this.cotizacionId.set(cotizacionId);
+      this.documentosPersistidos.set(documentos);
+      this.estadoDocumentos.set(documentos.length > 0 ? "listo" : "vacio");
+    } catch (error: unknown) {
+      this.cotizacionId.set(null);
+      this.documentosPersistidos.set([]);
+      this.estadoDocumentos.set("error");
+      this.errorDocumentos.set(
+        error instanceof Error
+          ? error.message
+          : "No fue posible consultar los documentos asociados.",
+      );
+    }
+  }
+
+  private archivosRespuestaDesdePersistidos(
+    detalle: DetalleInvitacionProveedor,
+    documentos: readonly DocumentoOfertaPersistido[],
+  ): DocumentoRespuestaProveedor[] {
+    return documentos.map((documento) => {
+      const requisito = detalle.solicitud.documentos?.requeridos.find(
+        (item) => item.documentoId === documento.DocumentoRequeridoId,
+      );
+      if (!requisito) {
+        throw new Error(
+          `El documento persistido ${documento.DocumentoCotizacionId} no corresponde a un requisito de la solicitud.`,
+        );
+      }
+
+      return {
+        requisitoId: requisito.id,
+        radicadoId: String(documento.DocumentoCotizacionId),
+        nombre: documento.Nombre,
+      };
+    });
+  }
+
+  private notificarErrorRequisitos(
+    detalle: DetalleInvitacionProveedor,
+  ): void {
+    const mensaje = detalle.solicitud.errorDocumentosRequeridos;
+    if (mensaje) {
+      void this.alerta.showNotification(
+        "Requisitos documentales no disponibles",
+        mensaje,
+      );
     }
   }
 
@@ -408,30 +556,73 @@ export class MiCotizacionProveedorComponent implements OnInit {
     }
     this.errorDescarga.set("");
     this.descargando.set(documento.id);
-    this.respuestas
-      .obtenerDocumentoRespuesta(documento.id, accion)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (resuelto) => {
-          this.descargando.set(null);
-          if (!resuelto.disponible) {
-            this.errorDescarga.set(resuelto.mensaje);
-            return;
-          }
-          void this.alerta.showAlert(
-            accion === "ver"
-              ? "Vista previa del documento"
-              : "Descarga simulada",
-            resuelto.mensaje,
-          );
-        },
-        error: (error: Error) => {
-          this.descargando.set(null);
-          this.errorDescarga.set(
-            error.message ||
-              "No fue posible consultar el archivo en el repositorio institucional.",
-          );
-        },
-      });
+    const detalle = this.detalle();
+    const cotizacionId = this.cotizacionId();
+    const proveedorId = detalle ? Number(detalle.proveedor.id) : 0;
+    const solicitudId =
+      detalle?.solicitud.solicitudCotizacionId ?? 0;
+
+    const requisito = detalle?.solicitud.documentos?.requeridos.find(
+      (item) => item.id === documento.requisitoId,
+    );
+    const persistido = this.documentosPersistidos().find((item) =>
+      String(item.DocumentoCotizacionId) === documento.id ||
+      (requisito && item.DocumentoRequeridoId === requisito.documentoId),
+    );
+
+    if (persistido && cotizacionId &&
+        Number.isInteger(proveedorId) && proveedorId > 0 &&
+        Number.isInteger(solicitudId) && solicitudId > 0) {
+      this.documentosOferta
+        .descargar(
+          solicitudId,
+          proveedorId,
+          cotizacionId,
+          persistido.DocumentoCotizacionId,
+        )
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (archivo) => {
+            this.descargando.set(null);
+            const bytes = this.deBase64(archivo.File);
+            const buffer = new ArrayBuffer(bytes.length);
+            new Uint8Array(buffer).set(bytes);
+            const blob = new Blob([buffer], { type: archivo.MimeType });
+            const url = URL.createObjectURL(blob);
+            const enlace = window.document.createElement("a");
+            enlace.href = url;
+            enlace.download = archivo.Nombre;
+            if (accion === "descargar") {
+              enlace.click();
+            } else {
+              window.open(url, "_blank", "noopener");
+            }
+            setTimeout(() => URL.revokeObjectURL(url), 1_000);
+          },
+          error: (error: unknown) => {
+            this.descargando.set(null);
+            this.errorDescarga.set(
+              error instanceof Error
+                ? error.message
+                : "No fue posible consultar el archivo en el repositorio institucional.",
+            );
+          },
+        });
+      return;
+    }
+
+    this.descargando.set(null);
+    this.errorDescarga.set(
+      "El documento todavía no está confirmado en el repositorio institucional.",
+    );
+  }
+
+  private deBase64(contenido: string): Uint8Array {
+    const binario = atob(contenido);
+    const bytes = new Uint8Array(binario.length);
+    for (let i = 0; i < binario.length; i += 1) {
+      bytes[i] = binario.charCodeAt(i);
+    }
+    return bytes;
   }
 }

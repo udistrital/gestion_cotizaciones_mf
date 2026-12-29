@@ -199,18 +199,20 @@ export class PasoDocumentosComponent implements OnInit {
 
     const errores: string[] = [];
     const vinculados: AnexoSolicitud[] = [];
+    let faltaSolicitudIdConfirmado = false;
+    const solicitudId = this.solicitudIdMaestroValido();
 
     for (const archivo of archivos) {
       const resultado = validarArchivo(archivo);
       if (resultado.error) {
         errores.push(archivo.name);
         vinculados.push(this.anexoConError(archivo, resultado));
-      } else if (!this.idSolicitud) {
+      } else if (solicitudId === null) {
         errores.push(archivo.name);
+        faltaSolicitudIdConfirmado = true;
         vinculados.push(this.anexoConError(archivo, {
           error: "solicitud",
-          detalle:
-            "La solicitud todavía no tiene un identificador persistido. El archivo no se cargó; inténtelo cuando el borrador esté creado.",
+          detalle: this.mensajeSolicitudSinIdConfirmado(),
         }));
       } else {
         const anexo = this.anexoEnSubida(archivo);
@@ -235,7 +237,9 @@ export class PasoDocumentosComponent implements OnInit {
     if (errores.length > 0) {
       this.alerta.showAlert(
         "Archivos no vinculados",
-        `${errores.length} archivo(s) no se cargaron. Revise el motivo en la lista; la solicitud debe tener un identificador persistido.`,
+        faltaSolicitudIdConfirmado
+          ? `${errores.length} archivo(s) no se cargaron. No fue posible vincularlos porque la solicitud todavía no tiene un SolicitudId maestro confirmado.`
+          : `${errores.length} archivo(s) no se cargaron. Revise el motivo en la lista.`,
       );
     }
   }
@@ -724,15 +728,27 @@ export class PasoDocumentosComponent implements OnInit {
   }
 
   private enviarArchivo(id: string, archivo: File): void {
-    if (!this.idSolicitud) {
-      return;
-    }
+    const solicitudId = this.solicitudIdMaestroValido();
     const anexo = this.anexos().find((item) => item.id === id);
     if (!anexo) {
       return;
     }
+    if (solicitudId === null) {
+      this.archivosLocales.delete(id);
+      this.actualizarAnexo(id, {
+        estado: "error",
+        progreso: 0,
+        error: "solicitud",
+        detalle: this.mensajeSolicitudSinIdConfirmado(),
+      });
+      this.alerta.showAlert(
+        "Archivo no vinculado",
+        this.mensajeSolicitudSinIdConfirmado(),
+      );
+      return;
+    }
     this.servicioDocumentos
-      .cargar(this.idSolicitud, archivo, anexo.operacionId ?? id)
+      .cargar(solicitudId, archivo, anexo.operacionId ?? id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (documento) => {
@@ -782,6 +798,19 @@ export class PasoDocumentosComponent implements OnInit {
           });
         },
       });
+  }
+
+  private solicitudIdMaestroValido(): number | null {
+    const solicitudId = this.idSolicitud;
+    return typeof solicitudId === "number" &&
+      Number.isSafeInteger(solicitudId) &&
+      solicitudId > 0
+      ? solicitudId
+      : null;
+  }
+
+  private mensajeSolicitudSinIdConfirmado(): string {
+    return "No fue posible vincular el archivo porque la solicitud todavía no tiene un SolicitudId maestro confirmado. El archivo no se cargó; vuelva a seleccionarlo cuando el borrador esté confirmado.";
   }
 
   private cargarAnexosExistentes(): void {

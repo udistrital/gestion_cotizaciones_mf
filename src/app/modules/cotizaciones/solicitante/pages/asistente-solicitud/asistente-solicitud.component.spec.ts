@@ -3,7 +3,7 @@ import { TestBed } from "@angular/core/testing";
 import { FormBuilder } from "@angular/forms";
 import { MatDialog } from "@angular/material/dialog";
 import { Router } from "@angular/router";
-import { of } from "rxjs";
+import { of, throwError } from "rxjs";
 import { UserService } from "src/app/core/services/user.service";
 import { AlertService } from "src/app/shared/services/alert.service";
 import type { ContextoEdicionSolicitud } from "../../../models/edicion-solicitud.model";
@@ -14,14 +14,21 @@ import { RegistroPersonaJuridicaCatalogosService } from "../../../services/catal
 import { DependenciasService } from "../../../services/dependencias.service";
 import { DiferenciasSolicitudService } from "../../../services/diferencias-solicitud.service";
 import { ReglasEdicionSolicitudService } from "../../../services/reglas-edicion-solicitud.service";
-import { SolicitudCotizacionMidService } from "../../../services/solicitud-cotizacion-mid.service";
+import {
+  SolicitudCotizacionMidError,
+  SolicitudCotizacionMidService,
+} from "../../../services/solicitud-cotizacion-mid.service";
 import { SolicitudesService } from "../../../services/solicitudes.service";
 import { AsistenteSolicitudComponent } from "./asistente-solicitud.component";
 
 describe("AsistenteSolicitudComponent · acuerdo marco y borrador", () => {
   let componente: AsistenteSolicitudComponent;
   let reabrir: jest.Mock;
-  let mid: { crear: jest.Mock; actualizar: jest.Mock };
+  let mid: {
+    crear: jest.Mock;
+    actualizar: jest.Mock;
+    confirmarBorrador: jest.Mock;
+  };
   let alerta: { showAlert: jest.Mock; showSuccessAlert: jest.Mock };
   let borradorMock: { cargar: jest.Mock; guardar: jest.Mock; eliminar: jest.Mock };
   let usuario: { getPersonaId: jest.Mock };
@@ -69,6 +76,14 @@ describe("AsistenteSolicitudComponent · acuerdo marco y borrador", () => {
       crear: jest.fn(),
       actualizar: jest.fn(() =>
         of({ Id: 20, SolicitudId: 10, EstadoId: 8194, Estado: "BORRADOR_COT" }),
+      ),
+      confirmarBorrador: jest.fn(() =>
+        of({
+          SolicitudId: 10,
+          VersionId: 20,
+          NumeroSolicitud: "SOL-2026-0015",
+          EstadoCodigo: "BORRADOR_COT",
+        }),
       ),
     };
     alerta = { showAlert: jest.fn(), showSuccessAlert: jest.fn() };
@@ -164,6 +179,172 @@ describe("AsistenteSolicitudComponent · acuerdo marco y borrador", () => {
 
     expect(reabrir).toHaveBeenCalledTimes(1);
     expect(componente.pasoActual).toBe(1);
+  });
+
+  it("permite entrar al paso documental sin SolicitudId confirmado", () => {
+    componente.irAlPaso(6);
+
+    expect(componente.pasoActual).toBe(6);
+    expect(componente.solicitudId()).toBeNull();
+    expect(componente.borradorVerificado()).toBe(false);
+    expect(alerta.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("continuar permite llegar al paso documental sin SolicitudId confirmado", async () => {
+    componente.pasoActual = 5;
+
+    await componente.continuar();
+
+    expect(componente.pasoActual).toBe(6);
+    expect(componente.solicitudId()).toBeNull();
+    expect(alerta.showAlert).not.toHaveBeenCalled();
+  });
+
+  it("crea y solo asigna los IDs tras confirmar el borrador por lectura", async () => {
+    mid.crear.mockReturnValue(
+      of({
+        Id: 20,
+        SolicitudId: 10,
+        VersionId: 20,
+        EstadoId: 8194,
+        Estado: "BORRADOR_COT",
+        NumeroSolicitud: "SOL-2026-0015",
+      }),
+    );
+    componente.resultadoCruce.set(cruceCompleto);
+    componente.unidadesEjecutoras.set([
+      { id: 8454, codigo: "RECTORIA", nombre: "Rectoría" },
+    ]);
+    componente.necesidadForm.patchValue({
+      unidadEjecutora: "RECTORIA",
+      vigencia: "2026",
+      numeroNecesidad: "NEC-2026-00412",
+    });
+
+    await componente.continuar();
+
+    expect(mid.crear).toHaveBeenCalledTimes(1);
+    expect(mid.confirmarBorrador).toHaveBeenCalledWith(10, "SOL-2026-0015");
+    expect(componente.solicitudId()).toBe(10);
+    expect(componente.versionId()).toBe(20);
+    expect(componente.borradorVerificado()).toBe(true);
+    expect(componente.pasoActual).toBe(2);
+  });
+
+  it("permite corregir un 400 sin asignar IDs ni marcar la creación como ambigua", async () => {
+    mid.crear
+      .mockReturnValueOnce(
+        throwError(
+          () => new SolicitudCotizacionMidError("Datos inválidos", 400),
+        ),
+      )
+      .mockReturnValueOnce(
+        of({
+          Id: 20,
+          SolicitudId: 10,
+          VersionId: 20,
+          EstadoId: 8194,
+          Estado: "BORRADOR_COT",
+        }),
+      );
+    componente.resultadoCruce.set(cruceCompleto);
+    componente.unidadesEjecutoras.set([
+      { id: 8454, codigo: "RECTORIA", nombre: "Rectoría" },
+    ]);
+    componente.necesidadForm.patchValue({
+      unidadEjecutora: "RECTORIA",
+      vigencia: "2026",
+      numeroNecesidad: "NEC-2026-00412",
+    });
+
+    await componente.continuar();
+
+    expect(componente.solicitudId()).toBeNull();
+    expect(componente.borradorVerificado()).toBe(false);
+    expect(mid.crear).toHaveBeenCalledTimes(1);
+
+    await componente.continuar();
+
+    expect(mid.crear).toHaveBeenCalledTimes(2);
+    expect(componente.solicitudId()).toBe(10);
+    expect(componente.borradorVerificado()).toBe(true);
+  });
+
+  it("no repite un POST ambiguo si no existe una clave fiable para reconciliar", async () => {
+    mid.crear.mockReturnValue(
+      throwError(
+        () => new SolicitudCotizacionMidError("Error de red", 0),
+      ),
+    );
+    componente.resultadoCruce.set(cruceCompleto);
+    componente.unidadesEjecutoras.set([
+      { id: 8454, codigo: "RECTORIA", nombre: "Rectoría" },
+    ]);
+    componente.necesidadForm.patchValue({
+      unidadEjecutora: "RECTORIA",
+      vigencia: "2026",
+      numeroNecesidad: "NEC-2026-00412",
+    });
+
+    await componente.continuar();
+    await componente.continuar();
+
+    expect(mid.crear).toHaveBeenCalledTimes(1);
+    expect(mid.confirmarBorrador).not.toHaveBeenCalled();
+    expect(componente.solicitudId()).toBeNull();
+    expect(componente.borradorVerificado()).toBe(false);
+    expect(alerta.showAlert).toHaveBeenCalledWith(
+      "No se pudo confirmar el borrador",
+      expect.stringContaining("No se volverá a enviar el POST"),
+    );
+  });
+
+  it("reconcilia un resultado ambiguo con lectura y no repite el POST", async () => {
+    mid.crear.mockReturnValue(
+      throwError(
+        () =>
+          new SolicitudCotizacionMidError(
+            "Resultado ambiguo",
+            502,
+            "",
+            10,
+          ),
+      ),
+    );
+    mid.confirmarBorrador
+      .mockReturnValueOnce(throwError(() => new Error("Lectura temporalmente fallida")))
+      .mockReturnValueOnce(
+        of({
+          SolicitudId: 10,
+          VersionId: 20,
+          NumeroSolicitud: "SOL-2026-0015",
+          EstadoCodigo: "BORRADOR_COT",
+        }),
+      );
+    componente.resultadoCruce.set(cruceCompleto);
+    componente.unidadesEjecutoras.set([
+      { id: 8454, codigo: "RECTORIA", nombre: "Rectoría" },
+    ]);
+    componente.necesidadForm.patchValue({
+      unidadEjecutora: "RECTORIA",
+      vigencia: "2026",
+      numeroNecesidad: "NEC-2026-00412",
+    });
+
+    await componente.continuar();
+
+    expect(componente.solicitudId()).toBeNull();
+    expect(componente.borradorVerificado()).toBe(false);
+    expect(mid.crear).toHaveBeenCalledTimes(1);
+
+    await componente.continuar();
+
+    expect(mid.crear).toHaveBeenCalledTimes(1);
+    expect(mid.confirmarBorrador).toHaveBeenCalledTimes(2);
+    expect(componente.solicitudId()).toBe(10);
+    expect(componente.versionId()).toBe(20);
+    expect(componente.borradorVerificado()).toBe(true);
+    expect(componente.pasoActual).toBe(2);
   });
 
   it("al iniciar una nueva solicitud limpia el borrador local y no restaura datos", () => {

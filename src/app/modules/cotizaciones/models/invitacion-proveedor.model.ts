@@ -88,6 +88,8 @@ export type AnexoPublicoProveedor = Pick<
 /** Proyección de lectura del detalle del proveedor: solo campos autorizados. */
 export interface SolicitudDetalleProveedor {
   readonly id: string;
+  /** Id raíz real de `mst_solicitud_cotizacion` en el MID. */
+  readonly solicitudCotizacionId?: number;
   readonly vigencia: number;
   readonly unidadEjecutora: string;
   readonly titulo: string;
@@ -122,6 +124,10 @@ export interface SolicitudDetalleProveedor {
     readonly anexos: readonly AnexoPublicoProveedor[];
     readonly requeridos: readonly DocumentoOferente[];
   } | null;
+  /** Matriz mock independiente que consume P-08 mientras no sea persistente. */
+  readonly requeridosSubsanacion?: readonly DocumentoOferente[];
+  /** Error al consultar los requisitos persistidos; no invalida el resto del detalle. */
+  readonly errorDocumentosRequeridos?: string;
   /** Último periodo de subsanación que involucra al proveedor (P-08). */
   readonly subsanacion?: Subsanacion | null;
 }

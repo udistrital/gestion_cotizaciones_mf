@@ -773,7 +773,8 @@
                       id="soporte-cotizacion"
                       etiqueta="Seleccionar archivo desde el equipo"
                       [formatos]="formatos"
-                      [tamanoMaxMb]="10"
+                      [tamanoMaxMb]="5"
+                      [longitudBase64Minima]="longitudBase64Minima"
                       [requerido]="!esActualizacion || !soporteRadicado()"
                       formControlName="soporte"
                     ></carga-archivos>
@@ -818,7 +819,8 @@
                             [id]="'documento-' + documento.id"
                             [etiqueta]="'Seleccionar ' + documento.nombre"
                             [formatos]="formatos"
-                            [tamanoMaxMb]="10"
+                            [tamanoMaxMb]="5"
+                            [longitudBase64Minima]="longitudBase64Minima"
                             [compacto]="true"
                             [requerido]="documentoObligatorioYNoRadicado(documento.id)"
                             [formControlName]="documento.id"
@@ -1221,10 +1223,13 @@
             <div class="error-envio" role="alert" aria-live="assertive">
               <mat-icon aria-hidden="true">error_outline</mat-icon>
               <span>{{ error() }}</span>
-              @if (paso() === 4) {
+              @if (paso() === 4 && !reintentoDocumentalBloqueado()) {
                 <button type="button" class="boton-recto" [disabled]="enviando()" (click)="enviar()">
-                  {{ esActualizacion ? "Reintentar actualización" : "Reintentar envío" }}
+                  {{ esActualizacion ? "Volver a confirmar actualización" : "Volver a confirmar envío" }}
                 </button>
+              }
+              @if (paso() === 4 && reintentoDocumentalBloqueado()) {
+                <span>No se permite repetir la carga con los mismos archivos.</span>
               }
             </div>
           }

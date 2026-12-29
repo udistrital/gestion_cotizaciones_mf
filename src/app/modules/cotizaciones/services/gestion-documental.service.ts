@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from "@angular/common/http";
 import { Injectable, inject } from "@angular/core";
 import { environment } from "src/environments/environment";
 import { Observable, defer, from, map, of, switchMap } from "rxjs";
+import { normalizarMimeDocumental } from "src/app/shared/utils/mime-documental";
 import {
   type ArchivoGestionDocumentalRemoto,
   type ReferenciaGestionDocumentalRemota,
@@ -59,7 +60,9 @@ export class GestionDocumentalService {
               url,
               {
                 Nombre: archivo.name,
-                MimeType: archivo.type,
+                MimeType:
+                  normalizarMimeDocumental(archivo.name, archivo.type) ??
+                  archivo.type,
                 File: contenido,
               },
               { headers: { "X-Operacion-Id": operacionId } },

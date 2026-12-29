@@ -1,5 +1,5 @@
-import { Injectable } from "@angular/core";
-import { Observable, of, throwError, delay } from "rxjs";
+import { Inject, Injectable } from "@angular/core";
+import { Observable, catchError, delay, map, of, throwError } from "rxjs";
 import {
   ESTADOS_SOLICITUD,
   EstadoModificacionOrdenador,
@@ -156,6 +156,8 @@ import {
 } from "../models/subsanacion.model";
 import { filtrarSubsanacionProveedor } from "../models/subsanacion-proveedor.model";
 import { DiferenciasSolicitudService } from "./diferencias-solicitud.service";
+import { DocumentosRequeridosService } from "./documentos-requeridos.service";
+import type { DocumentoRequeridoRemoto } from "./documentos-requeridos.service";
 import { textoPlanoDesdeHtml } from "src/app/shared/utils/texto-plano";
 import {
   MIN_CARACTERES_JUSTIFICACION,
@@ -4806,6 +4808,8 @@ function proyectarSolicitudProveedor(
 ): SolicitudDetalleProveedor {
   return {
     id: solicitud.id,
+    solicitudCotizacionId:
+      solicitud.solicitudId ?? solicitud.mid?.solicitudId,
     vigencia: solicitud.vigencia,
     unidadEjecutora: solicitud.unidadEjecutora,
     titulo: solicitud.titulo,
@@ -4863,6 +4867,77 @@ function proyectarSolicitudProveedor(
         }
       : null,
   };
+}
+
+function detalleConRequisitosPersistidos(
+  detalle: DetalleInvitacionProveedor,
+  solicitudCotizacionId: number,
+  requisitos: readonly DocumentoRequeridoRemoto[],
+): DetalleInvitacionProveedor {
+  const requeridos = requisitos
+    .filter(
+      (requisito) =>
+        requisito.Activo === true &&
+        requisito.SolicitudCotizacionId === solicitudCotizacionId &&
+        esIdentificadorMidValido(requisito.Id),
+    )
+    .map((requisito) => ({
+      id: String(requisito.Id),
+      nombre: `Tipo documental ${requisito.TipoDocumentoId}`,
+      clasificacion: requisito.Obligatorio
+        ? ("obligatorio" as const)
+        : ("complementario" as const),
+      instruccion: requisito.Descripcion,
+      fijo: false,
+      icono: "description",
+      documentoId: requisito.Id,
+      tipoDocumentoId: requisito.TipoDocumentoId,
+      solicitudCotizacionId: requisito.SolicitudCotizacionId,
+      obligatorio: requisito.Obligatorio,
+      activo: requisito.Activo,
+    }));
+
+  return {
+    ...detalle,
+    solicitud: {
+      ...detalle.solicitud,
+      requeridosSubsanacion:
+        detalle.solicitud.requeridosSubsanacion ??
+        detalle.solicitud.documentos?.requeridos ??
+        [],
+      documentos: {
+        anexos: detalle.solicitud.documentos?.anexos ?? [],
+        requeridos,
+      },
+    },
+  };
+}
+
+function detalleConErrorRequisitos(
+  detalle: DetalleInvitacionProveedor,
+  errorDocumentosRequeridos: string,
+): DetalleInvitacionProveedor {
+  return {
+    ...detalle,
+    solicitud: {
+      ...detalle.solicitud,
+      requeridosSubsanacion:
+        detalle.solicitud.requeridosSubsanacion ??
+        detalle.solicitud.documentos?.requeridos ??
+        [],
+      documentos: {
+        anexos: detalle.solicitud.documentos?.anexos ?? [],
+        requeridos: [],
+      },
+      errorDocumentosRequeridos,
+    },
+  };
+}
+
+function esIdentificadorMidValido(
+  id: number | null | undefined,
+): id is number {
+  return Number.isInteger(id) && (id ?? 0) > 0;
 }
 
 /**
@@ -4932,7 +5007,14 @@ export class SolicitudesServiceMock extends SolicitudesService {
   /** Periodos de subsanación por solicitud, del más antiguo al más reciente. */
   private readonly subsanaciones = new Map<string, readonly Subsanacion[]>();
 
-  constructor(private readonly diferencias: DiferenciasSolicitudService) {
+  constructor(
+    private readonly diferencias: DiferenciasSolicitudService,
+    @Inject(DocumentosRequeridosService)
+    private readonly documentosRequeridos: Pick<
+      DocumentosRequeridosService,
+      "listar"
+    >,
+  ) {
     super();
     for (const [solicitudId, periodos] of Object.entries(SUBSANACIONES_MOCK)) {
       this.subsanaciones.set(solicitudId, periodos);
@@ -5749,7 +5831,7 @@ export class SolicitudesServiceMock extends SolicitudesService {
         ))
       : null;
 
-    return of({
+    const detalle: DetalleInvitacionProveedor = {
       invitacion,
       solicitud: {
         ...proyectarSolicitudProveedor(solicitudVigente),
@@ -5770,7 +5852,38 @@ export class SolicitudesServiceMock extends SolicitudesService {
                 valoresAnteriores.items.registros,
             }
           : null,
-    }).pipe(delay(retardo));
+    };
+    const solicitudCotizacionId =
+      solicitudVigente.solicitudId ?? solicitudVigente.mid?.solicitudId;
+    if (!esIdentificadorMidValido(solicitudCotizacionId)) {
+      return of(
+        detalleConErrorRequisitos(
+          detalle,
+          "No fue posible consultar los requisitos documentales porque la solicitud no tiene un identificador persistido válido.",
+        ),
+      ).pipe(delay(retardo));
+    }
+
+    return this.documentosRequeridos.listar(solicitudCotizacionId).pipe(
+      map((requisitos) =>
+        detalleConRequisitosPersistidos(
+          detalle,
+          solicitudCotizacionId,
+          requisitos,
+        ),
+      ),
+      catchError((error: unknown) =>
+        of(
+          detalleConErrorRequisitos(
+            detalle,
+            error instanceof Error
+              ? error.message
+              : "No fue posible consultar los requisitos documentales persistidos.",
+          ),
+        ),
+      ),
+      delay(retardo),
+    );
   }
 
   /**

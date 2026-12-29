@@ -386,15 +386,32 @@
           </section>
         </div>
 
-        <app-documentos-ofertados
-          [documentos]="p.documentos"
-          [totalRadicados]="p.documentosRadicados"
-          [descargando]="descargando()"
-          [errorDescarga]="errorDescarga()"
-          (ver)="verDocumento($event)"
-          (descargar)="descargarDocumento($event)"
-          (cerrarError)="cerrarErrorDescarga()"
-        ></app-documentos-ofertados>
+        @if (estadoDocumentos() === "cargando") {
+          <section class="estado estado--compacto" role="status" aria-live="polite">
+            <mat-icon aria-hidden="true">hourglass_empty</mat-icon>
+            <p>Consultando los documentos asociados a la cotización…</p>
+          </section>
+        } @else if (estadoDocumentos() === "error") {
+          <section class="estado estado--compacto" role="alert">
+            <mat-icon aria-hidden="true">cloud_off</mat-icon>
+            <p>{{ errorDocumentos() }}</p>
+          </section>
+        } @else if (estadoDocumentos() === "vacio") {
+          <section class="estado estado--compacto" role="status">
+            <mat-icon aria-hidden="true">folder_off</mat-icon>
+            <p>La cotización no tiene documentos asociados persistidos.</p>
+          </section>
+        } @else {
+          <app-documentos-ofertados
+            [documentos]="p.documentos"
+            [totalRadicados]="p.documentosRadicados"
+            [descargando]="descargando()"
+            [errorDescarga]="errorDescarga()"
+            (ver)="verDocumento($event)"
+            (descargar)="descargarDocumento($event)"
+            (cerrarError)="cerrarErrorDescarga()"
+          ></app-documentos-ofertados>
+        }
 
         <tarjeta-seccion
           icono="history"
@@ -430,6 +447,38 @@
           (responder)="responder()"
           (verSolicitud)="verSolicitud()"
         ></app-mi-cotizacion-vacia>
+        @if (errorRespuesta()) {
+          <section class="estado estado--compacto" role="alert">
+            <mat-icon aria-hidden="true">cloud_off</mat-icon>
+            <p>{{ errorRespuesta() }}</p>
+          </section>
+        }
+        @if (estadoDocumentos() === "cargando") {
+          <section class="estado estado--compacto" role="status" aria-live="polite">
+            <mat-icon aria-hidden="true">hourglass_empty</mat-icon>
+            <p>Consultando los documentos asociados a la cotización persistida…</p>
+          </section>
+        } @else if (estadoDocumentos() === "error") {
+          <section class="estado estado--compacto" role="alert">
+            <mat-icon aria-hidden="true">cloud_off</mat-icon>
+            <p>{{ errorDocumentos() }}</p>
+          </section>
+        } @else if (estadoDocumentos() === "vacio") {
+          <section class="estado estado--compacto" role="status">
+            <mat-icon aria-hidden="true">folder_off</mat-icon>
+            <p>La cotización no tiene documentos asociados persistidos.</p>
+          </section>
+        } @else {
+          <app-documentos-ofertados
+            [documentos]="documentosSinRespuesta()"
+            [totalRadicados]="documentosSinRespuesta().length"
+            [descargando]="descargando()"
+            [errorDescarga]="errorDescarga()"
+            (ver)="verDocumento($event)"
+            (descargar)="descargarDocumento($event)"
+            (cerrarError)="cerrarErrorDescarga()"
+          ></app-documentos-ofertados>
+        }
       }
     }
   </div>

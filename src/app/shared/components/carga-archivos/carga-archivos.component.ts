@@ -7,6 +7,10 @@ import {
   ValidationErrors,
   Validator,
 } from "@angular/forms";
+import {
+  extensionConMimeDocumental,
+  normalizarMimeDocumental,
+} from "../../utils/mime-documental";
 
 @Component({
   selector: "carga-archivos",
@@ -36,6 +40,7 @@ export class CargaArchivosComponent implements ControlValueAccessor, Validator {
     "docx",
   ];
   @Input() tamanoMaxMb = 10;
+  @Input() longitudBase64Minima = 0;
   @Input() multiple = false;
   @Input() requerido = false;
   @Input() compacto = false;
@@ -152,8 +157,23 @@ export class CargaArchivosComponent implements ControlValueAccessor, Validator {
         this.error = `Formato no permitido. Use: ${this.etiquetaFormatos}.`;
         return false;
       }
+      if (
+        archivo.type &&
+        extensionConMimeDocumental(archivo.name) &&
+        !normalizarMimeDocumental(archivo.name, archivo.type)
+      ) {
+        this.error = "El tipo MIME del archivo no corresponde a su extensión.";
+        return false;
+      }
       if (archivo.size > this.tamanoMaxMb * 1024 * 1024) {
-        this.error = `El archivo supera el máximo de ${this.tamanoMaxMb} MB.`;
+        this.error = `El archivo supera el máximo de ${this.tamanoMaxMb} MiB.`;
+        return false;
+      }
+      if (
+        this.longitudBase64Minima > 0 &&
+        Math.ceil(archivo.size / 3) * 4 < this.longitudBase64Minima
+      ) {
+        this.error = "El archivo es demasiado pequeño para el Gestor Documental.";
         return false;
       }
       return true;

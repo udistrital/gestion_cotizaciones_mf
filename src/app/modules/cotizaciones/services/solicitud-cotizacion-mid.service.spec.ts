@@ -7,6 +7,7 @@ import { TestBed } from "@angular/core/testing";
 import { environment } from "src/environments/environment";
 import {
   construirActualizacionParcialMid,
+  SolicitudCotizacionCreacion,
   SolicitudCotizacionListadoData,
   SolicitudCotizacionListadoItem,
 } from "../models/solicitud-cotizacion-mid.model";
@@ -175,6 +176,182 @@ describe("SolicitudCotizacionMidService · listado", () => {
 
     expect(error?.status).toBe(0);
     expect(error?.message).toContain("No fue posible conectar");
+  });
+
+  it("confirma por NumeroSolicitud una única versión vigente en Borrador", () => {
+    let resultado: unknown;
+    service.confirmarBorrador(10, "SOL-2026-0015").subscribe((data) => {
+      resultado = data;
+    });
+
+    const request = http.expectOne(
+      (req) =>
+        req.url === `${baseUrl}/solicitud` &&
+        req.params.get("numero") === "SOL-2026-0015" &&
+        req.params.get("limit") === "2" &&
+        req.params.get("offset") === "0",
+    );
+    expect(request.request.method).toBe("GET");
+    request.flush({
+      Success: true,
+      Status: "200",
+      Message: "",
+      Data: {
+        Solicitudes: [
+          {
+            SolicitudId: 10,
+            VersionId: 15,
+            NumeroSolicitud: "SOL-2026-0015",
+            EstadoCodigo: "BORRADOR_COT",
+          },
+        ],
+        Total: 1,
+      },
+    });
+    expect(resultado).toEqual({
+      SolicitudId: 10,
+      VersionId: 15,
+      NumeroSolicitud: "SOL-2026-0015",
+      EstadoCodigo: "BORRADOR_COT",
+    });
+  });
+
+  it("usa SolicitudId como clave de reconciliación cuando no hay número fiable", () => {
+    service.confirmarBorrador(10).subscribe();
+
+    const request = http.expectOne(
+      (req) =>
+        req.url === `${baseUrl}/solicitud` &&
+        req.params.get("solicitudId") === "10" &&
+        req.params.get("limit") === "2" &&
+        req.params.get("offset") === "0",
+    );
+    expect(request.request.params.has("numero")).toBe(false);
+    request.flush({
+      Success: true,
+      Status: "200",
+      Message: "",
+      Data: {
+        Solicitudes: [
+          {
+            SolicitudId: 10,
+            VersionId: 15,
+            NumeroSolicitud: "SOL-2026-0015",
+            EstadoCodigo: "BORRADOR_COT",
+          },
+        ],
+        Total: 1,
+      },
+    });
+  });
+
+  it("rechaza resultados vacíos, duplicados, incompletos o que no sean borrador", () => {
+    const casos = [
+      { Total: 0, Solicitudes: [] },
+      {
+        Total: 2,
+        Solicitudes: [
+          {
+            SolicitudId: 10,
+            VersionId: 15,
+            NumeroSolicitud: "SOL-2026-0015",
+            EstadoCodigo: "BORRADOR_COT",
+          },
+          {
+            SolicitudId: 10,
+            VersionId: 14,
+            NumeroSolicitud: "SOL-2026-0015",
+            EstadoCodigo: "BORRADOR_COT",
+          },
+        ],
+      },
+      {
+        Total: 1,
+        Solicitudes: [
+          {
+            SolicitudId: 10,
+            NumeroSolicitud: "SOL-2026-0015",
+            EstadoCodigo: "BORRADOR_COT",
+          },
+        ],
+      },
+      {
+        Total: 1,
+        Solicitudes: [
+          {
+            SolicitudId: 10,
+            VersionId: 15,
+            NumeroSolicitud: "SOL-2026-0015",
+            EstadoCodigo: "ABIERTA_COT",
+          },
+        ],
+      },
+    ];
+
+    for (const data of casos) {
+      let error: SolicitudCotizacionMidError | undefined;
+      service.confirmarBorrador(10, "SOL-2026-0015").subscribe({
+        error: (e: SolicitudCotizacionMidError) => (error = e),
+      });
+      http
+        .expectOne((req) => req.url === `${baseUrl}/solicitud`)
+        .flush({
+          Success: true,
+          Status: "200",
+          Message: "",
+          Data: data,
+        });
+      expect(error).toBeInstanceOf(SolicitudCotizacionMidError);
+    }
+  });
+
+  it("conserva SolicitudId parcial de 206 solo como clave para reconciliar", () => {
+    let error: SolicitudCotizacionMidError | undefined;
+    service.crear({} as SolicitudCotizacionCreacion).subscribe({
+      error: (e: SolicitudCotizacionMidError) => (error = e),
+    });
+
+    http.expectOne(`${baseUrl}/solicitud`).flush({
+      Success: false,
+      Status: "206",
+      Message: "Creación parcial",
+      Data: { SolicitudId: 10 },
+    });
+
+    expect(error?.status).toBe(206);
+    expect(error?.solicitudIdReconciliacion).toBe(10);
+  });
+
+  it("extrae una clave de reconciliación de un error HTTP 502", () => {
+    let error: SolicitudCotizacionMidError | undefined;
+    service.crear({} as SolicitudCotizacionCreacion).subscribe({
+      error: (e: SolicitudCotizacionMidError) => (error = e),
+    });
+
+    http.expectOne(`${baseUrl}/solicitud`).flush(
+      {
+        Success: false,
+        Status: "502",
+        Message: "Error del servicio",
+        Data: { SolicitudId: 10 },
+      },
+      { status: 502, statusText: "Bad Gateway" },
+    );
+
+    expect(error?.status).toBe(502);
+    expect(error?.solicitudIdReconciliacion).toBe(10);
+  });
+
+  it("traduce un error de red de creación sin inventar una clave", () => {
+    let error: SolicitudCotizacionMidError | undefined;
+    service.crear({} as SolicitudCotizacionCreacion).subscribe({
+      error: (e: SolicitudCotizacionMidError) => (error = e),
+    });
+
+    http.expectOne(`${baseUrl}/solicitud`).error(new ProgressEvent("error"));
+
+    expect(error?.status).toBe(0);
+    expect(error?.solicitudIdReconciliacion).toBeNull();
   });
 
   it("cancela una versión en Borrador con POST /solicitud/cancelar/:id", () => {

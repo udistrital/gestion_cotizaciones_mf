@@ -11,6 +11,8 @@ import {
   SolicitudCotizacionActualizacion,
   SolicitudCotizacionCancelacion,
   SolicitudCotizacionCreacion,
+  SolicitudCotizacionConsultaData,
+  SolicitudCotizacionConsultaItem,
   SolicitudCotizacionData,
   SolicitudCotizacionListadoData,
   SolicitudCotizacionListadoFiltros,
@@ -24,6 +26,7 @@ export class SolicitudCotizacionMidError extends Error {
     message: string,
     readonly status: number,
     readonly detalle = "",
+    readonly solicitudIdReconciliacion: number | null = null,
   ) {
     super(message);
     this.name = "SolicitudCotizacionMidError";
@@ -88,6 +91,51 @@ export class SolicitudCotizacionMidService {
         .put<unknown>(`${this.urlBase()}/solicitud/${id}`, payload)
         .pipe(map((respuesta) => this.interpretar(respuesta))),
     ).pipe(catchError((error: unknown) => throwError(() => this.traducir(error))));
+  }
+
+  /**
+   * Confirma por lectura que existe una única versión vigente y activa en
+   * estado Borrador. Si el número aún no se conoce, usa el ID maestro devuelto
+   * por el POST exclusivamente como filtro de reconciliación.
+   */
+  confirmarBorrador(
+    solicitudId: number,
+    numeroSolicitud?: string | null,
+  ): Observable<SolicitudCotizacionConsultaItem> {
+    return defer(() => {
+      const id = this.validarId(solicitudId, "SolicitudId");
+      const numero = numeroSolicitud?.trim();
+      let params = new HttpParams()
+        .set("limit", "2")
+        .set("offset", "0");
+      if (numero) {
+        if (!/^[A-Za-z0-9_-]{1,50}$/.test(numero)) {
+          throw new SolicitudCotizacionMidError(
+            "El MID devolvió un NumeroSolicitud inválido.",
+            0,
+          );
+        }
+        params = params.set("numero", numero);
+      } else {
+        params = params.set("solicitudId", String(id));
+      }
+      return this.http
+        .get<unknown>(`${this.urlBase()}/solicitud`, { params })
+        .pipe(
+          map((respuesta) =>
+            this.interpretarBorradorConfirmado(respuesta, id, numero),
+          ),
+        );
+    }).pipe(
+      catchError((error: unknown) =>
+        throwError(() =>
+          this.traducir(
+            error,
+            "No fue posible confirmar el borrador persistido.",
+          ),
+        ),
+      ),
+    );
   }
 
   /**
@@ -216,10 +264,14 @@ export class SolicitudCotizacionMidService {
   }
 
   private interpretar(respuesta: unknown): SolicitudCotizacionData {
+    const solicitudIdReconciliacion =
+      this.extraerSolicitudIdReconciliacion(respuesta);
     if (!respuesta || typeof respuesta !== "object" || Array.isArray(respuesta)) {
       throw new SolicitudCotizacionMidError(
         "El MID devolvió una respuesta que no corresponde al envelope documentado.",
         0,
+        "",
+        solicitudIdReconciliacion,
       );
     }
     const envelope = respuesta as RespuestaMidCotizaciones<SolicitudCotizacionData>;
@@ -231,30 +283,161 @@ export class SolicitudCotizacionMidService {
       throw new SolicitudCotizacionMidError(
         "La respuesta del MID no contiene Success, Status y Message válidos.",
         0,
+        "",
+        solicitudIdReconciliacion,
       );
     }
-    if (!envelope.Success || envelope.Status.startsWith("206")) {
+    const status = Number.parseInt(envelope.Status, 10);
+    if (
+      !envelope.Success ||
+      !Number.isInteger(status) ||
+      status < 200 ||
+      status >= 300 ||
+      status === 206
+    ) {
       throw new SolicitudCotizacionMidError(
         envelope.Message || "El MID no pudo registrar la solicitud.",
-        Number(envelope.Status) || 0,
+        Number.isInteger(status) ? status : 0,
         this.detalleAvisos(envelope),
+        solicitudIdReconciliacion,
       );
     }
     if (!envelope.Data || typeof envelope.Data !== "object") {
       throw new SolicitudCotizacionMidError(
         "La respuesta del MID no contiene los datos de la solicitud.",
         0,
+        "",
+        solicitudIdReconciliacion,
       );
     }
     const data = envelope.Data;
+    const id = this.idPositivo(data.Id);
+    const solicitudId = this.idPositivo(data.SolicitudId);
+    const versionId =
+      data.VersionId == null ? id : this.idPositivo(data.VersionId);
+    if (
+      id === null ||
+      solicitudId === null ||
+      versionId === null ||
+      versionId !== id
+    ) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene los identificadores completos de la solicitud.",
+        0,
+        "",
+        solicitudIdReconciliacion,
+      );
+    }
+    const solicitudAnidada =
+      data.Solicitud && typeof data.Solicitud === "object"
+        ? (data.Solicitud as Record<string, unknown>)
+        : null;
+    const numeroSolicitudDirecto =
+      typeof data.NumeroSolicitud === "string" && data.NumeroSolicitud.trim()
+        ? data.NumeroSolicitud
+        : undefined;
+    const numeroSolicitud =
+      numeroSolicitudDirecto ?? solicitudAnidada?.["NumeroSolicitud"];
     return {
-      Id: this.validarId(data.Id, "Id de la versión"),
-      SolicitudId: this.validarId(data.SolicitudId, "SolicitudId"),
-      VersionId:
-        typeof data.VersionId === "number" ? data.VersionId : data.Id,
+      Id: id,
+      SolicitudId: solicitudId,
+      VersionId: versionId,
       EstadoId:
         typeof data.EstadoId === "number" ? data.EstadoId : 0,
       Estado: typeof data.Estado === "string" ? data.Estado : "",
+      NumeroSolicitud:
+        typeof numeroSolicitud === "string" && numeroSolicitud.trim()
+          ? numeroSolicitud.trim()
+          : null,
+    };
+  }
+
+  private interpretarBorradorConfirmado(
+    respuesta: unknown,
+    solicitudIdEsperada: number,
+    numeroEsperado: string | undefined,
+  ): SolicitudCotizacionConsultaItem {
+    if (!respuesta || typeof respuesta !== "object" || Array.isArray(respuesta)) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una respuesta que no corresponde al envelope documentado.",
+        0,
+      );
+    }
+    const envelope = respuesta as RespuestaMidCotizaciones<unknown>;
+    if (
+      typeof envelope.Success !== "boolean" ||
+      typeof envelope.Status !== "string" ||
+      typeof envelope.Message !== "string"
+    ) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene Success, Status y Message válidos.",
+        0,
+      );
+    }
+    const status = Number.parseInt(envelope.Status, 10);
+    if (
+      !envelope.Success ||
+      !Number.isInteger(status) ||
+      status < 200 ||
+      status >= 300 ||
+      status === 206
+    ) {
+      throw new SolicitudCotizacionMidError(
+        envelope.Message || "El MID no pudo confirmar el borrador.",
+        Number.isInteger(status) ? status : 0,
+        this.detalleAvisos(envelope),
+      );
+    }
+    const data = envelope.Data;
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene los datos de la consulta.",
+        0,
+      );
+    }
+    const listado = data as Partial<SolicitudCotizacionConsultaData>;
+    const total = this.validarEnteroNoNegativo(listado.Total, "Total");
+    if (
+      total !== 1 ||
+      !Array.isArray(listado.Solicitudes) ||
+      listado.Solicitudes.length !== 1
+    ) {
+      throw new SolicitudCotizacionMidError(
+        "No se pudo confirmar un único borrador vigente para la solicitud.",
+        0,
+      );
+    }
+    const fila = listado.Solicitudes[0];
+    if (!fila || typeof fila !== "object" || Array.isArray(fila)) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una fila inválida al confirmar el borrador.",
+        0,
+      );
+    }
+    const item = fila as Partial<SolicitudCotizacionConsultaItem>;
+    const idSolicitud = this.idPositivo(item.SolicitudId);
+    const versionId = this.idPositivo(item.VersionId);
+    const numero =
+      typeof item.NumeroSolicitud === "string"
+        ? item.NumeroSolicitud.trim()
+        : "";
+    if (
+      idSolicitud !== solicitudIdEsperada ||
+      versionId === null ||
+      !numero ||
+      (numeroEsperado !== undefined && numero !== numeroEsperado) ||
+      item.EstadoCodigo !== "BORRADOR_COT"
+    ) {
+      throw new SolicitudCotizacionMidError(
+        "El registro leído no coincide con el borrador esperado o no está en estado BORRADOR_COT.",
+        0,
+      );
+    }
+    return {
+      SolicitudId: idSolicitud,
+      VersionId: versionId,
+      NumeroSolicitud: numero,
+      EstadoCodigo: "BORRADOR_COT",
     };
   }
 
@@ -414,6 +597,7 @@ export class SolicitudCotizacionMidService {
             envelope.Message,
             error.status,
             typeof envelope.Status === "string" ? envelope.Status : "",
+            this.extraerSolicitudIdReconciliacion(cuerpo),
           );
         }
       }
@@ -421,9 +605,16 @@ export class SolicitudCotizacionMidService {
         return new SolicitudCotizacionMidError(
           "No fue posible conectar con el servicio de cotizaciones. Verifique la red e intente nuevamente.",
           0,
+          "",
+          this.extraerSolicitudIdReconciliacion(error.error),
         );
       }
-      return new SolicitudCotizacionMidError(mensajePorDefecto, error.status);
+      return new SolicitudCotizacionMidError(
+        mensajePorDefecto,
+        error.status,
+        "",
+        this.extraerSolicitudIdReconciliacion(error.error),
+      );
     }
     return new SolicitudCotizacionMidError(mensajePorDefecto, 0);
   }
@@ -474,5 +665,29 @@ export class SolicitudCotizacionMidService {
       );
     }
     return valor;
+  }
+
+  private idPositivo(valor: unknown): number | null {
+    return typeof valor === "number" &&
+      Number.isSafeInteger(valor) &&
+      valor > 0
+      ? valor
+      : null;
+  }
+
+  private extraerSolicitudIdReconciliacion(
+    respuesta: unknown,
+  ): number | null {
+    if (!respuesta || typeof respuesta !== "object" || Array.isArray(respuesta)) {
+      return null;
+    }
+    const envelope = respuesta as { Data?: unknown };
+    const data = envelope.Data;
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      return null;
+    }
+    return this.idPositivo(
+      (data as Record<string, unknown>)["SolicitudId"],
+    );
   }
 }

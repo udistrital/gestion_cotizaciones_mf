@@ -88,7 +88,7 @@ export class SubsanacionProveedorComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly formatos = FORMATOS_SOPORTE_OFERTA;
-  readonly tamanoMaxMb = 10;
+  readonly tamanoMaxMb = 5;
 
   readonly vista = signal<EstadoVista>("cargando");
   readonly detalle = signal<DetalleInvitacionProveedor | null>(null);
@@ -209,6 +209,7 @@ export class SubsanacionProveedorComponent implements OnInit {
     }
 
     this.detalle.set(resolucion.detalle);
+    this.notificarErrorRequisitos(resolucion.detalle);
     if (
       !this.permisos.puedeVerSubsanacionProveedor(
         resolucion.detalle.solicitud,
@@ -246,6 +247,7 @@ export class SubsanacionProveedorComponent implements OnInit {
           return;
         }
         this.detalle.set(recuperado);
+        this.notificarErrorRequisitos(recuperado);
         this.prepararBorrador(
           recuperado.solicitud.id,
           recuperado.proveedor.id,
@@ -260,6 +262,18 @@ export class SubsanacionProveedorComponent implements OnInit {
         );
         this.vista.set("error");
       });
+  }
+
+  private notificarErrorRequisitos(
+    detalle: DetalleInvitacionProveedor,
+  ): void {
+    const mensaje = detalle.solicitud.errorDocumentosRequeridos;
+    if (mensaje) {
+      void this.alerta.showNotification(
+        "Requisitos documentales no disponibles",
+        mensaje,
+      );
+    }
   }
 
   volver(): void {

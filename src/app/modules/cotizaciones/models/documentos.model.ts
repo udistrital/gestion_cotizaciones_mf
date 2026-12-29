@@ -9,43 +9,44 @@
  * de archivos vigentes para los anexos de solicitud.
  */
 
-import { formatoTamano } from "./items.model";
+import { formatoTamano } from './items.model';
+import { normalizarMimeDocumental } from '../../../shared/utils/mime-documental';
 
 /* ── Anexos de la solicitud (sección 1) ───────────────────────────────────── */
 
 /** Tamaño máximo admitido por archivo, alineado con el patrón de Proveedores. */
 export const TAMANO_MAX_MB = 5;
+/** Equivale localmente a 5 MiB (5 * 1024 * 1024 bytes); */
 export const TAMANO_MAX_BYTES = 5 * 1024 * 1024;
 export const TAMANO_MIN_BASE64_GESTOR = 1_000;
 
 /** Extensiones permitidas para los anexos de la solicitud. */
 export const FORMATOS_PERMITIDOS: readonly string[] = [
-  "xlsx",
-  "html",
-  "png",
-  "jpg",
-  "pdf",
+  'xlsx',
+  'html',
+  'png',
+  'jpg',
+  'pdf',
 ];
 
 /** Texto legible de los formatos admitidos. */
-export const ETIQUETA_FORMATOS = "XLSX, HTML, PNG, JPG, PDF";
-export const NOMBRE_ORIGINAL_NO_DISPONIBLE =
-  "Nombre original no disponible";
+export const ETIQUETA_FORMATOS = 'XLSX, HTML, PNG, JPG, PDF';
+export const NOMBRE_ORIGINAL_NO_DISPONIBLE = 'Nombre original no disponible';
 
 /** Presenta nombres desconocidos sin sustituirlos por identificadores técnicos. */
 export function nombreArchivoVisible(
   nombre: string | null | undefined,
 ): string {
-  return typeof nombre === "string" && nombre.trim() !== ""
+  return typeof nombre === 'string' && nombre.trim() !== ''
     ? nombre
     : NOMBRE_ORIGINAL_NO_DISPONIBLE;
 }
 
 /** Estado de un anexo dentro de la lista del proceso. */
-export type EstadoAnexo = "cargado" | "subiendo" | "error";
+export type EstadoAnexo = 'cargado' | 'subiendo' | 'error';
 
 /** Variante del error de validación, carga o disponibilidad de la solicitud. */
-export type ErrorAnexo = "formato" | "tamano" | "carga" | "solicitud";
+export type ErrorAnexo = 'formato' | 'tamano' | 'carga' | 'solicitud';
 
 /** Anexo vinculado al proceso de cotización. */
 export interface AnexoSolicitud {
@@ -85,7 +86,7 @@ export interface AnexoSolicitud {
 /* ── Matriz de documentos del oferente (sección 2) ────────────────────────── */
 
 /** Clasificación de un documento exigido al oferente. */
-export type ClasificacionDocumento = "obligatorio" | "complementario";
+export type ClasificacionDocumento = 'obligatorio' | 'complementario';
 
 /** Documento que debe presentar el oferente al cotizar. */
 export interface DocumentoOferente {
@@ -106,6 +107,12 @@ export interface DocumentoOferente {
   readonly documentoId?: number;
   /** Tipo documental del requisito guardado (`TipoDocumentoId` del MID). */
   readonly tipoDocumentoId?: number;
+  /** Solicitud raíz de CRUD a la que pertenece el requisito persistido. */
+  readonly solicitudCotizacionId?: number;
+  /** Valor persistido que determina la clasificación funcional. */
+  readonly obligatorio?: boolean;
+  /** Estado persistido del requisito. */
+  readonly activo?: boolean;
   /** Norma que respalda un requisito fijo ("RF-021: Requisito de Oferta"). */
   readonly norma?: string;
   /**
@@ -128,21 +135,21 @@ export interface DocumentoOferente {
 
 /** Estado de un documento dentro de la oferta radicada. */
 export type EstadoDocumentoOferta =
-  "cargado" | "subsanado" | "pendiente" | "no-subsanado";
+  'cargado' | 'subsanado' | 'pendiente' | 'no-subsanado';
 
 /** Etiqueta visible del estado de un documento de la oferta. */
 export function etiquetaEstadoDocumentoOferta(
   estado: EstadoDocumentoOferta,
 ): string {
   switch (estado) {
-    case "cargado":
-      return "Cargado";
-    case "subsanado":
-      return "Subsanado";
-    case "pendiente":
-      return "Pendiente";
-    case "no-subsanado":
-      return "No subsanado";
+    case 'cargado':
+      return 'Cargado';
+    case 'subsanado':
+      return 'Subsanado';
+    case 'pendiente':
+      return 'Pendiente';
+    case 'no-subsanado':
+      return 'No subsanado';
   }
 }
 
@@ -175,6 +182,67 @@ export interface DocumentoOfertaRadicado {
   readonly formatoValido: boolean;
 }
 
+/** Documento persistido devuelto por el MID para una cotización del proveedor. */
+export interface DocumentoOfertaPersistido {
+  readonly DocumentoCotizacionId: number;
+  readonly DocumentoId: number;
+  readonly DocumentoRequeridoId: number;
+  readonly TipoDocumentoCodigo: 'DOC_REQ' | 'DOC_COMP';
+  readonly Nombre: string;
+  readonly MimeType: string;
+  readonly FechaCreacion: string;
+}
+
+/** Contenido de un documento recuperado por su asociación con la cotización. */
+export interface ArchivoOfertaPersistido {
+  readonly Nombre: string;
+  readonly MimeType: string;
+  readonly File: string;
+}
+
+/**
+ * Contrato preparado para POST de documentos de oferta.
+ *
+ * SolicitudId, ProveedorId y CotizacionId pertenecen a la ruta; X-Operacion-Id
+ * es una correlación y no una clave de idempotencia.
+ */
+export interface DocumentoOfertaCargaMidRequest {
+  readonly DocumentoRequeridoId: number;
+  readonly Nombre: string;
+  readonly MimeType: string;
+  readonly File: string;
+}
+
+/** Data de error para una escritura distribuida que requiere reconciliación. */
+export type DocumentoOfertaResultadoParcial =
+  | {
+      readonly ResultadoParcial: true;
+      readonly Etapa: 'carga_gestor';
+      readonly EstadoGestor: 'desconocida' | 'fallida';
+      readonly EstadoReferencia: 'no_creada';
+      readonly EstadoAsociacion: 'no_creada';
+      readonly DocumentoId?: never;
+      readonly DocumentoCotizacionId?: never;
+    }
+  | {
+      readonly ResultadoParcial: true;
+      readonly Etapa: 'referencia_cotizaciones';
+      readonly EstadoGestor: 'confirmada';
+      readonly EstadoReferencia: 'desconocida' | 'fallida';
+      readonly EstadoAsociacion: 'no_creada';
+      readonly DocumentoId?: never;
+      readonly DocumentoCotizacionId?: never;
+    }
+  | {
+      readonly ResultadoParcial: true;
+      readonly Etapa: 'asociacion_cotizacion';
+      readonly EstadoGestor: 'confirmada';
+      readonly EstadoReferencia: 'confirmada';
+      readonly EstadoAsociacion: 'desconocida' | 'fallida';
+      readonly DocumentoId: number;
+      readonly DocumentoCotizacionId?: never;
+    };
+
 /** Resumen de la matriz del oferente (cabecera de la tarjeta 2). */
 export interface ResumenDocumentosOferente {
   readonly total: number;
@@ -190,7 +258,7 @@ export function resumirDocumentosOferente(
   let complementarios = 0;
 
   for (const documento of documentos) {
-    if (documento.clasificacion === "obligatorio") {
+    if (documento.clasificacion === 'obligatorio') {
       obligatorios += 1;
     } else {
       complementarios += 1;
@@ -208,22 +276,22 @@ export function resumirDocumentosOferente(
 
 /** Extensión en minúsculas de un nombre de archivo ("pdf"). */
 export function extensionDe(nombre: string): string {
-  return nombre.split(".").pop()?.toLowerCase() ?? "";
+  return nombre.split('.').pop()?.toLowerCase() ?? '';
 }
 
 /** Icono Material según el formato del archivo. */
 export function iconoPorFormato(nombre: string): string {
   switch (extensionDe(nombre)) {
-    case "pdf":
-      return "picture_as_pdf";
-    case "doc":
-    case "docx":
-      return "description";
-    case "xls":
-    case "xlsx":
-      return "table_view";
+    case 'pdf':
+      return 'picture_as_pdf';
+    case 'doc':
+    case 'docx':
+      return 'description';
+    case 'xls':
+    case 'xlsx':
+      return 'table_view';
     default:
-      return "insert_drive_file";
+      return 'insert_drive_file';
   }
 }
 
@@ -248,27 +316,34 @@ export function validarArchivo(archivo: File): ResultadoValidacionArchivo {
   const extension = extensionDe(archivo.name);
   if (!FORMATOS_PERMITIDOS.includes(extension)) {
     return {
-      error: "formato",
+      error: 'formato',
       detalle: `Formato no permitido; se admiten ${ETIQUETA_FORMATOS}.`,
+    };
+  }
+
+  if (!normalizarMimeDocumental(archivo.name, archivo.type)) {
+    return {
+      error: 'formato',
+      detalle: 'El tipo MIME del archivo no corresponde a su extensión.',
     };
   }
 
   if (archivo.size > TAMANO_MAX_BYTES) {
     return {
-      error: "tamano",
+      error: 'tamano',
       detalle: `El archivo supera el tamaño máximo permitido de ${TAMANO_MAX_MB} MiB por documento (archivo actual: ${formatoTamano(archivo.size)}).`,
     };
   }
 
   if (Math.ceil(archivo.size / 3) * 4 < TAMANO_MIN_BASE64_GESTOR) {
     return {
-      error: "tamano",
+      error: 'tamano',
       detalle:
-        "El Gestor Documental no acepta archivos cuyo contenido Base64 tenga menos de 1.000 caracteres.",
+        'El Gestor Documental no acepta archivos cuyo contenido Base64 tenga menos de 1.000 caracteres.',
     };
   }
 
-  return { error: null, detalle: "" };
+  return { error: null, detalle: '' };
 }
 
 /** Peso total de los anexos vinculados en formato legible ("5.0 MB cargados"). */
@@ -277,10 +352,10 @@ export function formatoPesoTotal(anexos: readonly AnexoSolicitud[]): string {
   // (formato inválido o exceso de tamaño) no forma parte del proceso.
   const total = anexos.reduce(
     (acumulado, anexo) =>
-      anexo.estado === "error" ? acumulado : acumulado + anexo.pesoBytes,
+      anexo.estado === 'error' ? acumulado : acumulado + anexo.pesoBytes,
     0,
   );
-  return total > 0 ? `${formatoTamano(total)} cargados` : "0 B cargados";
+  return total > 0 ? `${formatoTamano(total)} cargados` : '0 B cargados';
 }
 
 /* ── Consulta de un documento al gestor documental ─────────────────────────── */
@@ -305,48 +380,48 @@ export interface DocumentoResuelto {
 /** Matriz inicial de documentos del oferente (semilla del mockup). */
 export const DOCUMENTOS_OFERENTE_SEMILLA: readonly DocumentoOferente[] = [
   {
-    id: "doc-cotizacion-propia",
-    nombre: "Cotización propia del oferente",
-    clasificacion: "obligatorio",
+    id: 'doc-cotizacion-propia',
+    nombre: 'Cotización propia del oferente',
+    clasificacion: 'obligatorio',
     instruccion:
-      "Desglose económico formal firmado por el representante legal o persona natural con vigencia no menor a 30 días calendario.",
+      'Desglose económico formal firmado por el representante legal o persona natural con vigencia no menor a 30 días calendario.',
     fijo: true,
-    icono: "receipt_long",
-    norma: "RF-021: Requisito de Oferta",
+    icono: 'receipt_long',
+    norma: 'RF-021: Requisito de Oferta',
     // La cotización formal es el soporte principal: no se subsana en S-12.
     subsanable: false,
     afectaPuntaje: false,
   },
   {
-    id: "doc-rut",
-    nombre: "RUT actualizado (Vigencia 2026)",
-    clasificacion: "obligatorio",
+    id: 'doc-rut',
+    nombre: 'RUT actualizado (Vigencia 2026)',
+    clasificacion: 'obligatorio',
     instruccion:
-      "Registro Único Tributario con actividad económica coincidente con el código CIIU del requerimiento.",
+      'Registro Único Tributario con actividad económica coincidente con el código CIIU del requerimiento.',
     fijo: false,
-    icono: "badge",
+    icono: 'badge',
     subsanable: true,
     afectaPuntaje: false,
   },
   {
-    id: "doc-certificacion-bancaria",
-    nombre: "Certificación bancaria (no mayor a 30 días)",
-    clasificacion: "obligatorio",
+    id: 'doc-certificacion-bancaria',
+    nombre: 'Certificación bancaria (no mayor a 30 días)',
+    clasificacion: 'obligatorio',
     instruccion:
-      "Certificación de cuenta activa para abono y dispersión de recursos institucionales.",
+      'Certificación de cuenta activa para abono y dispersión de recursos institucionales.',
     fijo: false,
-    icono: "account_balance",
+    icono: 'account_balance',
     subsanable: true,
     afectaPuntaje: false,
   },
   {
-    id: "doc-catalogo-tecnico",
-    nombre: "Catálogo técnico o brochures de los bienes ofrecidos",
-    clasificacion: "complementario",
+    id: 'doc-catalogo-tecnico',
+    nombre: 'Catálogo técnico o brochures de los bienes ofrecidos',
+    clasificacion: 'complementario',
     instruccion:
-      "Ficha técnica extendida de fábrica para validación de especificaciones por el comité evaluador de la UD.",
+      'Ficha técnica extendida de fábrica para validación de especificaciones por el comité evaluador de la UD.',
     fijo: false,
-    icono: "menu_book",
+    icono: 'menu_book',
     subsanable: true,
     afectaPuntaje: true,
   },
@@ -356,5 +431,5 @@ export const DOCUMENTOS_OFERENTE_SEMILLA: readonly DocumentoOferente[] = [
 export function etiquetaClasificacion(
   clasificacion: ClasificacionDocumento,
 ): string {
-  return clasificacion === "obligatorio" ? "Obligatorio" : "Complementario";
+  return clasificacion === 'obligatorio' ? 'Obligatorio' : 'Complementario';
 }

@@ -51,6 +51,16 @@ import { RespuestaProveedorService } from "../../../services/respuesta-proveedor
 import { SolicitudesService } from "../../../services/solicitudes.service";
 import { ResultadoResolverDetalleProveedor } from "../detalle-solicitud/detalle-proveedor.resolver";
 import {
+  DocumentosOfertaProveedorMidService,
+  ErrorCargaDocumentoOferta,
+  ErrorRechazoFuncionalDocumentoOferta,
+} from "../../../services/documentos-oferta-proveedor-mid.service";
+import {
+  TAMANO_MIN_BASE64_GESTOR,
+  validarArchivo,
+} from "../../../models/documentos.model";
+import { normalizarMimeDocumental } from "src/app/shared/utils/mime-documental";
+import {
   DialogoDescartarComponent,
   DialogoDescartarDatos,
   ResultadoDescartar,
@@ -69,6 +79,13 @@ import {
   DialogoEnvioExitosoDatos,
 } from "../../../components/dialogo-envio-exitoso/dialogo-envio-exitoso.component";
 
+class ErrorValidacionLocalDocumentoOferta extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ErrorValidacionLocalDocumentoOferta";
+  }
+}
+
 type EstadoVista =
   | "cargando"
   | "listo"
@@ -79,6 +96,8 @@ type EstadoVista =
 
 const PASO_INICIAL = 1;
 const PASO_FINAL = 4;
+
+class ErrorRequisitoOfertaNoCargable extends Error {}
 
 function maximoTextoEnriquecido(maximo: number) {
   return (control: AbstractControl): ValidationErrors | null => {
@@ -103,6 +122,7 @@ export class ResponderSolicitudComponent implements OnInit {
   private readonly permisos = inject(PermisosSolicitudService);
   private readonly auth = inject(ImplicitAutenticationService);
   private readonly servicio = inject(RespuestaProveedorService);
+  private readonly documentosOferta = inject(DocumentosOfertaProveedorMidService);
   private readonly solicitudes = inject(SolicitudesService);
   private readonly cambios = inject(CambiosActualizacionService);
   private readonly borradores = inject(BorradorRespuestaService);
@@ -111,6 +131,7 @@ export class ResponderSolicitudComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private suscripcionAutoguardadoInstalada = false;
   private avisoPresupuestoAbierto = false;
+  private readonly archivosConCargaParcial = new Set<string>();
 
   /** Modo de la pantalla: respuesta inicial (P-04) o actualización (P-05). */
   readonly modo: ModoRespuestaProveedor =
@@ -129,6 +150,7 @@ export class ResponderSolicitudComponent implements OnInit {
   readonly guardando = signal(false);
   readonly confirmandoEnvio = signal(false);
   readonly error = signal("");
+  readonly reintentoDocumentalBloqueado = signal(false);
   readonly mensajeGuardado = signal("Los cambios se guardan automáticamente en este equipo.");
   readonly documentoIdentidad = signal("");
   readonly proveedor = signal<ProveedorPublicoProveedor | null>(null);
@@ -149,6 +171,7 @@ export class ResponderSolicitudComponent implements OnInit {
   porPaginaRevision = 5;
   readonly opcionesPorPagina = [5, 10, 25];
   readonly formatos = FORMATOS_SOPORTE_OFERTA;
+  readonly longitudBase64Minima = TAMANO_MIN_BASE64_GESTOR;
 
   get esActualizacion(): boolean {
     return this.modo === "actualizar";
@@ -1340,8 +1363,21 @@ export class ResponderSolicitudComponent implements OnInit {
     this.error.set("");
     try {
       const respuesta = this.construirRespuesta("enviada");
+      const archivosBloqueados = respuesta.archivos
+        .filter((archivo) => archivo.archivo)
+        .filter((archivo) =>
+          this.archivosConCargaParcial.has(this.claveArchivo(archivo)),
+        );
+      if (archivosBloqueados.length > 0) {
+        this.reintentoDocumentalBloqueado.set(true);
+        throw new Error(
+          "La carga documental anterior no quedó confirmada por completo. Retire o sustituya los archivos afectados y verifique el estado antes de volver a enviar.",
+        );
+      }
+      this.reintentoDocumentalBloqueado.set(false);
       if (this.esActualizacion) {
         const resultado = await firstValueFrom(this.servicio.actualizar(respuesta));
+        await this.cargarDocumentosSiPersistida(respuesta);
         const solicitud = this.detalle()?.solicitud;
         const proveedorId = this.documentoIdentidad();
         if (solicitud && proveedorId) {
@@ -1362,6 +1398,7 @@ export class ResponderSolicitudComponent implements OnInit {
         this.vista.set("exito");
       } else {
         const enviada = await firstValueFrom(this.servicio.enviar(respuesta));
+        await this.cargarDocumentosSiPersistida(respuesta);
         const solicitud = this.detalle()?.solicitud;
         const proveedorId = this.documentoIdentidad();
         if (solicitud && proveedorId) {
@@ -1427,6 +1464,334 @@ export class ResponderSolicitudComponent implements OnInit {
         })
         .afterClosed(),
     );
+  }
+
+  private async cargarDocumentosReales(
+    respuesta: RespuestaProveedor,
+    cotizacionId: number,
+  ): Promise<void> {
+    const detalle = this.detalle();
+    if (!detalle) {
+      throw new ErrorValidacionLocalDocumentoOferta(
+        "No se encontró el contexto de la oferta.",
+      );
+    }
+    const solicitudId = detalle.solicitud.solicitudCotizacionId ?? 0;
+    const proveedorId = Number(detalle.proveedor.id);
+    if (!Number.isInteger(solicitudId) || solicitudId <= 0 ||
+        !Number.isInteger(proveedorId) || proveedorId <= 0) {
+      throw new ErrorValidacionLocalDocumentoOferta(
+        "Los identificadores reales de la oferta no son válidos.",
+      );
+    }
+
+    const pendientes: DocumentoRespuestaProveedor[] = [];
+    const preparados: {
+      readonly archivo: File;
+      readonly requisitoId: string;
+      readonly documentoRequeridoId: number;
+      readonly mimeType: string;
+    }[] = [];
+    for (const archivoOferta of respuesta.archivos) {
+      const archivo = archivoOferta.archivo;
+      if (!archivo) {
+        continue;
+      }
+      const requisito = detalle.solicitud.documentos?.requeridos.find(
+        (item) => item.id === archivoOferta.requisitoId,
+      );
+      if (!requisito?.documentoId) {
+        pendientes.push(archivoOferta);
+        continue;
+      }
+      const validacion = validarArchivo(archivo);
+      if (validacion.error) {
+        throw new ErrorValidacionLocalDocumentoOferta(
+          `No se pudo cargar ${archivo.name}: ${validacion.detalle}`,
+        );
+      }
+      const mimeType = normalizarMimeDocumental(
+        archivo.name,
+        archivo.type,
+      );
+      if (!mimeType) {
+        throw new ErrorValidacionLocalDocumentoOferta(
+          `No se pudo determinar un tipo MIME compatible para ${archivo.name}.`,
+        );
+      }
+      preparados.push({
+        archivo,
+        requisitoId: archivoOferta.requisitoId,
+        documentoRequeridoId: requisito.documentoId,
+        mimeType,
+      });
+    }
+
+    const cargados: string[] = [];
+    for (let indice = 0; indice < preparados.length; indice += 1) {
+      const { archivo, documentoRequeridoId, mimeType } = preparados[indice];
+      let contenido: string;
+      try {
+        contenido = await this.aBase64(archivo);
+      } catch (error: unknown) {
+        const confirmadosPrevios = preparados.slice(0, indice);
+        for (const intento of confirmadosPrevios) {
+          this.archivosConCargaParcial.add(
+            this.claveArchivo({
+              archivo: intento.archivo,
+              requisitoId: intento.requisitoId,
+            }),
+          );
+        }
+        if (confirmadosPrevios.length > 0) {
+          this.reintentoDocumentalBloqueado.set(true);
+        }
+        const resumenCargados =
+          cargados.length > 0
+            ? `Confirmados: ${cargados.join(", ")}. `
+            : "";
+        const detalleError = error instanceof Error ? ` ${error.message}` : "";
+        throw new ErrorValidacionLocalDocumentoOferta(
+          `${resumenCargados}${archivo.name}: No se pudo leer el archivo antes de cargarlo.${detalleError}`,
+        );
+      }
+
+      try {
+        await firstValueFrom(
+          this.documentosOferta.cargar(
+            solicitudId,
+            proveedorId,
+            cotizacionId,
+            {
+              DocumentoRequeridoId: documentoRequeridoId,
+              Nombre: archivo.name,
+              MimeType: mimeType,
+              File: contenido,
+            },
+          ),
+        );
+        cargados.push(archivo.name);
+      } catch (error: unknown) {
+        const confirmadosPrevios = preparados.slice(0, indice);
+        for (const intento of confirmadosPrevios) {
+          this.archivosConCargaParcial.add(
+            this.claveArchivo({
+              archivo: intento.archivo,
+              requisitoId: intento.requisitoId,
+            }),
+          );
+        }
+        const errorCarga =
+          error instanceof ErrorCargaDocumentoOferta
+            ? error
+            : error instanceof ErrorRechazoFuncionalDocumentoOferta
+              ? null
+              : new ErrorCargaDocumentoOferta(
+                  error instanceof Error
+                    ? error.message
+                    : "No se pudo determinar el resultado de la carga.",
+                  true,
+                );
+        const bloquearArchivoActual =
+          errorCarga !== null && !errorCarga.permiteReintento;
+        if (bloquearArchivoActual) {
+          this.archivosConCargaParcial.add(
+            this.claveArchivo({
+              archivo,
+              requisitoId: preparados[indice].requisitoId,
+            }),
+          );
+        }
+        if (confirmadosPrevios.length > 0 || bloquearArchivoActual) {
+          this.reintentoDocumentalBloqueado.set(true);
+        }
+        const noIntentados = preparados
+          .slice(indice + 1)
+          .map((item) => item.archivo.name);
+        const resumenCargados =
+          cargados.length > 0
+            ? `Confirmados: ${cargados.join(", ")}. `
+            : "No hay documentos cuya asociación esté confirmada. ";
+        const resumenPendientes =
+          pendientes.length > 0
+            ? `Pendientes sin requisito documental: ${pendientes
+                .map((item) => item.archivo?.name)
+                .filter((nombre): nombre is string => !!nombre)
+                .join(", ")}. `
+            : "";
+        const resumenNoIntentados = noIntentados.length > 0
+          ? `No se intentaron: ${noIntentados.join(", ")}.`
+          : "";
+        const mensaje =
+          `${resumenCargados}${resumenPendientes}${archivo.name}: ${
+            error instanceof Error
+              ? error.message
+              : "No se pudo determinar el resultado de la carga."
+          } ${resumenNoIntentados}`;
+        if (error instanceof ErrorRechazoFuncionalDocumentoOferta) {
+          throw new ErrorRechazoFuncionalDocumentoOferta(
+            mensaje,
+            error.status,
+          );
+        }
+        if (errorCarga) {
+          throw new ErrorCargaDocumentoOferta(
+            mensaje,
+            errorCarga.resultadoIncierto,
+            errorCarga.detalle,
+            errorCarga.status,
+          );
+        }
+        throw new Error(mensaje);
+      }
+    }
+
+    if (pendientes.length > 0) {
+      for (const pendiente of pendientes) {
+        this.archivosConCargaParcial.add(this.claveArchivo(pendiente));
+      }
+      for (const intento of preparados) {
+        this.archivosConCargaParcial.add(
+          this.claveArchivo({
+            archivo: intento.archivo,
+            requisitoId: intento.requisitoId,
+          }),
+        );
+      }
+      this.reintentoDocumentalBloqueado.set(true);
+      const resumenCargados =
+        cargados.length > 0
+          ? `Documentos confirmados: ${cargados.join(", ")}. `
+          : "No se cargaron documentos. ";
+      throw new ErrorRequisitoOfertaNoCargable(
+        `${resumenCargados}Pendientes y no enviados porque no tienen una asociación documental válida: ${pendientes
+          .map((item) => item.archivo?.name)
+          .filter((nombre): nombre is string => !!nombre)
+          .join(", ")}.`,
+      );
+    }
+  }
+
+  private async cargarDocumentosSiPersistida(
+    respuesta: RespuestaProveedor,
+  ): Promise<void> {
+    if (!respuesta.archivos.some((archivo) => archivo.archivo)) {
+      return;
+    }
+    const detalle = this.detalle();
+    const errorRequisitos = detalle?.solicitud.errorDocumentosRequeridos;
+    if (errorRequisitos) {
+      await this.alerta.showNotification(
+        "Documentos pendientes",
+        `${errorRequisitos} No se inició la carga documental.`,
+      );
+      return;
+    }
+    let cotizacionId: number;
+    try {
+      const solicitudId =
+        detalle?.solicitud.solicitudCotizacionId ?? 0;
+      const proveedorId = detalle ? Number(detalle.proveedor.id) : 0;
+      if (!Number.isInteger(solicitudId) || solicitudId <= 0 ||
+          !Number.isInteger(proveedorId) || proveedorId <= 0) {
+        throw new Error("Los identificadores de la oferta no son válidos.");
+      }
+      cotizacionId = await firstValueFrom(
+        this.documentosOferta.obtenerCotizacionId(solicitudId, proveedorId),
+      );
+    } catch (error: unknown) {
+      const mensaje = error instanceof Error
+        ? error.message
+        : "No se pudo determinar el estado de la cotización.";
+      await this.alerta.showNotification(
+        "Documentos pendientes",
+        `No se confirmó una cotización persistida para asociar los archivos y no se inició su carga. ${mensaje} No vuelva a enviar la respuesta solo para reintentar la carga documental.`,
+      );
+      return;
+    }
+    try {
+      await this.cargarDocumentosReales(respuesta, cotizacionId);
+    } catch (error: unknown) {
+      const mensaje = error instanceof Error
+        ? error.message
+        : "No se pudo confirmar la carga documental.";
+      if (error instanceof ErrorRequisitoOfertaNoCargable) {
+        await this.alerta.showNotification(
+          "Documentos pendientes",
+          mensaje,
+        );
+        return;
+      }
+      if (error instanceof ErrorRechazoFuncionalDocumentoOferta) {
+        await this.alerta.showNotification(
+          "Carga documental rechazada",
+          mensaje,
+        );
+        return;
+      }
+      if (error instanceof ErrorValidacionLocalDocumentoOferta) {
+        await this.alerta.showNotification(
+          "Validación local fallida",
+          `${mensaje} No se inició la carga externa para este archivo.`,
+        );
+        return;
+      }
+      if (error instanceof ErrorCargaDocumentoOferta) {
+        if (error.resultadoIncierto) {
+          await this.alerta.showNotification(
+            "Carga documental no confirmada",
+            `${mensaje} Verifique el estado antes de volver a intentar la carga.`,
+          );
+          return;
+        }
+        if (error.permiteReintento) {
+          await this.alerta.showNotification(
+            "Archivo rechazado por Gestor",
+            `${mensaje} Puede corregir o seleccionar el archivo y volver a intentarlo manualmente.`,
+          );
+          return;
+        }
+        await this.alerta.showNotification(
+          "Carga documental incompleta",
+          mensaje,
+        );
+        return;
+      }
+      await this.alerta.showNotification(
+        "Carga documental no confirmada",
+        `${mensaje} No vuelva a enviar los mismos archivos hasta verificar su estado.`,
+      );
+    }
+  }
+
+  private notificarErrorRequisitos(
+    detalle: DetalleInvitacionProveedor,
+  ): void {
+    const mensaje = detalle.solicitud.errorDocumentosRequeridos;
+    if (mensaje) {
+      void this.alerta.showNotification(
+        "Requisitos documentales no disponibles",
+        mensaje,
+      );
+    }
+  }
+
+  private claveArchivo(
+    archivo: Pick<DocumentoRespuestaProveedor, "archivo" | "requisitoId">,
+  ): string {
+    const file = archivo.archivo;
+    return file
+      ? `${archivo.requisitoId}:${file.name}:${file.size}:${file.lastModified}`
+      : "";
+  }
+
+  private async aBase64(archivo: File): Promise<string> {
+    const bytes = new Uint8Array(await archivo.arrayBuffer());
+    let binario = "";
+    for (let i = 0; i < bytes.length; i += 1) {
+      binario += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binario);
   }
 
   private construirRespuesta(
@@ -1504,6 +1869,7 @@ export class ResponderSolicitudComponent implements OnInit {
           return;
         }
         this.detalle.set(detalle);
+        this.notificarErrorRequisitos(detalle);
         this.solicitud.set(detalle.solicitud);
         this.proveedor.set(detalle.proveedor);
         if (this.esActualizacion) {

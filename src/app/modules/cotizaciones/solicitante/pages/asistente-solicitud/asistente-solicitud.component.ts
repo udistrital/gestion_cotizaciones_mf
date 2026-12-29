@@ -35,6 +35,7 @@ import {
   ContextoPaso1Mid,
   DatosPaso2Mid,
   SolicitudCotizacionData,
+  SolicitudCotizacionConsultaItem,
 } from "../../../models/solicitud-cotizacion-mid.model";
 import { textoPlanoDesdeHtml } from "src/app/shared/utils/texto-plano";
 import { BorradorSolicitudService } from "../../../services/borrador-solicitud.service";
@@ -193,6 +194,9 @@ export class AsistenteSolicitudComponent implements OnInit {
   /** Identificadores del borrador materializado en el MID. */
   readonly versionId = signal<number | null>(null);
   readonly solicitudId = signal<number | null>(null);
+  readonly borradorVerificado = signal(false);
+  private readonly creacionResultadoDesconocido = signal(false);
+  private readonly solicitudIdReconciliacion = signal<number | null>(null);
 
   /**
    * true cuando la solicitud ya quedó radicada. Se deriva del formulario para
@@ -415,6 +419,7 @@ export class AsistenteSolicitudComponent implements OnInit {
     if (contexto.solicitud.origenMid && contexto.solicitud.mid) {
       this.versionId.set(contexto.solicitud.mid.versionId);
       this.solicitudId.set(contexto.solicitud.mid.solicitudId);
+      this.borradorVerificado.set(true);
     }
 
     this.asistenteForm.patchValue({
@@ -693,7 +698,27 @@ export class AsistenteSolicitudComponent implements OnInit {
           ),
         ),
       );
-      this.aplicarRespuestaMid(data);
+      if (this.esEdicion) {
+        this.aplicarRespuestaMid(data);
+      } else {
+        const solicitudId = this.solicitudId();
+        if (solicitudId === null || data.SolicitudId !== solicitudId) {
+          throw new SolicitudCotizacionMidError(
+            "La actualización no corresponde al borrador verificado.",
+            0,
+          );
+        }
+        const confirmado = await firstValueFrom(
+          this.mid.confirmarBorrador(solicitudId, data.NumeroSolicitud),
+        );
+        if (confirmado.VersionId !== data.Id) {
+          throw new SolicitudCotizacionMidError(
+            "La versión persistida no coincide con la respuesta de actualización.",
+            0,
+          );
+        }
+        this.aplicarBorradorVerificado(confirmado);
+      }
       this.marcarSincronizado();
       if (mostrarAlerta) {
         void this.alerta.showAlert(
@@ -1577,23 +1602,88 @@ export class AsistenteSolicitudComponent implements OnInit {
     }
     this.registrando.set(true);
     try {
+      if (this.creacionResultadoDesconocido()) {
+        return await this.reconciliarCreacionPendiente();
+      }
       const contexto = await this.contextoPaso1();
       if (!contexto) {
         return false;
       }
       const version = this.versionId();
-      const data =
-        version === null
-          ? await firstValueFrom(
-              this.mid.crear(construirCreacionPaso1(contexto)),
-            )
-          : await firstValueFrom(
-              this.mid.actualizar(
-                version,
-                construirActualizacionPaso1(contexto),
-              ),
+      if (version === null) {
+        let data: SolicitudCotizacionData;
+        try {
+          data = await firstValueFrom(
+            this.mid.crear(construirCreacionPaso1(contexto)),
+          );
+        } catch (error) {
+          if (
+            error instanceof SolicitudCotizacionMidError &&
+            error.status === 400
+          ) {
+            throw error;
+          }
+          this.creacionResultadoDesconocido.set(true);
+          this.solicitudIdReconciliacion.set(
+            error instanceof SolicitudCotizacionMidError
+              ? error.solicitudIdReconciliacion
+              : null,
+          );
+          if (this.solicitudIdReconciliacion() !== null) {
+            return await this.reconciliarCreacionPendiente();
+          }
+          this.mostrarCreacionPendiente(error);
+          return false;
+        }
+        this.creacionResultadoDesconocido.set(true);
+        this.solicitudIdReconciliacion.set(data.SolicitudId);
+        try {
+          const confirmado = await firstValueFrom(
+            this.mid.confirmarBorrador(data.SolicitudId, data.NumeroSolicitud),
+          );
+          if (
+            confirmado.VersionId !== data.Id ||
+            confirmado.SolicitudId !== data.SolicitudId
+          ) {
+            throw new SolicitudCotizacionMidError(
+              "La lectura no coincide con los identificadores devueltos al crear el borrador.",
+              0,
             );
-      this.aplicarRespuestaMid(data);
+          }
+          this.aplicarBorradorVerificado(confirmado);
+        } catch (error) {
+          this.mostrarCreacionPendiente(error);
+          return false;
+        }
+      } else {
+        const solicitudId = this.solicitudId();
+        if (solicitudId === null || !this.borradorVerificado()) {
+          this.bloquearPasoDocumentos();
+          return false;
+        }
+        const data = await firstValueFrom(
+          this.mid.actualizar(
+            version,
+            construirActualizacionPaso1(contexto),
+          ),
+        );
+        if (data.SolicitudId !== solicitudId) {
+          throw new SolicitudCotizacionMidError(
+            "La actualización no corresponde al borrador verificado.",
+            0,
+          );
+        }
+        const confirmado = await firstValueFrom(
+          this.mid.confirmarBorrador(solicitudId, data.NumeroSolicitud),
+        );
+        if (confirmado.VersionId !== data.Id) {
+          throw new SolicitudCotizacionMidError(
+            "La versión persistida no coincide con la respuesta de actualización.",
+            0,
+          );
+        }
+        this.aplicarBorradorVerificado(confirmado);
+      }
       this.marcarSincronizado();
       return true;
     } catch (error) {
@@ -1611,6 +1701,9 @@ export class AsistenteSolicitudComponent implements OnInit {
     }
     this.registrando.set(true);
     try {
+      if (this.creacionResultadoDesconocido()) {
+        return await this.reconciliarCreacionPendiente();
+      }
       const contexto = await this.contextoPaso1();
       if (!contexto) {
         return false;
@@ -1624,18 +1717,80 @@ export class AsistenteSolicitudComponent implements OnInit {
         return false;
       }
       const version = this.versionId();
-      const data =
-        version === null
-          ? await firstValueFrom(
-              this.mid.crear(construirCreacionConPaso2(contexto, datos)),
-            )
-          : await firstValueFrom(
-              this.mid.actualizar(
-                version,
-                construirActualizacionPaso2(contexto, datos),
-              ),
+      if (version === null) {
+        let data: SolicitudCotizacionData;
+        try {
+          data = await firstValueFrom(
+            this.mid.crear(construirCreacionConPaso2(contexto, datos)),
+          );
+        } catch (error) {
+          if (
+            error instanceof SolicitudCotizacionMidError &&
+            error.status === 400
+          ) {
+            throw error;
+          }
+          this.creacionResultadoDesconocido.set(true);
+          this.solicitudIdReconciliacion.set(
+            error instanceof SolicitudCotizacionMidError
+              ? error.solicitudIdReconciliacion
+              : null,
+          );
+          if (this.solicitudIdReconciliacion() !== null) {
+            return await this.reconciliarCreacionPendiente();
+          }
+          this.mostrarCreacionPendiente(error);
+          return false;
+        }
+        this.creacionResultadoDesconocido.set(true);
+        this.solicitudIdReconciliacion.set(data.SolicitudId);
+        try {
+          const confirmado = await firstValueFrom(
+            this.mid.confirmarBorrador(data.SolicitudId, data.NumeroSolicitud),
+          );
+          if (
+            confirmado.VersionId !== data.Id ||
+            confirmado.SolicitudId !== data.SolicitudId
+          ) {
+            throw new SolicitudCotizacionMidError(
+              "La lectura no coincide con los identificadores devueltos al crear el borrador.",
+              0,
             );
-      this.aplicarRespuestaMid(data);
+          }
+          this.aplicarBorradorVerificado(confirmado);
+        } catch (error) {
+          this.mostrarCreacionPendiente(error);
+          return false;
+        }
+      } else {
+        const solicitudId = this.solicitudId();
+        if (solicitudId === null || !this.borradorVerificado()) {
+          this.bloquearPasoDocumentos();
+          return false;
+        }
+        const data = await firstValueFrom(
+          this.mid.actualizar(
+            version,
+            construirActualizacionPaso2(contexto, datos),
+          ),
+        );
+        if (data.SolicitudId !== solicitudId) {
+          throw new SolicitudCotizacionMidError(
+            "La actualización no corresponde al borrador verificado.",
+            0,
+          );
+        }
+        const confirmado = await firstValueFrom(
+          this.mid.confirmarBorrador(solicitudId, data.NumeroSolicitud),
+        );
+        if (confirmado.VersionId !== data.Id) {
+          throw new SolicitudCotizacionMidError(
+            "La versión persistida no coincide con la respuesta de actualización.",
+            0,
+          );
+        }
+        this.aplicarBorradorVerificado(confirmado);
+      }
       this.marcarSincronizado();
       return true;
     } catch (error) {
@@ -1726,6 +1881,57 @@ export class AsistenteSolicitudComponent implements OnInit {
   private aplicarRespuestaMid(data: SolicitudCotizacionData): void {
     this.versionId.set(data.Id);
     this.solicitudId.set(data.SolicitudId);
+  }
+
+  private aplicarBorradorVerificado(
+    data: SolicitudCotizacionConsultaItem,
+  ): void {
+    this.versionId.set(data.VersionId);
+    this.solicitudId.set(data.SolicitudId);
+    this.borradorVerificado.set(true);
+    this.creacionResultadoDesconocido.set(false);
+    this.solicitudIdReconciliacion.set(null);
+  }
+
+  private async reconciliarCreacionPendiente(): Promise<boolean> {
+    const solicitudId = this.solicitudIdReconciliacion();
+    if (solicitudId === null) {
+      this.mostrarCreacionPendiente(null);
+      return false;
+    }
+    try {
+      const confirmado = await firstValueFrom(
+        this.mid.confirmarBorrador(solicitudId),
+      );
+      this.aplicarBorradorVerificado(confirmado);
+      this.marcarSincronizado();
+      return true;
+    } catch (error) {
+      this.mostrarCreacionPendiente(error);
+      return false;
+    }
+  }
+
+  private mostrarCreacionPendiente(error: unknown): void {
+    const detalle =
+      error instanceof Error
+        ? error.message
+        : "No fue posible confirmar el resultado de la creación.";
+    const instruccion =
+      this.solicitudIdReconciliacion() === null
+        ? "No hay una clave segura para consultar el registro. No se volverá a enviar el POST para evitar duplicados; contacte al soporte antes de intentar crear otra solicitud."
+        : "No se volverá a enviar el POST para evitar duplicados. Puede volver a intentar la verificación de lectura.";
+    const mensaje = `${detalle} ${instruccion}`;
+    this.estadoMensaje.set("Borrador pendiente de verificación");
+    this.estadoDetalle.set(mensaje);
+    void this.alerta.showAlert("No se pudo confirmar el borrador", mensaje);
+  }
+
+  private bloquearPasoDocumentos(): void {
+    void this.alerta.showAlert(
+      "Borrador no verificado",
+      "La carga documental está bloqueada hasta confirmar que existe un único borrador persistido en estado BORRADOR_COT.",
+    );
   }
 
   private marcarSincronizado(): void {
@@ -1877,11 +2083,12 @@ export class AsistenteSolicitudComponent implements OnInit {
       return;
     }
     if (this.versionId() === null) {
+      const estabaPendiente = this.creacionResultadoDesconocido();
       const ok = await this.sincronizarPaso1();
       if (ok) {
         void this.alerta.showAlert(
-          "Borrador guardado",
-          "La solicitud quedó registrada en estado Borrador en el sistema.",
+          estabaPendiente ? "Borrador recuperado" : "Borrador guardado",
+          "La solicitud quedó verificada en estado Borrador en el sistema.",
         );
       }
       return;

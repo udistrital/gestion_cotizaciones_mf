@@ -15,6 +15,7 @@ import type {
 } from "src/app/shared/components/linea-tiempo/linea-tiempo.component";
 import type {
   DocumentoOfertaRadicado,
+  DocumentoOfertaPersistido,
   DocumentoOferente,
   EstadoDocumentoOferta,
 } from "./documentos.model";
@@ -22,6 +23,7 @@ import {
   etiquetaClasificacion,
   etiquetaFormato,
   iconoPorFormato,
+  NOMBRE_ORIGINAL_NO_DISPONIBLE,
 } from "./documentos.model";
 import type { DetalleInvitacionProveedor } from "./invitacion-proveedor.model";
 import type { ItemSolicitud } from "./items.model";
@@ -151,6 +153,45 @@ export function construirMiCotizacion(
     excedePresupuesto:
       presupuesto !== null && presupuesto > 0 && totales.total > presupuesto,
   };
+}
+
+/** Proyecta documentos consultados al MID sin depender de la respuesta en memoria. */
+export function documentosDesdePersistidos(
+  requeridos: readonly DocumentoOferente[],
+  persistidos: readonly DocumentoOfertaPersistido[],
+): readonly DocumentoOfertaRadicado[] {
+  return persistidos.map((documento) => {
+    const requisito = requeridos.find(
+      (item) => item.documentoId === documento.DocumentoRequeridoId,
+    );
+    if (!requisito) {
+      throw new Error(
+        `El documento persistido ${documento.DocumentoCotizacionId} no corresponde a un requisito de la solicitud.`,
+      );
+    }
+
+    const nombreArchivo =
+      documento.Nombre.trim() || NOMBRE_ORIGINAL_NO_DISPONIBLE;
+    return {
+      id: String(documento.DocumentoCotizacionId),
+      requisitoId: requisito.id,
+      nombre: requisito.nombre,
+      nombreArchivo,
+      clasificacion: requisito.clasificacion,
+      etiquetaClasificacion: etiquetaClasificacion(requisito.clasificacion),
+      formato: etiquetaFormato(nombreArchivo) || "—",
+      icono: iconoPorFormato(nombreArchivo),
+      estado: "cargado",
+      fechaRadicacion: documento.FechaCreacion
+        ? formatoFechaHoraOferente(documento.FechaCreacion)
+        : "Fecha no informada",
+      pesoBytes: 0,
+      peso: "Tamaño no informado",
+      descripcion: requisito.instruccion,
+      principal: false,
+      formatoValido: esFormatoSoporteOferta(nombreArchivo),
+    };
+  });
 }
 
 /**

@@ -10,10 +10,10 @@ import type { ItemSolicitud } from "./items.model";
  */
 export const FORMATOS_SOPORTE_OFERTA = [
   "pdf",
-  "xls",
   "xlsx",
-  "doc",
-  "docx",
+  "html",
+  "png",
+  "jpg",
 ] as const;
 
 /** true cuando el archivo usa un formato admitido por RN-41. */
