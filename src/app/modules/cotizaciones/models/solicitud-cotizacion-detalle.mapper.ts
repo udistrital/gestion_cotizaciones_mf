@@ -227,6 +227,7 @@ function mapearProveedores(
     segmentacion: {
       actividades: actividades.map((actividad) => ({
         id: String(actividad.Id),
+        parametroId: actividad.ActividadEconomicaId,
         codigo: texto(actividad.Codigo, String(actividad.ActividadEconomicaId)),
         descripcion: texto(actividad.Nombre),
         clase: SIN_DATO_MID,
