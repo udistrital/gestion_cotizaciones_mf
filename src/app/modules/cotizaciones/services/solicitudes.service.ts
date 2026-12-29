@@ -4802,7 +4802,11 @@ function solicitudProveedorVigente(
   };
 }
 
-function proyectarSolicitudProveedor(
+/**
+ * Proyección de lectura de la solicitud para el proveedor: solo los campos
+ * autorizados. La usan el detalle simulado y el que se arma desde el MID.
+ */
+export function proyectarSolicitudProveedor(
   solicitud: SolicitudDetalle,
 ): SolicitudDetalleProveedor {
   return {
