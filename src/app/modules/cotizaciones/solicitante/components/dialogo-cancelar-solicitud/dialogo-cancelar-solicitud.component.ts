@@ -18,6 +18,8 @@ import {
   SolicitudCotizacionMidError,
   SolicitudCotizacionMidService,
 } from "../../../services/solicitud-cotizacion-mid.service";
+import { EstadoSolicitudMidService } from "../../../services/estado-solicitud-mid.service";
+import { fechaHoraConstancia } from "../../../services/solicitudes-mid.service";
 import { SolicitudesService } from "../../../services/solicitudes.service";
 
 export type OrigenDialogoCancelacion = "listado" | "detalle";
@@ -43,6 +45,7 @@ function esIdVersionMid(id: string): boolean {
 export class DialogoCancelarSolicitudComponent implements OnInit {
   private readonly servicio = inject(SolicitudesService);
   private readonly mid = inject(SolicitudCotizacionMidService);
+  private readonly estadoMid = inject(EstadoSolicitudMidService);
   private readonly usuario = inject(UserService);
   private readonly permisos = inject(PermisosSolicitudService);
   private readonly destroyRef = inject(DestroyRef);
@@ -171,9 +174,12 @@ export class DialogoCancelarSolicitudComponent implements OnInit {
       this.error.set("La solicitud no existe o ya no está disponible.");
       return;
     }
-    this.vista.set(
-      this.permisos.puede("cancelar", solicitud) ? "listo" : "bloqueada",
-    );
+    // El MID cambia el estado de la versión vigente: desde una histórica se
+    // cancelaría una versión distinta de la que se muestra.
+    const cancelable =
+      solicitud.registroActual !== false &&
+      this.permisos.puede("cancelar", solicitud);
+    this.vista.set(cancelable ? "listo" : "bloqueada");
   }
 
   alCambiarAceptacion(evento: MatCheckboxChange): void {
@@ -197,7 +203,7 @@ export class DialogoCancelarSolicitudComponent implements OnInit {
     this.enviando.set(true);
     this.dialogRef.disableClose = true;
     if (this.usaMid) {
-      this.confirmarCancellationMid();
+      this.confirmarCancelacionMid();
       return;
     }
     this.servicio
@@ -224,58 +230,54 @@ export class DialogoCancelarSolicitudComponent implements OnInit {
       });
   }
 
-  /** Cancela la versión real en el MID y compone la constancia de éxito. */
-  private confirmarCancellationMid(): void {
-    const versionId = Number(this.datos.solicitudId);
-    const justificacion = textoPlanoDesdeHtml(
-      this.formulario.controls.justificacion.value,
-    ).trim();
-    from(this.usuario.getPersonaId())
-      .pipe(
-        switchMap((usuarioId) =>
-          this.mid.cancelar(versionId, {
-            UsuarioModificacionId: usuarioId,
-            Justificacion: justificacion,
-          }),
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
+  /**
+   * Cancela la solicitud real con la acción CANCELAR del cambio de estado y
+   * compone la constancia con lo que registró el MID. Se envía el estado que
+   * el usuario ve: si en la base ya es otro, el MID responde 409.
+   */
+  private confirmarCancelacionMid(): void {
+    const actual = this.solicitud();
+    if (!actual?.mid?.estadoId) {
+      this.error.set("La solicitud no existe o ya no está disponible.");
+      this.enviando.set(false);
+      this.dialogRef.disableClose = false;
+      return;
+    }
+    this.estadoMid
+      .cambiarEstado(actual.mid.solicitudId, {
+        Accion: "CANCELAR",
+        EstadoActualId: actual.mid.estadoId,
+        Justificacion: textoPlanoDesdeHtml(
+          this.formulario.controls.justificacion.value,
+        ).trim(),
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (respuestaMid) => {
-          const actual = this.solicitud();
-          if (actual) {
-            const codigo =
-              respuestaMid.Estado?.trim().toUpperCase() || "CANCELADA_COT";
-            const estado = estadoSolicitudDesdeCodigoMid(codigo);
-            const fecha = new Date().toLocaleString("es-CO", {
-              day: "2-digit",
-              month: "2-digit",
-              year: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-            });
-            this.solicitud.set({
-              ...actual,
-              estado,
-              estadoCatalogo: {
-                codigo,
-                etiqueta:
-                  estado === "cancelada" ? "Cancelada" : codigo,
-              },
-              cancelacion: {
-                estadoAnterior: actual.estado,
-                justificacion,
-                fecha,
-                usuario: "sesion",
-                autor: "Usuario autenticado",
-                rol: "Solicitante (JD u OG)",
-                destinatariosNotificados:
-                  actual.estado === "borrador"
-                    ? 0
-                    : actual.contadores.proveedores,
-              },
-            });
-          }
+        next: (cambio) => {
+          const codigo = cambio.EstadoNuevo.Codigo.trim().toUpperCase();
+          const estado = estadoSolicitudDesdeCodigoMid(codigo);
+          this.solicitud.set({
+            ...actual,
+            estado,
+            estadoCatalogo: {
+              codigo,
+              etiqueta: estado === "cancelada" ? "Cancelada" : codigo,
+            },
+            mid: actual.mid && {
+              ...actual.mid,
+              estadoId: cambio.EstadoNuevo.Id,
+            },
+            cancelacion: {
+              estadoAnterior: actual.estado,
+              justificacion: cambio.Justificacion,
+              fecha: fechaHoraConstancia(cambio.Fecha),
+              usuario: String(cambio.ResponsableTerceroId),
+              autor: "Usuario autenticado",
+              rol: "Solicitante (JD u OG)",
+              // Solo se cancela en borrador: aún no hay proveedores notificados.
+              destinatariosNotificados: 0,
+            },
+          });
           this.enviando.set(false);
           this.dialogRef.disableClose = true;
           this.vista.set("exito");

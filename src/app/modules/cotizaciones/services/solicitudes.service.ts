@@ -1738,6 +1738,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
     dependencia: "Centro de Investigaciones (CIDC)",
     tipoCotizacion: "BIEN",
     estado: "adjudicada",
+    fechaLimiteObservaciones: fechaLimiteRelativa(5),
   },
   {
     id: "SOL-2026-0084",
@@ -1829,7 +1830,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0143",
     solicitudId: "SOL-2026-0143",
-    estado: "enviada",
+    estado: "en-evaluacion",
     fechaRadicacion: "2026-10-30T09:12:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -1852,7 +1853,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
       },
     ],
   },
-  { id: "INV-0142", solicitudId: "SOL-2026-0142", estado: "borrador" },
+  { id: "INV-0142", solicitudId: "SOL-2026-0142", estado: "aplicando" },
   {
     id: "INV-0139",
     solicitudId: "SOL-2026-0139",
@@ -1893,7 +1894,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0138",
     solicitudId: "SOL-2026-0138",
-    estado: "enviada",
+    estado: "ajuste-confirmado",
     fechaRadicacion: "2026-10-29T15:42:00-05:00",
     respuestaVigente: {
       version: "v2.0",
@@ -1976,7 +1977,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0136",
     solicitudId: "SOL-2026-0136",
-    estado: "enviada",
+    estado: "ajuste-confirmado",
     fechaRadicacion: "2026-11-04T10:05:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2002,7 +2003,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0135",
     solicitudId: "SOL-2026-0135",
-    estado: "enviada",
+    estado: "oferta-enviada",
     fechaRadicacion: "2026-10-25T14:35:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2028,7 +2029,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0128",
     solicitudId: "SOL-2026-0128",
-    estado: "enviada",
+    estado: "oferta-enviada",
     fechaRadicacion: "2026-10-25T15:10:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2054,7 +2055,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0115",
     solicitudId: "SOL-2026-0115",
-    estado: "excluida",
+    estado: "no-adjudicada",
     fechaRadicacion: "2026-10-15T08:30:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2080,7 +2081,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0098",
     solicitudId: "SOL-2026-0098",
-    estado: "aceptada",
+    estado: "adjudicada",
     fechaRadicacion: "2026-10-18T09:00:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2106,7 +2107,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0084",
     solicitudId: "SOL-2026-0084",
-    estado: "rechazada",
+    estado: "no-adjudicada-confirmada",
     fechaRadicacion: "2026-09-10T11:00:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2133,7 +2134,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0064",
     solicitudId: "SOL-2026-0064",
-    estado: "declinada",
+    estado: "no-adjudicada-confirmada",
     fechaRadicacion: "2026-10-19T13:15:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2159,7 +2160,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0160",
     solicitudId: "SOL-2026-0160",
-    estado: "enviada",
+    estado: "en-evaluacion",
     fechaRadicacion: "2026-10-12T10:00:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2187,7 +2188,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
     solicitudId: "SOL-2026-0161",
     // El proveedor del portal no fue el seleccionado: S-11 registró la
     // decisión sobre otro oferente.
-    estado: "rechazada",
+    estado: "no-adjudicada",
     fechaRadicacion: "2026-10-12T10:20:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2213,7 +2214,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0162",
     solicitudId: "SOL-2026-0162",
-    estado: "rechazada",
+    estado: "no-adjudicada",
     fechaRadicacion: "2026-09-12T09:40:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2239,7 +2240,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0163",
     solicitudId: "SOL-2026-0163",
-    estado: "aceptada",
+    estado: "adjudicada-confirmada",
     fechaRadicacion: "2026-10-14T13:09:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2265,7 +2266,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0164",
     solicitudId: "SOL-2026-0164",
-    estado: "rechazada",
+    estado: "no-adjudicada",
     fechaRadicacion: "2026-10-14T13:09:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2291,7 +2292,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0166",
     solicitudId: "SOL-2026-0166",
-    estado: "enviada",
+    estado: "en-evaluacion",
     fechaRadicacion: "2026-10-14T13:09:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2317,7 +2318,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0167",
     solicitudId: "SOL-2026-0167",
-    estado: "enviada",
+    estado: "oferta-enviada",
     fechaRadicacion: "2026-10-14T13:09:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2343,7 +2344,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0165",
     solicitudId: "SOL-2026-0165",
-    estado: "enviada",
+    estado: "en-evaluacion",
     fechaRadicacion: "2026-10-14T13:09:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2369,7 +2370,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0168",
     solicitudId: "SOL-2026-0168",
-    estado: "enviada",
+    estado: "oferta-enviada",
     fechaRadicacion: "2026-10-14T13:09:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -2395,7 +2396,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
   {
     id: "INV-0169",
     solicitudId: "SOL-2026-0169",
-    estado: "enviada",
+    estado: "oferta-enviada",
     fechaRadicacion: "2026-10-14T13:09:00-05:00",
     respuestaVigente: {
       version: "v1.0",
@@ -5858,7 +5859,7 @@ export class SolicitudesServiceMock extends SolicitudesService {
       : invitacion.versionesRespuesta;
     this.invitacionesActualizadas.set(solicitudId, {
       ...invitacion,
-      estado: "enviada",
+      estado: "oferta-enviada",
       fechaRadicacion,
       respuestaVigente: respuesta ?? invitacion.respuestaVigente,
       versionesRespuesta: versiones,
@@ -5885,7 +5886,7 @@ export class SolicitudesServiceMock extends SolicitudesService {
     ];
     this.invitacionesActualizadas.set(solicitudId, {
       ...invitacion,
-      estado: "enviada",
+      estado: "ajuste-confirmado",
       fechaRadicacion: respuesta.fecha,
       respuestaVigente: respuesta,
       versionesRespuesta: versiones,
@@ -5895,7 +5896,7 @@ export class SolicitudesServiceMock extends SolicitudesService {
   /**
    * Registra el envío a validación de una oferta (S-11).
    *
-   * Es el único punto que cambia el estado a `en-aprobacion` y guarda la
+   * Es el único punto que cambia el estado a `en-revision-ordenador` y guarda la
    * decisión. La validación final la registrarán las vistas exclusivas del
    * Ordenador del Gasto; aquí solo se deja preparada la estructura.
    */
@@ -6256,7 +6257,7 @@ export class SolicitudesServiceMock extends SolicitudesService {
     if (invitacionBase) {
       this.invitacionesActualizadas.set(id, {
         ...invitacionBase,
-        estado: datos.resultado === "aprobada" ? "aceptada" : "rechazada",
+        estado: datos.resultado === "aprobada" ? "adjudicada" : "no-adjudicada",
       });
     }
 

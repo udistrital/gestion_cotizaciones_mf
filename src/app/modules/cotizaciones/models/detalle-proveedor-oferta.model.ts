@@ -127,6 +127,11 @@ export interface DetalleProveedorOferta {
   readonly versionVigente: string;
   readonly fechaLimiteOferta: string | null;
   readonly fechaLimiteOfertaIso: string | null;
+  /**
+   * Ítems de la solicitud tal como llegan con la oferta. Cuando faltan se usan
+   * los de la solicitud cargada en la pantalla.
+   */
+  readonly itemsSolicitud?: readonly ItemSolicitud[];
 }
 
 /* ── Fila de la tabla de ítems ────────────────────────────────────────────── */

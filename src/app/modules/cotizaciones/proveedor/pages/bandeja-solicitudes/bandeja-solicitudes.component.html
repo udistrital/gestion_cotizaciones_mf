@@ -142,7 +142,7 @@
               @for (fila of invitaciones; track fila.invitacion.id) {
                 <tr>
                   <td class="bandeja__td bandeja__td--numero">
-                    {{ fila.solicitud.id }}
+                    {{ fila.solicitud.numeroSolicitud || fila.solicitud.id }}
                   </td>
                   <td class="bandeja__td bandeja__td--muted">
                     {{ fila.solicitud.vigencia }}
@@ -172,16 +172,9 @@
                     <span class="bandeja__tipo">{{ etiquetaTipo(fila) }}</span>
                   </td>
                   <td class="bandeja__td">
-                    @let estadoActualizacion = permisos.estadoActualizacion(
-                      fila.invitacion,
-                      fila.solicitud
-                    );
                     <chip-estado
-                      [estado]="
-                        estadoActualizacion === 'sin-modificacion'
-                          ? fila.invitacion.estado
-                          : estadoActualizacion
-                      "
+                      [estado]="fila.invitacion.estado"
+                      [etiqueta]="etiquetaEstadoInvitacion(fila)"
                     />
                     @if (permisos.puedeVerResultado(fila.solicitud)) {
                       <span class="bandeja__resultado">
@@ -191,9 +184,6 @@
                     }
                     @if (subsanacionDe(fila); as subsanacion) {
                       <span class="bandeja__subsanacion">
-                        <chip-estado
-                          [estado]="subsanacion.estadoPeriodo"
-                        ></chip-estado>
                         <span class="bandeja__subsanacion-texto">
                           {{ etiquetaSubsanacion(subsanacion) }}
                           @if (subsanacion.total > 0) {
@@ -214,7 +204,8 @@
                         "
                         [matMenuTriggerFor]="menuAcciones"
                         [attr.aria-label]="
-                          'Acciones de la solicitud ' + fila.solicitud.id
+                          'Acciones de la solicitud ' +
+                          (fila.solicitud.numeroSolicitud || fila.solicitud.id)
                         "
                         (menuOpened)="abrirMenuAcciones(fila.invitacion.id)"
                         (menuClosed)="cerrarMenuAcciones()"
