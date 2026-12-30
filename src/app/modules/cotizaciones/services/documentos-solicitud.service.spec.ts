@@ -83,6 +83,28 @@ describe("DocumentosSolicitudService routes", () => {
     );
   });
 
+  it("rejects an unsafe catalog ID before using it in a document request", () => {
+    catalogos.obtenerCatalogoParametro.mockReturnValue(
+      of([
+        {
+          id: Number.MAX_SAFE_INTEGER + 1,
+          nombre: "DOCUMENTACIÓN INFORMATIVA",
+          codigo: "DOC_INFOR",
+        },
+      ]),
+    );
+    let error: Error | undefined;
+
+    service
+      .resolverTipoDocumentoId("DOC_INFOR")
+      .subscribe({ error: (value: Error) => (error = value) });
+
+    http.expectNone(() => true);
+    expect(error?.message).toBe(
+      "El identificador del tipo DOC_INFOR no es válido.",
+    );
+  });
+
   it("sends the resolved catalog ID on upload without changing the body contract", fakeAsync(() => {
     const operacionId = "e72a6e9a-b951-4e51-95bd-68e47f30f308";
     const archivo = new File(["contenido"], "anexo.pdf", {

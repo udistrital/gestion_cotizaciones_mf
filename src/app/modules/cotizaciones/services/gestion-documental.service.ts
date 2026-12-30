@@ -200,7 +200,7 @@ export class GestionDocumentalService {
   }
 
   private validarId(id: number, entidad: string): void {
-    if (!Number.isInteger(id) || id <= 0) {
+    if (!Number.isSafeInteger(id) || id <= 0) {
       throw new Error(`El identificador de ${entidad} no es válido.`);
     }
   }

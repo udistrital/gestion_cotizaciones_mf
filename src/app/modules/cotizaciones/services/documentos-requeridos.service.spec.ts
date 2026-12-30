@@ -164,7 +164,7 @@ describe("DocumentosRequeridosService", () => {
   });
 
   describe("validación de identificadores", () => {
-    it.each([0, -1, 1.5, Number.NaN])(
+    it.each([0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1])(
       "rechaza el idSolicitud %p sin llamar al MID",
       (id) => {
         let error: Error | undefined;
@@ -186,5 +186,39 @@ describe("DocumentosRequeridosService", () => {
         "El identificador del documento no es válido.",
       );
     });
+
+    it("rechaza un idDocumento inseguro sin llamar al MID", () => {
+      let error: Error | undefined;
+      service
+        .eliminar(12, Number.MAX_SAFE_INTEGER + 1)
+        .subscribe({ error: (e: Error) => (error = e) });
+
+      http.expectNone(() => true);
+      expect(error?.message).toBe(
+        "El identificador del documento no es válido.",
+      );
+    });
+
+    it.each(["crear", "actualizar"] as const)(
+      "rechaza TipoDocumentoId inseguro al %s sin llamar al MID",
+      (operacion) => {
+        let error: Error | undefined;
+        const documento = {
+          ...entrada,
+          TipoDocumentoId: Number.MAX_SAFE_INTEGER + 1,
+        };
+        const peticion =
+          operacion === "crear"
+            ? service.crear(12, documento)
+            : service.actualizar(12, 7, documento);
+
+        peticion.subscribe({ error: (e: Error) => (error = e) });
+
+        http.expectNone(() => true);
+        expect(error?.message).toBe(
+          "El identificador del tipo documental no es válido.",
+        );
+      },
+    );
   });
 });

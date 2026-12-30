@@ -42,7 +42,7 @@ export class DocumentosSolicitudService {
             );
           }
           const id = coincidencias[0].id;
-          if (!Number.isInteger(id) || id <= 0) {
+          if (!Number.isSafeInteger(id) || id <= 0) {
             throw new Error(`El identificador del tipo ${codigo} no es válido.`);
           }
           return id;

@@ -79,17 +79,20 @@ export class DocumentosRequeridosService {
     idSolicitud: number,
     documento: DocumentoRequeridoEntrada,
   ): Observable<DocumentoRequeridoRemoto> {
-    return this.url(idSolicitud).pipe(
-      switchMap((url) =>
-        this.http.post<RespuestaMid<DocumentoRequeridoRemoto>>(url, documento),
-      ),
-      map((respuesta) =>
-        this.documentoValido(
-          respuesta,
-          "No fue posible registrar el documento requerido.",
+    return defer(() => {
+      this.validarTipoDocumentoId(documento.TipoDocumentoId);
+      return this.url(idSolicitud).pipe(
+        switchMap((url) =>
+          this.http.post<RespuestaMid<DocumentoRequeridoRemoto>>(url, documento),
         ),
-      ),
-    );
+        map((respuesta) =>
+          this.documentoValido(
+            respuesta,
+            "No fue posible registrar el documento requerido.",
+          ),
+        ),
+      );
+    });
   }
 
   /** Actualiza un documento requerido de la solicitud. */
@@ -98,17 +101,20 @@ export class DocumentosRequeridosService {
     idDocumento: number,
     documento: DocumentoRequeridoEntrada,
   ): Observable<DocumentoRequeridoRemoto> {
-    return this.url(idSolicitud, idDocumento).pipe(
-      switchMap((url) =>
-        this.http.put<RespuestaMid<DocumentoRequeridoRemoto>>(url, documento),
-      ),
-      map((respuesta) =>
-        this.documentoValido(
-          respuesta,
-          "No fue posible actualizar el documento requerido.",
+    return defer(() => {
+      this.validarTipoDocumentoId(documento.TipoDocumentoId);
+      return this.url(idSolicitud, idDocumento).pipe(
+        switchMap((url) =>
+          this.http.put<RespuestaMid<DocumentoRequeridoRemoto>>(url, documento),
         ),
-      ),
-    );
+        map((respuesta) =>
+          this.documentoValido(
+            respuesta,
+            "No fue posible actualizar el documento requerido.",
+          ),
+        ),
+      );
+    });
   }
 
   /** Inactiva (borrado lógico) un documento requerido de la solicitud. */
@@ -137,6 +143,12 @@ export class DocumentosRequeridosService {
       throw new Error(respuesta.Message || mensajePorDefecto);
     }
     return respuesta.Data;
+  }
+
+  private validarTipoDocumentoId(id: number): void {
+    if (!esIdValido(id)) {
+      throw new Error("El identificador del tipo documental no es válido.");
+    }
   }
 
   /**
@@ -173,5 +185,5 @@ export class DocumentosRequeridosService {
 }
 
 function esIdValido(id: number): boolean {
-  return Number.isInteger(id) && id > 0;
+  return Number.isSafeInteger(id) && id > 0;
 }
