@@ -3,18 +3,25 @@ import {
   DestroyRef,
   Input,
   OnInit,
+  OnChanges,
+  SimpleChanges,
   computed,
   inject,
   signal,
 } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import {
+  catchError,
+  concatMap,
   distinctUntilChanged,
+  finalize,
+  from,
   map,
   of,
   startWith,
   switchMap,
   tap,
+  toArray,
 } from "rxjs";
 import {
   AbstractControl,
@@ -26,22 +33,23 @@ import { AlertService } from "src/app/shared/services/alert.service";
 import { formatoFechaCorta } from "../../../../models/datos-generales.model";
 import {
   ACTIVIDADES_CIIU,
-  AREAS_SNIES,
   ActividadCiiu,
   ActividadVinculada,
   CODIGOS_AREAS_SNIES,
   NBC_SIN_IDONEIDAD,
   NUCLEOS_SNIES,
   OpcionSnies,
-  ProveedorObjetivo,
   ResumenSolicitudProveedores,
-  buscarProveedores,
   etiquetaTipoNecesidad,
   exigeSnies,
   listarCodigos,
   perfilNbc,
 } from "../../../../models/proveedores.model";
 import { RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
+import {
+  ProveedorCoincidenteMid,
+  ProveedoresObjetivoMidService,
+} from "src/app/modules/cotizaciones/services/proveedores-objetivo-mid.service";
 
 /** Proveedores que despliega la muestra de la tarjeta 4 (mockup: 3). */
 const PROVEEDORES_EN_MUESTRA = 3;
@@ -91,7 +99,7 @@ export function criteriosProveedores(): ValidatorFn {
   standalone: false,
   host: { class: "formulario-material" },
 })
-export class PasoProveedoresComponent implements OnInit {
+export class PasoProveedoresComponent implements OnInit, OnChanges {
   catalogoCiiu: readonly ActividadCiiu[] = [];
 
   /** Opciones del selector CIIU (lista estable para `app-search-selection`). */
@@ -106,12 +114,31 @@ export class PasoProveedoresComponent implements OnInit {
   /** Resumen de solo lectura que alimenta la tarjeta 1. */
   @Input() resumen: ResumenSolicitudProveedores | null = null;
 
+  /** Identificador interno de la solicitud en el MID. */
+  @Input() solicitudId: number | null = null;
+
   private readonly destroyRef = inject(DestroyRef);
   private readonly alerta = inject(AlertService);
   private readonly catalogos = inject(RegistroPersonaJuridicaCatalogosService);
+  private readonly proveedoresMid = inject(ProveedoresObjetivoMidService);
+
+  /** Última solicitud cuya lista de actividades se consultó en el MID. */
+  private solicitudIdConsultada: number | null = null;
+
+  /** Solicitud que tiene una sincronización en curso. */
+  private solicitudSincronizandoId: number | null = null;
+
+  /** Indica que hubo cambios durante la sincronización y debe repetirse. */
+  private sincronizacionPendiente = false;
 
   /** Actividades económicas vinculadas (tabla de la tarjeta 2). */
   readonly actividades = signal<readonly ActividadVinculada[]>([]);
+
+  /** Indica si se está generando el archivo Excel de proveedores. */
+  readonly descargandoArchivo = signal(false);
+
+  /** Proveedores reales devueltos por el MID. */
+  readonly proveedoresReales = signal<readonly ProveedorCoincidenteMid[]>([]);
 
   /** Código CIIU elegido para vincular a la solicitud. */
   readonly actividadSeleccionada = signal("");
@@ -121,6 +148,31 @@ export class PasoProveedoresComponent implements OnInit {
 
   /** Dispara el recálculo cuando cambian los selectores del SNIES. */
   private readonly marcas = signal(0);
+
+  ngOnChanges(changes: SimpleChanges): void {
+    const cambioSolicitud = changes["solicitudId"];
+
+    if (!cambioSolicitud) {
+      return;
+    }
+
+    const solicitudAnterior = cambioSolicitud.previousValue as number | null;
+    const solicitudActual = cambioSolicitud.currentValue as number | null;
+
+    if (
+      solicitudAnterior !== null &&
+      solicitudAnterior !== undefined &&
+      solicitudAnterior !== solicitudActual
+    ) {
+      this.actividades.set([]);
+      this.sincronizarLista();
+      this.proveedoresReales.set([]);
+      this.mostrarProveedores.set(false);
+      this.solicitudIdConsultada = null;
+    }
+
+    this.cargarActividadesRemotasSiDisponibles();
+  }
 
   ngOnInit(): void {
     this.catalogos
@@ -137,6 +189,7 @@ export class PasoProveedoresComponent implements OnInit {
               (actividad) => actividad.codigo === opcion.codigo,
             );
             return {
+              parametroId: opcion.id,
               codigo: opcion.codigo,
               descripcion: opcion.descripcion || opcion.nombre,
               clase: existente?.clase ?? "CIIU",
@@ -152,6 +205,7 @@ export class PasoProveedoresComponent implements OnInit {
             codigo: actividad.codigo,
             etiqueta: `${actividad.codigo} - ${actividad.descripcion}`,
           }));
+          this.cargarActividadesRemotasSiDisponibles();
         },
         error: () => {
           this.alerta.showAlert(
@@ -224,6 +278,224 @@ export class PasoProveedoresComponent implements OnInit {
           this.marcas.update((cantidad) => cantidad + 1);
         });
     }
+  }
+
+  /**
+   * Consulta las actividades persistidas cuando ya están disponibles
+   * tanto el identificador de la solicitud como el catálogo CIIU.
+   */
+  private cargarActividadesRemotasSiDisponibles(): void {
+    const solicitudId = this.solicitudId;
+
+    if (!solicitudId || !Number.isSafeInteger(solicitudId) || solicitudId <= 0) {
+      this.solicitudIdConsultada = null;
+      return;
+    }
+
+    if (this.catalogoCiiu.length === 0) {
+      return;
+    }
+
+    // Una sola sincronización activa. Los cambios posteriores se procesan
+    // en una segunda pasada cuando termine la operación actual.
+    if (this.solicitudSincronizandoId !== null) {
+      this.sincronizacionPendiente = true;
+      return;
+    }
+
+    if (this.solicitudIdConsultada === solicitudId) {
+      return;
+    }
+
+    this.solicitudSincronizandoId = solicitudId;
+    this.sincronizacionPendiente = false;
+    this.solicitudIdConsultada = solicitudId;
+
+    this.proveedoresMid
+      .listarActividades(solicitudId)
+      .pipe(
+        switchMap((registros) => {
+          if (this.solicitudId !== solicitudId) {
+            return of({
+              actividadesRemotas: [] as ActividadVinculada[],
+              confirmadas: [] as ActividadVinculada[],
+              idsNoEncontrados: [] as number[],
+            });
+          }
+
+          const actividadesRemotas: ActividadVinculada[] = [];
+          const idsRemotos = new Set<number>();
+          const idsNoEncontrados: number[] = [];
+
+          for (const registro of registros) {
+            idsRemotos.add(registro.ActividadEconomicaId);
+
+            const actividad = this.catalogoCiiu.find(
+              (opcion) => opcion.parametroId === registro.ActividadEconomicaId,
+            );
+
+            if (!actividad) {
+              idsNoEncontrados.push(registro.ActividadEconomicaId);
+              continue;
+            }
+
+            actividadesRemotas.push({
+              ...actividad,
+              id: `mid-${registro.Id}`,
+              idRemoto: registro.Id,
+            });
+          }
+
+          const actividadesLocales = this.actividades().filter(
+            (actividad) => actividad.idRemoto === undefined,
+          );
+
+          const pendientes = actividadesLocales.filter(
+            (actividad) =>
+              actividad.parametroId !== undefined &&
+              !idsRemotos.has(actividad.parametroId),
+          );
+
+          return from(pendientes).pipe(
+            concatMap((actividad) =>
+              this.proveedoresMid
+                .registrarActividad(solicitudId, actividad.parametroId!)
+                .pipe(
+                  map((registro) => ({ actividad, registro })),
+                  catchError(() => of({ actividad, registro: null })),
+                ),
+            ),
+            toArray(),
+            map((resultados) => {
+              const confirmadas: ActividadVinculada[] = [];
+
+              for (const resultado of resultados) {
+                if (resultado.registro === null) {
+                  continue;
+                }
+
+                confirmadas.push({
+                  ...resultado.actividad,
+                  id: `mid-${resultado.registro.Id}`,
+                  idRemoto: resultado.registro.Id,
+                });
+              }
+
+              return {
+                actividadesRemotas,
+                confirmadas,
+                idsNoEncontrados,
+              };
+            }),
+          );
+        }),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.solicitudSincronizandoId = null;
+
+          const repetir = this.sincronizacionPendiente;
+          this.sincronizacionPendiente = false;
+
+          if (repetir && !this.destroyRef.destroyed) {
+            this.solicitudIdConsultada = null;
+            this.cargarActividadesRemotasSiDisponibles();
+          }
+        }),
+      )
+      .subscribe({
+        next: (resultado) => {
+          if (this.solicitudId !== solicitudId) {
+            return;
+          }
+
+          const idsPersistidos = new Set<number>();
+
+          for (const actividad of resultado.actividadesRemotas) {
+            if (actividad.parametroId !== undefined) {
+              idsPersistidos.add(actividad.parametroId);
+            }
+          }
+
+          for (const actividad of resultado.confirmadas) {
+            if (actividad.parametroId !== undefined) {
+              idsPersistidos.add(actividad.parametroId);
+            }
+          }
+
+          // Lee el estado actual, no una copia anterior a las peticiones.
+          // Así conserva las actividades agregadas mientras se sincronizaba.
+          const localesPendientes = this.actividades().filter(
+            (actividad) =>
+              actividad.idRemoto === undefined &&
+              (actividad.parametroId === undefined ||
+                !idsPersistidos.has(actividad.parametroId)),
+          );
+
+          this.actividades.set([
+            ...resultado.actividadesRemotas,
+            ...resultado.confirmadas,
+            ...localesPendientes,
+          ]);
+
+          this.sincronizarLista();
+          this.cargarProveedoresRemotos(solicitudId);
+
+          const cantidadFallidas = localesPendientes.filter(
+            (actividad) => actividad.parametroId !== undefined,
+          ).length;
+
+          if (cantidadFallidas > 0) {
+            this.alerta.showAlert(
+              "Sincronización incompleta",
+              `${cantidadFallidas} actividad(es) permanecen en el borrador porque MID no confirmó su registro. Puedes intentarlo nuevamente.`,
+            );
+          }
+
+          if (resultado.idsNoEncontrados.length > 0) {
+            this.alerta.showAlert(
+              "Actividades no disponibles",
+              `No se encontraron en el catálogo CIIU los identificadores: ${resultado.idsNoEncontrados.join(", ")}.`,
+            );
+          }
+        },
+        error: () => {
+          if (this.solicitudId === solicitudId) {
+            this.solicitudIdConsultada = null;
+            this.alerta.showAlert(
+              "Actividades no disponibles",
+              "No fue posible recuperar las actividades económicas registradas en la solicitud.",
+            );
+          }
+        },
+      });
+  }
+
+  /** Consulta al MID los proveedores coincidentes de la solicitud. */
+  private cargarProveedoresRemotos(solicitudId: number): void {
+    this.proveedoresReales.set([]);
+
+    this.proveedoresMid
+      .buscarProveedores(solicitudId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (proveedores) => {
+          if (this.solicitudId !== solicitudId) {
+            return;
+          }
+
+          this.proveedoresReales.set(proveedores);
+          this.marcas.update((cantidad) => cantidad + 1);
+        },
+        error: () => {
+          if (this.solicitudId === solicitudId) {
+            this.proveedoresReales.set([]);
+            this.alerta.showAlert(
+              "Búsqueda no disponible",
+              "No fue posible consultar los proveedores coincidentes en el MID.",
+            );
+          }
+        },
+      });
   }
 
   private cargarNucleosSnies(): void {
@@ -334,12 +606,10 @@ export class PasoProveedoresComponent implements OnInit {
     return listarCodigos(this.actividades());
   }
 
-  /** Proveedores que cumplen las características de la solicitud. */
-  readonly proveedores = computed<readonly ProveedorObjetivo[]>(() => {
+  /** Proveedores coincidentes consultados al MID. */
+  readonly proveedores = computed<readonly ProveedorCoincidenteMid[]>(() => {
     this.marcas();
-    const codigos = this.actividades().map((actividad) => actividad.codigo);
-    const nucleo = String(this.controlOpcional("nucleoSnies")?.value ?? "");
-    return buscarProveedores(codigos, nucleo, this.sniesAplica);
+    return this.proveedoresReales();
   });
 
   /** Muestra acotada que despliega la tarjeta 4. */
@@ -396,32 +666,148 @@ export class PasoProveedoresComponent implements OnInit {
       return;
     }
 
-    if (
-      this.actividades().some(
-        (actividad) => actividad.codigo === objetivo.codigo,
-      )
-    ) {
+    const solicitudId = this.solicitudId;
+    const existente = this.actividades().find(
+      (actividad) => actividad.codigo === objetivo.codigo,
+    );
+
+    if (existente) {
+      // Permite reintentar la sincronización de una actividad local pendiente.
+      if (
+        solicitudId &&
+        existente.idRemoto === undefined &&
+        this.solicitudIdConsultada === solicitudId
+      ) {
+        this.solicitudIdConsultada = null;
+        this.cargarActividadesRemotasSiDisponibles();
+      }
+
       this.alerta.showAlert(
         "Actividad ya vinculada",
-        `El código CIIU ${objetivo.codigo} ya hace parte de la segmentación de la solicitud.`,
+        existente.idRemoto === undefined && solicitudId
+          ? "La actividad permanece en el borrador. Se verificará nuevamente su sincronización con el MID."
+          : `El código CIIU ${objetivo.codigo} ya hace parte de la segmentación de la solicitud.`,
       );
       return;
     }
 
+    if (
+      solicitudId &&
+      (!objetivo.parametroId ||
+        !Number.isSafeInteger(objetivo.parametroId) ||
+        objetivo.parametroId <= 0)
+    ) {
+      this.alerta.showAlert(
+        "Actividad no disponible",
+        "No se encontró un identificador válido del parámetro CIIU requerido para registrar la actividad.",
+      );
+      return;
+    }
+
+    // La actividad se conserva primero en el formulario. Si existe solicitud,
+    // el método centralizado se encarga de persistirla y confirmar el resultado.
     this.actividades.update((lista) => [
       ...lista,
       { ...objetivo, id: `${objetivo.codigo}-${Date.now()}` },
     ]);
     this.sincronizarLista();
     this.actividadSeleccionada.set("");
+
+    if (solicitudId) {
+      this.solicitudIdConsultada = null;
+      this.cargarActividadesRemotasSiDisponibles();
+    }
   }
 
-  /** Quita una actividad de la tabla. */
+  /** Quita una actividad local; las persistidas requieren eliminación en el MID. */
   eliminarActividad(id: string): void {
+    const actividad = this.actividades().find((item) => item.id === id);
+
+    if (!actividad) {
+      return;
+    }
+
+    if (actividad.idRemoto) {
+      this.alerta.showAlert(
+        "Actividad registrada en la solicitud",
+        "Esta actividad ya está guardada en el MID. No se puede eliminar desde la interfaz porque el servicio todavía no ofrece esa operación.",
+      );
+      return;
+    }
+
     this.actividades.update((lista) =>
-      lista.filter((actividad) => actividad.id !== id),
+      lista.filter((item) => item.id !== id),
     );
     this.sincronizarLista();
+  }
+
+  /** Genera y descarga el Excel de proveedores coincidentes desde el MID. */
+  descargarArchivoProveedores(): void {
+    const solicitudId = this.solicitudId;
+
+    if (
+      !solicitudId ||
+      !Number.isSafeInteger(solicitudId) ||
+      solicitudId <= 0 ||
+      this.proveedores().length === 0 ||
+      this.descargandoArchivo()
+    ) {
+      return;
+    }
+
+    this.descargandoArchivo.set(true);
+
+    this.proveedoresMid
+      .descargarArchivoProveedores(solicitudId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (archivo) => {
+          if (this.solicitudId !== solicitudId) {
+            this.descargandoArchivo.set(false);
+            return;
+          }
+
+          try {
+            const binario = atob(archivo.contenidoBase64);
+            const bytes = Uint8Array.from(
+              binario,
+              (caracter) => caracter.charCodeAt(0),
+            );
+            const blob = new Blob([bytes], { type: archivo.tipoArchivo });
+            const url = URL.createObjectURL(blob);
+            const enlace = document.createElement("a");
+
+            enlace.href = url;
+            enlace.download = archivo.nombreArchivo;
+            document.body.appendChild(enlace);
+            enlace.click();
+            enlace.remove();
+            URL.revokeObjectURL(url);
+
+            this.alerta.showAlert(
+              "Archivo generado",
+              "El Excel de proveedores coincidentes se descargó correctamente.",
+            );
+          } catch {
+            this.alerta.showAlert(
+              "Error al descargar",
+              "El archivo fue recibido, pero no fue posible procesar su contenido.",
+            );
+          } finally {
+            this.descargandoArchivo.set(false);
+          }
+        },
+        error: () => {
+          this.descargandoArchivo.set(false);
+
+          if (this.solicitudId === solicitudId) {
+            this.alerta.showAlert(
+              "Error al generar el archivo",
+              "No fue posible generar o descargar el Excel de proveedores coincidentes.",
+            );
+          }
+        },
+      });
   }
 
   /** Alterna la visibilidad de la muestra de proveedores. */
@@ -431,9 +817,11 @@ export class PasoProveedoresComponent implements OnInit {
 
   // ── Acciones de la barra contextual (estado sin coincidencias) ────────────
 
-  /** Devuelve los criterios de segmentación a su estado inicial. */
+  /** Restablece los filtros sin descartar actividades persistidas en el MID. */
   restablecerFiltros(): void {
-    this.actividades.set([]);
+    this.actividades.update((lista) =>
+      lista.filter((actividad) => actividad.idRemoto !== undefined),
+    );
     this.actividadSeleccionada.set("");
     this.controlOpcional("areaSnies")?.setValue("");
     this.controlOpcional("nucleoSnies")?.setValue("");

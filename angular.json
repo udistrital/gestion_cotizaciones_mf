@@ -115,9 +115,9 @@
         "test": {
           "builder": "@angular-builders/jest:run",
           "options": {
+            "tsConfig": "tsconfig.spec.json",
             "config": "jest.config.ts",
-            "zoneless": false,
-            "tsConfig": "tsconfig.spec.json"
+            "zoneless": false
           }
         },
         "lint": {
