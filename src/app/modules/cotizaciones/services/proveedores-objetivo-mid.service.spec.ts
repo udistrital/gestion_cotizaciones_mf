@@ -128,6 +128,73 @@ describe("ProveedoresObjetivoMidService", () => {
   });
 
 
+  it("lista, registra y elimina núcleos básicos SNIES de la solicitud", () => {
+    const nucleo = {
+      Id: 55,
+      SolicitudCotizacionId: 9428,
+      NucleoBasicoId: 8321,
+      Activo: true,
+    };
+    let listado: readonly typeof nucleo[] | undefined;
+    service.listarNucleos(9428).subscribe((data) => (listado = data));
+    const listarReq = http.expectOne(
+      `${baseUrl}/nucleo_basico/solicitud/9428`,
+    );
+    expect(listarReq.request.method).toBe("GET");
+    listarReq.flush({
+      Success: true,
+      Status: "200",
+      Message: "ok",
+      Data: [nucleo],
+    });
+    expect(listado).toEqual([nucleo]);
+
+    let creado: typeof nucleo | undefined;
+    service.registrarNucleo(9428, 8321).subscribe((data) => (creado = data));
+    const crearReq = http.expectOne(`${baseUrl}/nucleo_basico/solicitud/9428`);
+    expect(crearReq.request.method).toBe("POST");
+    expect(crearReq.request.body).toEqual({ NucleoBasicoId: 8321 });
+    crearReq.flush({
+      Success: true,
+      Status: "201",
+      Message: "ok",
+      Data: nucleo,
+    });
+    expect(creado).toEqual(nucleo);
+
+    let eliminado: typeof nucleo | undefined;
+    service.eliminarNucleo(9428, 55).subscribe((data) => (eliminado = data));
+    const eliminarReq = http.expectOne(
+      `${baseUrl}/nucleo_basico/solicitud/9428/55`,
+    );
+    expect(eliminarReq.request.method).toBe("DELETE");
+    eliminarReq.flush({
+      Success: true,
+      Status: "200",
+      Message: "ok",
+      Data: { ...nucleo, Activo: false },
+    });
+    expect(eliminado?.Activo).toBe(false);
+  });
+
+  it("rechaza errores del MID en los núcleos básicos SNIES", () => {
+    let error: unknown;
+    service.registrarNucleo(9428, 8321).subscribe({
+      error: (e: unknown) => (error = e),
+    });
+    http.expectOne(`${baseUrl}/nucleo_basico/solicitud/9428`).flush({
+      Success: false,
+      Status: "409",
+      Message: "El núcleo básico de conocimiento ya está asociado a la solicitud",
+      Data: null,
+    });
+    expect(error).toEqual(
+      expect.objectContaining({
+        message: "El núcleo básico de conocimiento ya está asociado a la solicitud",
+      }),
+    );
+  });
+
   it("descarga el archivo de proveedores usando la ruta con archivo antes del ID", () => {
     const archivoEsperado: ArchivoProveedoresMid = {
       nombreArchivo: "proveedores_coincidentes_9428.xlsx",

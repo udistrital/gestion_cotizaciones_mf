@@ -36,9 +36,12 @@ export class DialogoProcesarComponent {
     return this.datos.resumen;
   }
 
-  /** Etiqueta "12 proveedores" del texto de advertencia. */
+  /** Etiqueta de proveedores objetivo del texto de advertencia. */
   get proveedoresTexto(): string {
-    return pluralizarProveedores(this.resumen.proveedoresNotificados);
+    const cantidad = this.resumen.proveedoresObjetivo;
+    return cantidad == null
+      ? "los proveedores objetivo"
+      : pluralizarProveedores(cantidad);
   }
 
   /** Cancela: la solicitud permanece en revisión y editable. */
@@ -48,13 +51,11 @@ export class DialogoProcesarComponent {
     }
   }
 
-  /** Confirma y dispara la radicación formal simulada. */
+  /** Confirma y delega el envío real al componente de revisión. */
   procesar(): void {
     if (this.radicando) {
       return;
     }
-    this.radicando = true;
-    // Simula la escritura del consecutivo de radicación en el servidor.
-    setTimeout(() => this.dialogRef.close(true), 700);
+    this.dialogRef.close(true);
   }
 }

@@ -10,6 +10,13 @@ export interface ActividadEconomicaMid {
   readonly Activo: boolean;
 }
 
+export interface NucleoBasicoMid {
+  readonly Id: number;
+  readonly SolicitudCotizacionId: number;
+  readonly NucleoBasicoId: number;
+  readonly Activo: boolean;
+}
+
 export interface ProveedorCoincidenteMid {
   readonly ProveedorId: number;
   readonly TerceroId: number;
@@ -84,6 +91,77 @@ export class ProveedoresObjetivoMidService {
           return respuesta.Data;
         }),
       );
+  }
+
+  listarNucleos(
+    solicitudId: number,
+  ): Observable<readonly NucleoBasicoMid[]> {
+    const url = `${this.urlBase()}/nucleo_basico/solicitud/${this.validarId(solicitudId)}`;
+
+    return this.http
+      .get<RespuestaMid<readonly NucleoBasicoMid[]>>(url)
+      .pipe(
+        map((respuesta) => {
+          if (!respuesta.Success || !Array.isArray(respuesta.Data)) {
+            throw new Error(
+              respuesta.Message ||
+                "No fue posible consultar los núcleos básicos de conocimiento.",
+            );
+          }
+          return respuesta.Data;
+        }),
+      );
+  }
+
+  registrarNucleo(
+    solicitudId: number,
+    nucleoBasicoId: number,
+  ): Observable<NucleoBasicoMid> {
+    const url = `${this.urlBase()}/nucleo_basico/solicitud/${this.validarId(solicitudId)}`;
+    const idNucleo = this.validarId(nucleoBasicoId);
+
+    return this.http
+      .post<RespuestaMid<NucleoBasicoMid>>(url, {
+        NucleoBasicoId: idNucleo,
+      })
+      .pipe(
+        map((respuesta) => {
+          if (
+            !respuesta.Success ||
+            !respuesta.Data ||
+            !Number.isSafeInteger(respuesta.Data.Id)
+          ) {
+            throw new Error(
+              respuesta.Message ||
+                "No fue posible registrar el núcleo básico de conocimiento.",
+            );
+          }
+          return respuesta.Data;
+        }),
+      );
+  }
+
+  eliminarNucleo(
+    solicitudId: number,
+    idNucleo: number,
+  ): Observable<NucleoBasicoMid> {
+    const url = `${this.urlBase()}/nucleo_basico/solicitud/${this.validarId(solicitudId)}/${this.validarId(idNucleo)}`;
+
+    return this.http.delete<RespuestaMid<NucleoBasicoMid>>(url).pipe(
+      map((respuesta) => {
+        if (
+          !respuesta.Success ||
+          !respuesta.Data ||
+          !Number.isSafeInteger(respuesta.Data.Id)
+        ) {
+          throw new Error(
+            respuesta.Message ||
+              "No fue posible retirar el núcleo básico de conocimiento.",
+          );
+        }
+        return respuesta.Data;
+      }),
+    );
   }
 
   buscarProveedores(

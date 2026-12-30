@@ -15,6 +15,7 @@ import {
   concatMap,
   distinctUntilChanged,
   finalize,
+  firstValueFrom,
   from,
   map,
   of,
@@ -131,6 +132,18 @@ export class PasoProveedoresComponent implements OnInit, OnChanges {
   /** Indica que hubo cambios durante la sincronización y debe repetirse. */
   private sincronizacionPendiente = false;
 
+  /** Solicitud cuyos núcleos SNIES remotos ya se consultaron. */
+  private nucleosCargadosParaSolicitud: number | null = null;
+
+  /** Núcleos SNIES remotos activos (ids de asociación en el CRUD). */
+  private readonly nucleosRemotos = signal<readonly number[]>([]);
+
+  /** Cola serializada de sincronización de SNIES. */
+  private sniesPendiente = false;
+  private sniesSincronizando = false;
+  private sniesPromesa: Promise<boolean> = Promise.resolve(true);
+  private ultimoSniesOk = true;
+
   /** Actividades económicas vinculadas (tabla de la tarjeta 2). */
   readonly actividades = signal<readonly ActividadVinculada[]>([]);
 
@@ -172,6 +185,7 @@ export class PasoProveedoresComponent implements OnInit, OnChanges {
     }
 
     this.cargarActividadesRemotasSiDisponibles();
+    this.cargarNucleosRemotosSiDisponibles();
   }
 
   ngOnInit(): void {
@@ -276,8 +290,13 @@ export class PasoProveedoresComponent implements OnInit, OnChanges {
         .subscribe(() => {
           this.mostrarProveedores.set(false);
           this.marcas.update((cantidad) => cantidad + 1);
+          if (nombre === "nucleoSnies") {
+            this.programarSincronizacionSnies();
+          }
         });
     }
+
+    this.cargarNucleosRemotosSiDisponibles();
   }
 
   /**
@@ -555,6 +574,7 @@ export class PasoProveedoresComponent implements OnInit, OnChanges {
                       valor: opcion.codigo,
                       etiqueta: opcion.nombre,
                       icono: existente?.icono ?? "school",
+                      parametroId: opcion.id,
                     };
                   }),
                 ),
@@ -574,6 +594,7 @@ export class PasoProveedoresComponent implements OnInit, OnChanges {
             ) {
               controlNucleo.setValue("", { emitEvent: false });
             }
+            this.cargarNucleosRemotosSiDisponibles();
           },
           error: () => {
             this.alerta.showAlert(
@@ -582,6 +603,163 @@ export class PasoProveedoresComponent implements OnInit, OnChanges {
             );
           },
         });
+  }
+
+  /**
+   * Consulta los núcleos SNIES ya persistidos de la solicitud para conocer el
+   * estado real antes de sincronizar cambios del formulario.
+   */
+  private cargarNucleosRemotosSiDisponibles(): void {
+    const solicitudId = this.solicitudId;
+    if (
+      !solicitudId ||
+      !Number.isSafeInteger(solicitudId) ||
+      solicitudId <= 0 ||
+      this.nucleosCargadosParaSolicitud === solicitudId
+    ) {
+      return;
+    }
+    this.nucleosCargadosParaSolicitud = solicitudId;
+
+    this.proveedoresMid
+      .listarNucleos(solicitudId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (nucleos) => {
+          if (this.solicitudId !== solicitudId) {
+            return;
+          }
+          const activos = nucleos.filter((n) => n.Activo && n.Id > 0);
+          this.nucleosRemotos.set(activos.map((n) => n.Id));
+
+          const controlNucleo = this.controlOpcional("nucleoSnies");
+          if (controlNucleo && !String(controlNucleo.value ?? "")) {
+            const remoto = activos[0];
+            const opcion = remoto
+              ? this.nucleosSnies().find(
+                  (o) => o.parametroId === remoto.NucleoBasicoId,
+                )
+              : undefined;
+            if (opcion) {
+              controlNucleo.setValue(opcion.valor, { emitEvent: false });
+              this.sincronizarLista();
+            }
+          }
+        },
+        error: () => {
+          // La lectura remota es best-effort; una escritura posterior reintenta.
+          this.nucleosCargadosParaSolicitud = null;
+        },
+      });
+  }
+
+  /**
+   * Garantiza que el núcleo SNIES seleccionado en el formulario quede
+   * persistido (o retirado) en el MID. La consumen el asistente al navegar y
+   * la propia vista cuando cambia la selección.
+   */
+  asegurarSniesSincronizado(): Promise<boolean> {
+    if (
+      !this.solicitudId ||
+      !Number.isSafeInteger(this.solicitudId) ||
+      this.solicitudId <= 0
+    ) {
+      return Promise.resolve(true);
+    }
+    this.programarSincronizacionSnies();
+    return this.sniesPromesa;
+  }
+
+  private programarSincronizacionSnies(): void {
+    if (
+      !this.solicitudId ||
+      !Number.isSafeInteger(this.solicitudId) ||
+      this.solicitudId <= 0
+    ) {
+      return;
+    }
+    this.sniesPendiente = true;
+    if (!this.sniesSincronizando) {
+      this.sniesPromesa = this.ejecutarSincronizacionSnies();
+    }
+  }
+
+  private async ejecutarSincronizacionSnies(): Promise<boolean> {
+    this.sniesSincronizando = true;
+    let ok = true;
+    try {
+      do {
+        this.sniesPendiente = false;
+        ok = await this.sincronizarSniesUnaVez();
+        if (!ok) {
+          break;
+        }
+      } while (this.sniesPendiente);
+    } finally {
+      this.sniesSincronizando = false;
+      this.sniesPendiente = false;
+    }
+    this.ultimoSniesOk = ok;
+    return ok;
+  }
+
+  private async sincronizarSniesUnaVez(): Promise<boolean> {
+    const solicitudId = this.solicitudId;
+    if (!solicitudId || solicitudId <= 0) {
+      return true;
+    }
+    const codigo = String(this.controlOpcional("nucleoSnies")?.value ?? "");
+    const opcion = this.nucleosSnies().find((o) => o.valor === codigo);
+    const deseado =
+      this.sniesAplica && opcion?.parametroId && opcion.parametroId > 0
+        ? opcion.parametroId
+        : null;
+
+    try {
+      const remotos = await firstValueFrom(
+        this.proveedoresMid.listarNucleos(solicitudId),
+      );
+      const activos = remotos.filter((n) => n.Activo && n.Id > 0);
+
+      if (deseado === null) {
+        for (const remoto of activos) {
+          await firstValueFrom(
+            this.proveedoresMid.eliminarNucleo(solicitudId, remoto.Id),
+          );
+        }
+      } else {
+        const coincidencias = activos.filter(
+          (n) => n.NucleoBasicoId === deseado,
+        );
+        for (const sobrante of activos.filter(
+          (n) => n.NucleoBasicoId !== deseado,
+        )) {
+          await firstValueFrom(
+            this.proveedoresMid.eliminarNucleo(solicitudId, sobrante.Id),
+          );
+        }
+        if (coincidencias.length === 0) {
+          await firstValueFrom(
+            this.proveedoresMid.registrarNucleo(solicitudId, deseado),
+          );
+        }
+      }
+      const actualizados = await firstValueFrom(
+        this.proveedoresMid.listarNucleos(solicitudId),
+      );
+      this.nucleosRemotos.set(
+        actualizados.filter((n) => n.Activo).map((n) => n.Id),
+      );
+      return true;
+    } catch (error) {
+      const mensaje =
+        error instanceof Error
+          ? error.message
+          : "No fue posible guardar el núcleo básico de conocimiento.";
+      this.alerta.showAlert("Sincronización SNIES", mensaje);
+      this.nucleosCargadosParaSolicitud = null;
+      return false;
+    }
   }
 
   // ── Estado derivado ──────────────────────────────────────────────────────

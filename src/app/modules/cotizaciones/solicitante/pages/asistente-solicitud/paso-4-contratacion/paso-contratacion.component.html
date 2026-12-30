@@ -43,7 +43,7 @@
           placeholder="Seleccione el tipo de contrato"
         >
           <mat-option value="">Seleccione el tipo de contrato</mat-option>
-          @for (opcion of tiposContrato; track opcion.valor) {
+          @for (opcion of tiposContrato(); track opcion.valor) {
             <mat-option [value]="opcion.valor">{{ opcion.etiqueta }}</mat-option>
           }
         </mat-select>
@@ -89,7 +89,7 @@
           placeholder="Seleccione el medio de pago"
         >
           <mat-option value="">Seleccione el medio de pago</mat-option>
-          @for (opcion of mediosPago; track opcion.valor) {
+          @for (opcion of mediosPago(); track opcion.valor) {
             <mat-option [value]="opcion.valor">{{ opcion.etiqueta }}</mat-option>
           }
         </mat-select>
@@ -132,7 +132,7 @@
           placeholder="Seleccione la forma de pago"
         >
           <mat-option value="">Seleccione la forma de pago</mat-option>
-          @for (opcion of formasPago; track opcion.valor) {
+          @for (opcion of formasPago(); track opcion.valor) {
             <mat-option [value]="opcion.valor">{{ opcion.etiqueta }}</mat-option>
           }
         </mat-select>

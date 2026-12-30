@@ -40,6 +40,17 @@ import {
 import { AlertService } from "src/app/shared/services/alert.service";
 import { RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
 
+/** Convierte el porcentaje persistido (0-1) a la escala visible 0-100. */
+function porcentajePagoADisplay(valor: number): number {
+  const numero = Number(valor) || 0;
+  return numero > 0 && numero <= 1 ? numero * 100 : numero;
+}
+
+/** Convierte el porcentaje visible 0-100 a la fracción 0-1 del CRUD. */
+function porcentajePagoAPersistir(valor: number): number {
+  return Number(valor) / 100;
+}
+
 function normalizarCatalogo(valor: string): string {
   return valor
     .normalize("NFD")
@@ -115,9 +126,9 @@ function minCaracteresTexto(minimo: number): ValidatorFn {
   host: { class: "formulario-material" },
 })
 export class PasoContratacionComponent implements OnInit {
-  tiposContrato: readonly OpcionContratacion[] = [];
-  mediosPago: readonly OpcionContratacion[] = [];
-  formasPago: readonly OpcionContratacion[] = [];
+  readonly tiposContrato = signal<readonly OpcionContratacion[]>([]);
+  readonly mediosPago = signal<readonly OpcionContratacion[]>([]);
+  readonly formasPago = signal<readonly OpcionContratacion[]>([]);
   readonly normaMedioPago = NORMA_MEDIO_PAGO;
   readonly minCondicion = MIN_CARACTERES_CONDICION;
   readonly formatoPorcentaje = formatoPorcentajePago;
@@ -128,8 +139,12 @@ export class PasoContratacionComponent implements OnInit {
   /** Subgrupo `contratacion` del `FormGroup` raíz del asistente. */
   @Input({ required: true }) form!: FormGroup;
 
-  /** Radicado real disponible al editar una solicitud existente. */
-  @Input() numeroSolicitud: string | null = null;
+  /**
+   * Id raíz (`mst_solicitud_cotizacion.id`) de la solicitud. Cuando existe, los
+   * pagos se consultan y persisten en el MID; `null` solo ocurre en
+   * solicitudes simuladas o antes de crear el borrador.
+   */
+  @Input() idSolicitud: number | null = null;
 
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
@@ -180,6 +195,7 @@ export class PasoContratacionComponent implements OnInit {
           tiposContrato: opciones.map((opcion) => ({
             valor: opcion.codigo ?? String(opcion.id),
             etiqueta: opcion.nombre,
+            idCatalogo: opcion.id,
           })),
           formasPago: opciones.map((opcion) => ({
             valor: this.esOpcionPagoUnico(opcion)
@@ -193,8 +209,9 @@ export class PasoContratacionComponent implements OnInit {
       )
       .subscribe({
         next: ({ tiposContrato, formasPago }) => {
-          this.tiposContrato = tiposContrato;
-          this.formasPago = formasPago;
+          this.tiposContrato.set(tiposContrato);
+          this.formasPago.set(formasPago);
+          this.actualizarIdsCatalogo();
         },
         error: () => {
           this.alerta.showAlert(
@@ -205,19 +222,21 @@ export class PasoContratacionComponent implements OnInit {
       });
 
     this.catalogos
-      .obtenerCatalogoParametro("MPA")
+      .obtenerCatalogoParametro("MED_PAG_COT", "COTIZACIONES")
       .pipe(
         map((opciones) =>
           opciones.map((opcion) => ({
             valor: opcion.codigo ?? String(opcion.id),
             etiqueta: opcion.nombre,
+            idCatalogo: opcion.id,
           })),
         ),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: (opciones) => {
-          this.mediosPago = opciones;
+          this.mediosPago.set(opciones);
+          this.actualizarIdsCatalogo();
         },
         error: () => {
           this.alerta.showAlert(
@@ -236,7 +255,10 @@ export class PasoContratacionComponent implements OnInit {
     for (const nombre of ["tipoContrato", "medioPago"]) {
       this.controlOpcional(nombre)
         ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe(() => this.marcas.update((cantidad) => cantidad + 1));
+        .subscribe(() => {
+          this.marcas.update((cantidad) => cantidad + 1);
+          this.actualizarIdsCatalogo();
+        });
     }
 
     // La forma de pago manda sobre la captura, pero no puede provocar la
@@ -275,20 +297,14 @@ export class PasoContratacionComponent implements OnInit {
     this.reconciliarParametros(this.formaPagoActual());
 
     // Consulta las formas de pago persistidas y las incorpora al formulario.
-    if (this.numeroSolicitud?.trim()) {
+    if (this.idSolicitud != null && this.idSolicitud > 0) {
+      const solicitudId = this.idSolicitud;
+      this.solicitudIdRemota.set(solicitudId);
       this.servicioFormasPago
-        .resolverSolicitudId(this.numeroSolicitud)
-        .pipe(
-          switchMap((solicitudId) =>
-            this.servicioFormasPago.listar(solicitudId).pipe(
-              map((registros) => ({ solicitudId, registros })),
-            ),
-          ),
-          takeUntilDestroyed(this.destroyRef),
-        )
+        .listar(solicitudId)
+        .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
-          next: ({ solicitudId, registros }) => {
-            this.solicitudIdRemota.set(solicitudId);
+          next: (registros) => {
             this.formasPagoRemotas.set(registros);
 
             const parametrosRemotos: readonly ParametroPago[] =
@@ -296,7 +312,7 @@ export class PasoContratacionComponent implements OnInit {
                 id: String(registro.Id),
                 idRemoto: registro.Id,
                 condicion: registro.Condicion,
-                porcentaje: Number(registro.PorcentajePago),
+                porcentaje: porcentajePagoADisplay(registro.PorcentajePago),
               }));
 
             // Para una solicitud existente, el MID es la fuente de verdad,
@@ -317,6 +333,24 @@ export class PasoContratacionComponent implements OnInit {
           },
         });
     }
+  }
+
+  /**
+   * Publica en el formulario los Id de catálogo de los selects para que el
+   * asistente pueda persistir `TipoContratoId` y `MedioPagoId` en el MID.
+   */
+  private actualizarIdsCatalogo(): void {
+    const tipoContrato = String(this.controlOpcional("tipoContrato")?.value ?? "");
+    const tipo = this.tiposContrato().find((opcion) => opcion.valor === tipoContrato);
+    this.controlOpcional("tipoContratoId")?.setValue(tipo?.idCatalogo ?? null, {
+      emitEvent: false,
+    });
+
+    const medioPago = String(this.controlOpcional("medioPago")?.value ?? "");
+    const medio = this.mediosPago().find((opcion) => opcion.valor === medioPago);
+    this.controlOpcional("medioPagoId")?.setValue(medio?.idCatalogo ?? null, {
+      emitEvent: false,
+    });
   }
 
   // ── Estado derivado ──────────────────────────────────────────────────────
@@ -355,10 +389,10 @@ export class PasoContratacionComponent implements OnInit {
     const formaPago = String(this.controlOpcional("formaPago")?.value ?? "");
     return {
       medioPago:
-        this.mediosPago.find((opcion) => opcion.valor === medioPago)?.etiqueta ??
+        this.mediosPago().find((opcion) => opcion.valor === medioPago)?.etiqueta ??
         medioPago,
       formaPago:
-        this.formasPago.find((opcion) => opcion.valor === formaPago)?.etiqueta ??
+        this.formasPago().find((opcion) => opcion.valor === formaPago)?.etiqueta ??
         formaPago,
     };
   });
@@ -449,18 +483,9 @@ export class PasoContratacionComponent implements OnInit {
       });
     };
 
-    if (this.numeroSolicitud?.trim()) {
-      const solicitudId = this.solicitudIdRemota();
-
-      if (!solicitudId) {
-        this.alerta.showAlert(
-          "Solicitud no disponible",
-          "No se ha podido identificar la solicitud en el MID. No se registró la forma de pago.",
-        );
-        return;
-      }
-
-      const formaSeleccionada = this.formasPago.find(
+    const solicitudId = this.idSolicitud ?? this.solicitudIdRemota();
+    if (solicitudId != null && solicitudId > 0) {
+      const formaSeleccionada = this.formasPago().find(
         (opcion) => opcion.valor === this.formaPagoActual(),
       );
 
@@ -476,7 +501,7 @@ export class PasoContratacionComponent implements OnInit {
         MstSolicitudCotizacionId: { Id: solicitudId },
         TipoFormaPagoId: formaSeleccionada.idCatalogo,
         Condicion: condicion,
-        PorcentajePago: porcentaje,
+        PorcentajePago: porcentajePagoAPersistir(porcentaje),
       };
 
       this.operacionRemotaEnCurso.set(true);
@@ -591,7 +616,7 @@ export class PasoContratacionComponent implements OnInit {
             ? {
                 ...item,
                 condicion: registro?.Condicion ?? condicion,
-                porcentaje: Number(registro?.PorcentajePago ?? porcentaje),
+                porcentaje: registro ? porcentajePagoADisplay(registro.PorcentajePago) : porcentaje,
               }
             : item,
         ),
@@ -616,8 +641,8 @@ export class PasoContratacionComponent implements OnInit {
     };
 
     if (parametro.idRemoto) {
-      const solicitudId = this.solicitudIdRemota();
-      const formaSeleccionada = this.formasPago.find(
+      const solicitudId = this.idSolicitud ?? this.solicitudIdRemota();
+      const formaSeleccionada = this.formasPago().find(
         (opcion) => opcion.valor === this.formaPagoActual(),
       );
 
@@ -633,7 +658,7 @@ export class PasoContratacionComponent implements OnInit {
         MstSolicitudCotizacionId: { Id: solicitudId },
         TipoFormaPagoId: formaSeleccionada.idCatalogo,
         Condicion: condicion,
-        PorcentajePago: porcentaje,
+        PorcentajePago: porcentajePagoAPersistir(porcentaje),
       };
 
       this.operacionRemotaEnCurso.set(true);

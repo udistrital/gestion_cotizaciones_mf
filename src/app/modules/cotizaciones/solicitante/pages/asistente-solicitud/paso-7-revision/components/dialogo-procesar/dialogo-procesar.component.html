@@ -11,7 +11,7 @@
     <span class="dialogo__sello">
       <mat-icon aria-hidden="true">bookmark</mat-icon>
       <span>
-        Convocatoria {{ resumen.numeroCotizacion }} · Vigencia
+        Solicitud {{ resumen.numeroCotizacion }} · Vigencia
         {{ resumen.vigencia }}
       </span>
     </span>
@@ -19,7 +19,7 @@
 
   <div class="dialogo__cuerpo">
     <p class="dialogo__aviso">
-      Se enviará a
+      La solicitud se enviará a
       <strong>{{ proveedoresTexto }}</strong
       >. Después de procesada no podrá editarla ni cancelarla; solo podrá
       solicitar modificaciones de ítems y de la fecha de cierre.
@@ -30,10 +30,9 @@
         <mat-icon>info</mat-icon>
       </span>
       <p>
-        Al procesar la solicitud, se generará el consecutivo de radicación
-        oficial ante la Universidad Distrital y se notificarán automáticamente
-        por correo institucional los
-        {{ proveedoresTexto }} habilitados.
+        Al procesar la solicitud, su estado cambiará a Enviada a proveedores.
+        El envío de notificaciones por correo se habilitará en una entrega
+        posterior.
       </p>
     </div>
 

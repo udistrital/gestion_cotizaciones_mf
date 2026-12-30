@@ -20,7 +20,7 @@ import {
   ValidatorFn,
   Validators,
 } from "@angular/forms";
-import { map } from "rxjs";
+import { finalize, map, Observable } from "rxjs";
 import { AlertService } from "src/app/shared/services/alert.service";
 import { UserService } from "src/app/core/services/user.service";
 import {
@@ -217,6 +217,9 @@ export class PasoItemsComponent implements OnInit {
   /** true mientras se simula el procesamiento del archivo. */
   readonly procesando = signal(false);
 
+  /** Peticiones de ítems en curso (altas, ediciones, bajas y recargas). */
+  readonly operacionesPendientes = signal(0);
+
   /** Id del ítem que se está editando en el formulario individual. */
   readonly editandoId = signal<string | null>(null);
 
@@ -270,7 +273,7 @@ export class PasoItemsComponent implements OnInit {
       .subscribe((valor) => this.nombreActual.set(String(valor ?? "")));
 
     this.catalogos
-      .obtenerCatalogoParametro("U_COMERCIO")
+      .obtenerCatalogoParametro("UND_MED_COT", "COTIZACIONES")
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (opciones) => {
@@ -563,7 +566,7 @@ export class PasoItemsComponent implements OnInit {
       this.avisarItemNoGuardado();
       return;
     }
-    this.midItems.eliminar(versionId, Number(id)).subscribe({
+    this.rastrear(this.midItems.eliminar(versionId, Number(id))).subscribe({
       next: () => {
         this.items.update((lista) => lista.filter((item) => item.id !== id));
         if (this.editandoId() === id) {
@@ -603,7 +606,11 @@ export class PasoItemsComponent implements OnInit {
   }
 
   private valorUnidadPredeterminada(): number | null {
-    return this.unidades[0]?.valor ?? null;
+    const predeterminada = this.unidades.find((unidad) => {
+      const etiqueta = unidad.etiqueta.trim().toUpperCase();
+      return etiqueta === "UNIDAD" || etiqueta === "UND" || etiqueta === "UN";
+    });
+    return predeterminada?.valor ?? this.unidades[0]?.valor ?? null;
   }
 
   private valorUnidadParaEdicion(item: ItemSolicitud): number | null {
@@ -949,7 +956,7 @@ export class PasoItemsComponent implements OnInit {
       this.avisarDatosInvalidos(error);
       return;
     }
-    this.midItems.editar(versionId, Number(id), cuerpo).subscribe({
+    this.rastrear(this.midItems.editar(versionId, Number(id), cuerpo)).subscribe({
       next: (remoto) => {
         this.items.update((lista) =>
           lista.map((item) =>
@@ -974,7 +981,7 @@ export class PasoItemsComponent implements OnInit {
   ): void {
     const pendiente = this.detIdPendiente;
     if (pendiente === null) {
-      this.midItems.maximoDetalle(versionId).subscribe({
+      this.rastrear(this.midItems.maximoDetalle(versionId)).subscribe({
         next: (maximo) => {
           const detId = maximo + 1;
           this.detIdPendiente = detId;
@@ -985,7 +992,7 @@ export class PasoItemsComponent implements OnInit {
       return;
     }
 
-    this.midItems.listar(versionId).subscribe({
+    this.rastrear(this.midItems.listar(versionId)).subscribe({
       next: (remotos) => {
         this.items.set(remotos.map((remoto) => itemDesdeMid(remoto, this.unidades)));
         const confirmado = remotos.some(
@@ -1018,7 +1025,7 @@ export class PasoItemsComponent implements OnInit {
       this.avisarDatosInvalidos(error);
       return;
     }
-    this.midItems.registrar(versionId, cuerpo).subscribe({
+    this.rastrear(this.midItems.registrar(versionId, cuerpo)).subscribe({
       next: (remoto) => {
         this.detIdPendiente = null;
         this.items.update((lista) => [
@@ -1088,7 +1095,7 @@ export class PasoItemsComponent implements OnInit {
     if (versionId === null) {
       return;
     }
-    this.midItems.listar(versionId).subscribe({
+    this.rastrear(this.midItems.listar(versionId)).subscribe({
       next: (remotos) => {
         this.items.set(remotos.map((remoto) => itemDesdeMid(remoto, this.unidades)));
         this.sincronizarLista();
@@ -1136,6 +1143,32 @@ export class PasoItemsComponent implements OnInit {
     this.alerta.showAlert(
       "Revise los datos del ítem",
       error instanceof Error ? error.message : "Los datos del ítem no son válidos.",
+    );
+  }
+
+  /** Espera las operaciones de ítems en curso antes de abandonar el paso. */
+  async asegurarSincronizado(): Promise<boolean> {
+    const inicio = Date.now();
+    while (
+      Date.now() - inicio < 15_000 &&
+      (this.procesando() || this.operacionesPendientes() > 0)
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 75));
+    }
+    if (this.procesando() || this.operacionesPendientes() > 0) {
+      this.alerta.showAlert(
+        "Sincronización de ítems en curso",
+        "Espere a que terminen las operaciones de ítems antes de continuar.",
+      );
+      return false;
+    }
+    return true;
+  }
+
+  private rastrear<T>(observable: Observable<T>): Observable<T> {
+    this.operacionesPendientes.update((n) => n + 1);
+    return observable.pipe(
+      finalize(() => this.operacionesPendientes.update((n) => Math.max(0, n - 1))),
     );
   }
 

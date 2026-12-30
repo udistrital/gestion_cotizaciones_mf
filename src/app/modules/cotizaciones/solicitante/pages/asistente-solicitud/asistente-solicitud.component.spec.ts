@@ -1,4 +1,4 @@
-import { DestroyRef } from "@angular/core";
+import { ChangeDetectorRef, DestroyRef } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { FormBuilder } from "@angular/forms";
 import { MatDialog } from "@angular/material/dialog";
@@ -15,13 +15,15 @@ import { DependenciasService } from "../../../services/dependencias.service";
 import { DiferenciasSolicitudService } from "../../../services/diferencias-solicitud.service";
 import { ReglasEdicionSolicitudService } from "../../../services/reglas-edicion-solicitud.service";
 import { SolicitudCotizacionMidService } from "../../../services/solicitud-cotizacion-mid.service";
+import { ProveedoresObjetivoMidService } from "../../../services/proveedores-objetivo-mid.service";
 import { SolicitudesService } from "../../../services/solicitudes.service";
 import { AsistenteSolicitudComponent } from "./asistente-solicitud.component";
 
 describe("AsistenteSolicitudComponent · acuerdo marco y borrador", () => {
   let componente: AsistenteSolicitudComponent;
   let reabrir: jest.Mock;
-  let mid: { crear: jest.Mock; actualizar: jest.Mock };
+  let mid: { crear: jest.Mock; actualizar: jest.Mock; obtenerDetalle: jest.Mock };
+  let proveedoresObjetivoMid: { buscarProveedores: jest.Mock };
   let alerta: { showAlert: jest.Mock; showSuccessAlert: jest.Mock };
   let borradorMock: { cargar: jest.Mock; guardar: jest.Mock; eliminar: jest.Mock };
   let usuario: { getPersonaId: jest.Mock };
@@ -70,7 +72,9 @@ describe("AsistenteSolicitudComponent · acuerdo marco y borrador", () => {
       actualizar: jest.fn(() =>
         of({ Id: 20, SolicitudId: 10, EstadoId: 8194, Estado: "BORRADOR_COT" }),
       ),
+      obtenerDetalle: jest.fn(),
     };
+    proveedoresObjetivoMid = { buscarProveedores: jest.fn(() => of([])) };
     alerta = { showAlert: jest.fn(), showSuccessAlert: jest.fn() };
     borradorMock = {
       cargar: jest.fn(() => null),
@@ -101,6 +105,10 @@ describe("AsistenteSolicitudComponent · acuerdo marco y borrador", () => {
           useValue: { cambios$: of(undefined), cargar: jest.fn() },
         },
         { provide: SolicitudCotizacionMidService, useValue: mid },
+        {
+          provide: ProveedoresObjetivoMidService,
+          useValue: proveedoresObjetivoMid,
+        },
       ],
     });
     componente = TestBed.runInInjectionContext(
@@ -118,6 +126,7 @@ describe("AsistenteSolicitudComponent · acuerdo marco y borrador", () => {
           {
             obtenerDependencias: jest.fn(() => of([])),
           } as unknown as DependenciasService,
+          { detectChanges: jest.fn() } as unknown as ChangeDetectorRef,
         ),
     );
     reabrir = jest.fn();
@@ -227,4 +236,65 @@ describe("AsistenteSolicitudComponent · acuerdo marco y borrador", () => {
     );
     setItem.mockRestore();
   });
+
+  it("valida el paso 7 contra el detalle persistido y bloquea si está incompleto", async () => {
+    componente.versionId.set(20);
+    componente.solicitudId.set(10);
+    componente.pasoActual = 7;
+    mid.obtenerDetalle.mockReturnValue(
+      of({
+        Id: 20,
+        SolicitudId: 10,
+        VersionId: 20,
+        EstadoId: 8194,
+        Estado: "BORRADOR_COT",
+        EstadoNombre: "Borrador",
+        Titulo: "Título de prueba",
+        ActividadesEconomicas: [],
+        FormasPago: [],
+        Items: [],
+        DocumentosRequeridos: [],
+      }),
+    );
+
+    await componente.cargarResumenPersistido();
+
+    expect(mid.obtenerDetalle).toHaveBeenCalledWith(20, 100);
+    expect(componente.detallePersistido()).not.toBeNull();
+    expect(componente.identificadorSolicitud).toBe("Solicitud #10");
+    const estados = componente.validacionFinal.map((item) => item.estado);
+    expect(estados).toContain("incompleto");
+    expect(componente.pasoValido).toBe(false);
+  });
+
+  it("persiste el paso actual antes de navegar con Continuar, Regresar y el stepper", async () => {
+    const interna = componente as unknown as {
+      sincronizarPasoActual: () => Promise<boolean>;
+    };
+    const sincronizar = jest
+      .spyOn(interna, "sincronizarPasoActual")
+      .mockResolvedValue(true);
+    componente.pasoActual = 2;
+
+    await componente.continuar();
+    expect(sincronizar).toHaveBeenCalledTimes(1);
+    expect(componente.pasoActual).toBe(3);
+
+    await componente.regresar();
+    expect(sincronizar).toHaveBeenCalledTimes(2);
+    expect(componente.pasoActual).toBe(2);
+
+    await componente.irAlPaso(4);
+    expect(sincronizar).toHaveBeenCalledTimes(3);
+    expect(componente.pasoActual).toBe(4);
+  });
+
+  it("marca como pendiente cuando el expediente no está guardado", () => {
+    componente.pasoActual = 7;
+    const validacion = componente.validacionFinal;
+    expect(validacion[0].cumple).toBe(false);
+    expect(validacion[0].estado).toBe("pendiente");
+    expect(componente.pasoValido).toBe(false);
+  });
 });
+

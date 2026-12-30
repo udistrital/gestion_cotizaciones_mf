@@ -5,6 +5,7 @@ export default {
   moduleNameMapper: {
     "^src/(.*)$": "<rootDir>/src/$1",
   },
+  setupFilesAfterEnv: ["<rootDir>/setup-jest.ts"],
   transform: {
     // Las plantillas (.html) se cargan como texto para poder probar
     // componentes que usan templateUrl.
