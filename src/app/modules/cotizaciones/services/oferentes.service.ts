@@ -29,7 +29,7 @@ import { SolicitudesService } from "./solicitudes.service";
  * Capa de datos del tablero de oferentes (S-07), del comparador (S-09) y del
  * detalle del proveedor y su oferta (S-10).
  *
- * Recibe la solicitud ya resuelta por `solicitudResolver` (no repite la
+ * Recibe la solicitud ya resuelta por `solicitudDetalleResolver` (no repite la
  * petición del detalle) y devuelve la página, los contadores globales, el
  * comparativo, el detalle de la oferta y las ubicaciones para los filtros. Es
  * el único punto de enlace con el backend cuando exista `OferentesServiceHttp`.
@@ -381,14 +381,14 @@ export class OferentesServiceMock extends OferentesService {
   }
 }
 
-/* ── Utilidades del mock ──────────────────────────────────────────────────── */
+/* ── Utilidades del tablero (también las usa OferentesServiceMid) ─────────── */
 
 const ORDEN_GRUPO: Readonly<Record<OferenteTablero["grupo"], number>> = {
   "con-oferta": 0,
   "sin-oferta": 1,
 };
 
-function ordenar(
+export function ordenar(
   oferentes: readonly OferenteTablero[],
 ): readonly OferenteTablero[] {
   return [...oferentes].sort((a, b) => {
@@ -407,7 +407,7 @@ function ordenar(
   });
 }
 
-function ubicacionesDe(
+export function ubicacionesDe(
   oferentes: readonly OferenteTablero[],
 ): readonly string[] {
   return [
@@ -419,7 +419,7 @@ function ubicacionesDe(
   ].sort((a, b) => a.localeCompare(b, "es-CO"));
 }
 
-function coincideCriterios(
+export function coincideCriterios(
   oferente: OferenteTablero,
   criterios: Partial<FiltroOferentes>,
 ): boolean {

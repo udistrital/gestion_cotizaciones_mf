@@ -123,7 +123,6 @@
         <div [attr.inert]="pasoBloqueado(6) ? '' : null">
           <paso-documentos
             [form]="documentosForm"
-            [numeroSolicitud]="contextoEdicion?.solicitud?.id ?? null"
             [idSolicitud]="solicitudId()"
           ></paso-documentos>
         </div>
@@ -150,6 +149,7 @@
           [solicitudId]="contextoEdicion?.solicitud?.id ?? ''"
           [versionActual]="versionEdicion"
           (editarPaso)="irAlPaso($event)"
+          [enviarSolicitud]="esEdicion ? null : enviarSolicitudMid"
           (radicada)="alRadicar($event)"
           (vistaExitosa)="alCambiarVistaExitosa($event)"
           (irAMisSolicitudes)="irAMisSolicitudes()"

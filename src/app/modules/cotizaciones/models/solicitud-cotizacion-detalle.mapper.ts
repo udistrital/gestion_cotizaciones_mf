@@ -509,7 +509,7 @@ export function mapearSolicitudDetalleMid(
       etiqueta: etiquetaEstado,
     },
     ...(versionId > 0 && solicitudId > 0
-      ? { mid: { versionId, solicitudId } }
+      ? { mid: { versionId, solicitudId, estadoId: detalle.EstadoId } }
       : {}),
     cotizacionesRecibidas: 0,
     general: mapearGeneral(detalle, catalogos),

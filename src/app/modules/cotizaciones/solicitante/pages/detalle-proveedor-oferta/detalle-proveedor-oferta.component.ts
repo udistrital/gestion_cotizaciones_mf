@@ -273,7 +273,9 @@ export class DetalleProveedorOfertaComponent implements OnInit {
     if (!solicitud || !oferta) {
       return [];
     }
-    return filasItemsOferta(solicitud, oferta);
+    // La solicitud que llega del MID no trae ítems: vienen con la oferta.
+    const items = this.detalle()?.itemsSolicitud ?? solicitud.items;
+    return filasItemsOferta({ items }, oferta);
   });
 
   readonly pestanasVisibles = computed(() =>

@@ -228,4 +228,46 @@ describe("SolicitudesServiceMock · ciclo de estados actualizado", () => {
       ),
     ).rejects.toThrow("ya no se puede cancelar");
   });
+
+  it("expone los 11 estados de postulación del proveedor y sus grupos en las invitaciones mock", async () => {
+    const servicio = crearServicio();
+    const resultado = await firstValueFrom(
+      servicio.listarInvitacionesProveedor(
+        { vigencia: "todas", grupo: "todas" },
+        0,
+        100,
+      ),
+    );
+    const estados = new Set(
+      resultado.invitaciones.map((fila) => fila.invitacion.estado),
+    );
+    expect([...estados].sort()).toEqual(
+      [
+        "adjudicada",
+        "adjudicada-confirmada",
+        "ajuste-confirmado",
+        "aplicando",
+        "en-evaluacion",
+        "no-adjudicada",
+        "no-adjudicada-confirmada",
+        "oferta-enviada",
+        "pendiente-ajuste",
+        "vencida",
+      ].sort(),
+    );
+
+    const pendientes = await firstValueFrom(
+      servicio.listarInvitacionesProveedor(
+        { vigencia: "todas", grupo: "con-modificaciones" },
+        0,
+        100,
+      ),
+    );
+    expect(pendientes.invitaciones.length).toBeGreaterThan(0);
+    expect(
+      pendientes.invitaciones.every(
+        (fila) => fila.invitacion.estado === "pendiente-ajuste",
+      ),
+    ).toBe(true);
+  });
 });

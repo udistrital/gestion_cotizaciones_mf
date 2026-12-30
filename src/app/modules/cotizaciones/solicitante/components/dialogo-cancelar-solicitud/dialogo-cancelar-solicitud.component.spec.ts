@@ -5,11 +5,15 @@ import {
   MAT_DIALOG_DATA,
   MatDialogRef,
 } from "@angular/material/dialog";
-import { of } from "rxjs";
+import { of, throwError } from "rxjs";
 import { UserService } from "src/app/core/services/user.service";
 import { PermisosSolicitudService } from "src/app/core/services/permisos-solicitud.service";
 import type { SolicitudCotizacionDetalleData } from "../../../models/solicitud-cotizacion-detalle.model";
-import { SolicitudCotizacionMidService } from "../../../services/solicitud-cotizacion-mid.service";
+import { EstadoSolicitudMidService } from "../../../services/estado-solicitud-mid.service";
+import {
+  SolicitudCotizacionMidError,
+  SolicitudCotizacionMidService,
+} from "../../../services/solicitud-cotizacion-mid.service";
 import { SolicitudesService } from "../../../services/solicitudes.service";
 import { DialogoCancelarSolicitudComponent } from "./dialogo-cancelar-solicitud.component";
 
@@ -42,7 +46,9 @@ describe("DialogoCancelarSolicitudComponent · filas reales del MID", () => {
 
   let fixture: ComponentFixture<DialogoCancelarSolicitudComponent>;
   let componente: DialogoCancelarSolicitudComponent;
-  let mid: { obtenerDetalle: jest.Mock; cancelar: jest.Mock };
+  let mid: { obtenerDetalle: jest.Mock };
+  let estadoMid: { cambiarEstado: jest.Mock };
+  const motivo = "Ya no se requiere continuar con esta solicitud.";
   let dialogRef: {
     keydownEvents: jest.Mock;
     close: jest.Mock;
@@ -50,15 +56,18 @@ describe("DialogoCancelarSolicitudComponent · filas reales del MID", () => {
   };
 
   beforeEach(async () => {
-    mid = {
-      obtenerDetalle: jest.fn(() => of(detalle)),
-      cancelar: jest.fn(() =>
+    mid = { obtenerDetalle: jest.fn(() => of(detalle)) };
+    estadoMid = {
+      cambiarEstado: jest.fn(() =>
         of({
-          Id: 20,
           SolicitudId: 10,
           VersionId: 20,
-          EstadoId: 8196,
-          Estado: "CANCELADA_COT",
+          Accion: "CANCELAR",
+          EstadoAnterior: { Id: 8194, Codigo: "BORRADOR_COT" },
+          EstadoNuevo: { Id: 8202, Codigo: "CANCELADA_COT" },
+          ResponsableTerceroId: 100,
+          Justificacion: motivo,
+          Fecha: "2026-12-14T10:05:00",
         }),
       ),
     };
@@ -86,6 +95,7 @@ describe("DialogoCancelarSolicitudComponent · filas reales del MID", () => {
           provide: SolicitudCotizacionMidService,
           useValue: mid,
         },
+        { provide: EstadoSolicitudMidService, useValue: estadoMid },
         {
           provide: SolicitudesService,
           useValue: { obtenerPorId: jest.fn(), cancelarSolicitud: jest.fn() },
@@ -108,47 +118,58 @@ describe("DialogoCancelarSolicitudComponent · filas reales del MID", () => {
     fixture.detectChanges();
   });
 
-  it("carga el borrador real y lo cancela en el MID con el usuario de la sesión", async () => {
+  async function confirmar(): Promise<void> {
+    componente.formulario.controls.justificacion.setValue(`<p>${motivo}</p>`);
+    componente.aceptado.set(true);
+    componente.confirmar();
+    await fixture.whenStable();
+  }
+
+  it("carga el borrador real y lo cancela con la acción CANCELAR", async () => {
     expect(componente.usaMid).toBe(true);
     expect(mid.obtenerDetalle).toHaveBeenCalledWith(20, 100);
     expect(componente.vista()).toBe("listo");
     expect(componente.solicitud()?.titulo).toBe("Adquisición de servidores");
 
-    componente.formulario.controls.justificacion.setValue(
-      "Ya no se requiere continuar con esta solicitud.",
-    );
-    componente.aceptado.set(true);
-    componente.confirmar();
-    await fixture.whenStable();
+    await confirmar();
 
-    expect(mid.cancelar).toHaveBeenCalledWith(20, {
-      UsuarioModificacionId: 100,
-      Justificacion: "Ya no se requiere continuar con esta solicitud.",
+    // El cambio de estado recibe el Id de la solicitud (10), no el de la versión (20).
+    expect(estadoMid.cambiarEstado).toHaveBeenCalledWith(10, {
+      Accion: "CANCELAR",
+      EstadoActualId: 8194,
+      Justificacion: motivo,
     });
     expect(componente.vista()).toBe("exito");
-    expect(componente.solicitud()?.estado).toBe("cancelada");
-    expect(componente.solicitud()?.estadoCatalogo).toEqual({
-      codigo: "CANCELADA_COT",
-      etiqueta: "Cancelada",
+    expect(componente.solicitud()).toMatchObject({
+      estado: "cancelada",
+      estadoCatalogo: { codigo: "CANCELADA_COT", etiqueta: "Cancelada" },
+      mid: { versionId: 20, solicitudId: 10, estadoId: 8202 },
+      cancelacion: {
+        estadoAnterior: "borrador",
+        justificacion: motivo,
+        fecha: "14/12/2026 10:05 COT",
+        usuario: "100",
+      },
     });
   });
 
-  it("usa el código devuelto por el MID aunque no sea el valor por defecto", async () => {
-    mid.cancelar.mockReturnValue(
-      of({
-        Id: 20,
-        SolicitudId: 10,
-        VersionId: 20,
-        EstadoId: 8202,
-        Estado: "CANCELADA_COT",
-      }),
+  it("muestra el mensaje del MID y permite cerrar si la cancelación falla", async () => {
+    estadoMid.cambiarEstado.mockReturnValue(
+      throwError(() => new SolicitudCotizacionMidError("El estado cambió", 409)),
     );
-    componente.formulario.controls.justificacion.setValue(
-      "Ya no se requiere continuar con esta solicitud.",
-    );
-    componente.aceptado.set(true);
-    componente.confirmar();
+    await confirmar();
+
+    expect(componente.vista()).toBe("listo");
+    expect(componente.error()).toBe("El estado cambió");
+    expect(componente.enviando()).toBe(false);
+    expect(dialogRef.disableClose).toBe(false);
+  });
+
+  it("bloquea la cancelación desde una versión histórica", async () => {
+    mid.obtenerDetalle.mockReturnValue(of({ ...detalle, RegistroActual: false }));
+    componente.cargarSolicitud();
     await fixture.whenStable();
-    expect(componente.solicitud()?.estadoCatalogo?.codigo).toBe("CANCELADA_COT");
+
+    expect(componente.vista()).toBe("bloqueada");
   });
 });

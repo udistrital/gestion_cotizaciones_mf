@@ -31,6 +31,142 @@
         </button>
       </div>
     } @else if (solicitud(); as s) {
+      @if (s.origenMid) {
+        <header class="tablero__cabecera">
+          <div class="tablero__cabecera-principal">
+            <div class="tablero__textos">
+              <h1 id="titulo-tablero" class="tablero__titulo">
+                Proveedores asociados a la solicitud
+              </h1>
+              <p class="tablero__descripcion">
+                Solicitud raíz (SolicitudId): {{ s.solicitudId }}
+              </p>
+            </div>
+            <button class="boton-recto" type="button" (click)="volverAlDetalle()">
+              <mat-icon aria-hidden="true">arrow_back</mat-icon>
+              Volver al detalle
+            </button>
+          </div>
+        </header>
+
+        @if (vista() === "cargando") {
+          <div class="tablero__esqueleto" aria-busy="true" aria-live="polite">
+            <span class="visually-oculto">Consultando proveedores asociados…</span>
+          </div>
+        } @else if (vista() === "error") {
+          <div class="tablero__estado tablero__estado--error" role="alert">
+            <mat-icon aria-hidden="true">error_outline</mat-icon>
+            <h2>No pudimos consultar los proveedores asociados</h2>
+            <p>{{ mensajeError() }}</p>
+            <button class="boton-recto" type="button" (click)="reintentarCarga()">
+              <mat-icon aria-hidden="true">refresh</mat-icon>
+              Reintentar
+            </button>
+          </div>
+        } @else if (vista() === "sin-oferentes") {
+          <div class="tablero__estado" role="status">
+            <mat-icon aria-hidden="true">group_off</mat-icon>
+            <h2>No hay proveedores asociados</h2>
+            <p>La consulta finalizó correctamente y no encontró asociaciones activas.</p>
+          </div>
+        } @else if (vista() === "no-disponible") {
+          <div class="tablero__estado" role="status">
+            <mat-icon aria-hidden="true">lock</mat-icon>
+            <h2>Tablero no disponible en este estado</h2>
+            <p>
+              El tablero de oferentes se habilita cuando la solicitud está
+              publicada a proveedores o en una etapa posterior del proceso.
+            </p>
+            <button class="boton-recto" type="button" (click)="volverAlDetalle()">
+              <mat-icon aria-hidden="true">arrow_back</mat-icon>
+              Volver al detalle
+            </button>
+          </div>
+        } @else if (vista() === "bloqueado") {
+          <section class="tablero__bloqueo" aria-labelledby="bloqueo-titulo">
+            <span class="tablero__bloqueo-icono" aria-hidden="true">
+              <mat-icon>lock_clock</mat-icon>
+            </span>
+            <h2 id="bloqueo-titulo">
+              Los oferentes y las ofertas se habilitan al cierre
+            </h2>
+            <p>
+              Por la regla RN-29, la revisión de las respuestas de los proveedores
+              solo está permitida cuando termina el periodo de cotización. Mientras
+              el proceso siga vigente, esta sección no expone el contenido de las
+              ofertas.
+            </p>
+            <div class="tablero__bloqueo-plazo">
+              <contador-regresivo [fechaCierre]="s.cierre"></contador-regresivo>
+              <span>Fecha límite: {{ fechaLimite }}</span>
+            </div>
+            <etiqueta-por-definir
+              texto="Por definir"
+              detalle="Visibilidad de las cotizaciones antes del cierre (RN-29, marcada para revisión)."
+            ></etiqueta-por-definir>
+            <button class="boton-recto" type="button" (click)="volverAlDetalle()">
+              <mat-icon aria-hidden="true">arrow_back</mat-icon>
+              Volver al detalle
+            </button>
+          </section>
+        } @else {
+          <p role="note">
+            Una asociación con la solicitud no confirma que el proveedor haya
+            presentado una cotización.
+          </p>
+          <div class="table-responsive">
+            <table class="table table-striped">
+              <caption class="visually-oculto">
+              Identidad de proveedores asociados a la solicitud raíz
+              {{ s.solicitudId }}
+              </caption>
+              <thead>
+                <tr>
+                <th scope="col">Id. proveedor</th>
+                <th scope="col">Documento (NIT)</th>
+                <th scope="col">Dígito de verificación</th>
+                <th scope="col">Nombre o razón social</th>
+                <th scope="col">Tipo de persona</th>
+                <th scope="col">Dirección registrada</th>
+                <th scope="col">Correo electrónico</th>
+                </tr>
+              </thead>
+              <tbody>
+              @for (
+                identidad of identidadesProveedores();
+                track identidad.ProveedorId
+              ) {
+                  <tr>
+                  <td>{{ identidad.ProveedorId }}</td>
+                  <td>{{ mostrarDocumento(identidad.Documento) }}</td>
+                  <td>
+                    {{ mostrarDigitoVerificacion(identidad.Documento) }}
+                  </td>
+                  <td>
+                    {{ mostrarCampoIdentidad(identidad.NombreCompleto) }}
+                  </td>
+                  <td>{{ mostrarTipoPersona(identidad.TipoPersona) }}</td>
+                  <td>
+                    {{ mostrarDireccionRegistrada(identidad.DireccionRegistrada) }}
+                  </td>
+                  <td>
+                    @if (
+                      identidad.CorreoNotificaciones.Estado === "disponible" &&
+                      identidad.CorreoNotificaciones.Valor;
+                      as correo
+                    ) {
+                      <a [href]="'mailto:' + correo">{{ correo }}</a>
+                    } @else {
+                      {{ mostrarEstadoIdentidad(identidad.CorreoNotificaciones.Estado) }}
+                    }
+                  </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      } @else {
       <!-- ─────────────────────────── Cabecera ─────────────────────────── -->
       <header class="tablero__cabecera">
         <div class="tablero__cabecera-principal">
@@ -687,6 +823,11 @@
           }
         }
       }
+      }
+    } @else {
+      <div class="tablero__esqueleto" aria-busy="true" aria-live="polite">
+        <span class="visually-oculto">Cargando la solicitud…</span>
+      </div>
     }
   </section>
 </plantilla-pagina-contenedora>

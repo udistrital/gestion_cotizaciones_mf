@@ -9,11 +9,13 @@ import {
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { ActivatedRoute, Router } from "@angular/router";
 import { MatDialog } from "@angular/material/dialog";
+import { firstValueFrom } from "rxjs";
 import {
   ACCIONES_SOLICITUD,
   AccionSolicitud,
 } from "src/app/core/constants/estados-solicitud.const";
 import { PermisosSolicitudService } from "src/app/core/services/permisos-solicitud.service";
+import { UserService } from "src/app/core/services/user.service";
 import { AlertService } from "src/app/shared/services/alert.service";
 import { ResultadoResolverSolicitud } from "../../../resolvers/solicitud.resolver";
 import {
@@ -29,7 +31,18 @@ import {
   PESTANAS_DETALLE,
   PestanaDetalleMeta,
 } from "./detalle-solicitud.const";
+import {
+  VersionSolicitud,
+  versionesSolicitudDesdeMid,
+} from "../../../models/solicitud-version.model";
+import { SolicitudCotizacionMidService } from "../../../services/solicitud-cotizacion-mid.service";
+import { SolicitudesService } from "../../../services/solicitudes.service";
 import { SolicitudDetalleStore } from "./solicitud-detalle.store";
+import {
+  DatosPanelVersiones,
+  PanelVersionesComponent,
+  ResultadoPanelVersiones,
+} from "./components/panel-versiones/panel-versiones.component";
 import {
   AccionDialogoGuardado,
   DialogoGuardadoComponent,
@@ -46,7 +59,7 @@ type EstadoVista = "listo" | "no-encontrada" | "error";
 /**
  * Armazón del detalle de una solicitud (S-03).
  *
- * Carga la solicitud con `solicitudResolver` (una sola vez para todas las
+ * Carga la solicitud con `solicitudDetalleResolver` (una sola vez para todas las
  * pestañas), pinta el encabezado de página, la barra de las 7 pestañas y las
  * acciones según estado y rol, y deja el contenido a las pestañas hijas vía
  * `router-outlet`.
@@ -69,6 +82,17 @@ export class DetalleSolicitudComponent implements OnInit {
   private readonly store = inject(SolicitudDetalleStore);
   private readonly dialogo = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly mid = inject(SolicitudCotizacionMidService);
+  private readonly solicitudes = inject(SolicitudesService);
+  private readonly usuario = inject(UserService);
+
+  /** Versiones activas de la solicitud consultada. */
+  readonly versiones = signal<readonly VersionSolicitud[]>([]);
+  readonly versionActualId = signal<number | string | null>(null);
+  readonly cargandoVersiones = signal(false);
+  readonly errorVersiones = signal("");
+  private secuenciaVersiones = 0;
+  private raizVersionesCargada: number | null = null;
 
   /** Catálogo de pestañas que pinta la barra. */
   readonly pestanas = PESTANAS_DETALLE;
@@ -91,16 +115,66 @@ export class DetalleSolicitudComponent implements OnInit {
     this.store.solicitud(),
   );
 
+  /** Versión que se está consultando en la ruta actual. */
+  readonly versionSeleccionada = computed<VersionSolicitud | null>(() => {
+    const solicitud = this.store.solicitud();
+    if (!solicitud) {
+      return null;
+    }
+    const idActual = String(solicitud.versionId ?? solicitud.id);
+    return (
+      this.versiones().find((version) => String(version.id) === idActual) ??
+      null
+    );
+  });
+
+  /** Versión vigente del historial real o de ejemplo. */
+  readonly versionVigente = computed<VersionSolicitud | null>(() => {
+    const actualId = this.versionActualId();
+    return (
+      this.versiones().find(
+        (version) => String(version.id) === String(actualId),
+      ) ??
+      this.versiones().find((version) => version.vigente) ??
+      null
+    );
+  });
+
+  /** true cuando la ruta muestra una versión histórica. */
+  readonly esVersionHistorica = computed<boolean>(() => {
+    const solicitud = this.store.solicitud();
+    return solicitud?.registroActual === false;
+  });
+
+  /** Solo la versión vigente admite acciones de gestión. */
+  readonly versionOperable = computed<boolean>(() => !this.esVersionHistorica());
+
   /** Acciones permitidas por el estado actual de la solicitud. */
   readonly acciones = computed<readonly AccionSolicitud[]>(() => {
     const solicitud = this.store.solicitud();
-    if (!solicitud) {
+    if (!solicitud || !this.versionOperable()) {
       return [];
     }
     // `ver-detalle` apunta a esta misma pantalla: no tiene sentido en el menú.
     return this.permisos
       .accionesPermitidas(solicitud)
       .filter((accion) => accion !== "ver-detalle");
+  });
+
+  /** Texto del botón que abre el panel de versiones. */
+  readonly etiquetaSelectorVersiones = computed<string>(() => {
+    if (this.cargandoVersiones()) {
+      return "Cargando versiones…";
+    }
+    if (this.errorVersiones()) {
+      return "Reintentar versiones";
+    }
+    const seleccionada = this.versionSeleccionada();
+    const total = this.versiones().length;
+    if (!seleccionada || total === 0) {
+      return "Versiones";
+    }
+    return `Versión ${seleccionada.etiqueta} de ${total}`;
   });
 
   ngOnInit(): void {
@@ -125,6 +199,7 @@ export class DetalleSolicitudComponent implements OnInit {
       this.mensajeError.set("");
       this.vista.set("listo");
       this.store.establecer(resultado.solicitud);
+      void this.cargarVersiones(resultado.solicitud);
       this.abrirConfirmacionGuardado();
       return;
     }
@@ -211,19 +286,28 @@ export class DetalleSolicitudComponent implements OnInit {
    */
   readonly puedeVerObservaciones = computed<boolean>(() => {
     const solicitud = this.store.solicitud();
-    return solicitud ? this.permisos.puede("foro", solicitud) : false;
+    return (
+      this.versionOperable() &&
+      (solicitud ? this.permisos.puede("foro", solicitud) : false)
+    );
   });
 
   /** true si el estado permite consultar el tablero de oferentes (S-07). */
   readonly puedeVerOferentes = computed<boolean>(() => {
     const solicitud = this.store.solicitud();
-    return solicitud ? this.permisos.puede("oferentes", solicitud) : false;
+    return (
+      this.versionOperable() &&
+      (solicitud ? this.permisos.puede("oferentes", solicitud) : false)
+    );
   });
 
   /** true si el usuario puede abrir el comparador de cotizaciones (S-09). */
   readonly puedeVerComparador = computed<boolean>(() => {
     const solicitud = this.store.solicitud();
-    return solicitud ? this.permisos.puedeAccederComparador(solicitud) : false;
+    return (
+      this.versionOperable() &&
+      (solicitud ? this.permisos.puedeAccederComparador(solicitud) : false)
+    );
   });
 
   /**
@@ -233,6 +317,9 @@ export class DetalleSolicitudComponent implements OnInit {
   ejecutarAccion(accion: AccionSolicitud): void {
     const meta = ACCIONES_SOLICITUD[accion];
     const solicitud = this.store.solicitud();
+    if (!solicitud || !this.versionOperable()) {
+      return;
+    }
     if (accion === "cancelar" && solicitud) {
       const ref = this.dialogo.open<
         DialogoCancelarSolicitudComponent,
@@ -329,7 +416,7 @@ export class DetalleSolicitudComponent implements OnInit {
   /** Abre el comparador de cotizaciones (S-09). */
   abrirComparador(): void {
     const solicitud = this.store.solicitud();
-    if (solicitud) {
+    if (solicitud && this.versionOperable()) {
       void this.router.navigate([
         "/cotizaciones",
         "solicitudes",
@@ -344,11 +431,177 @@ export class DetalleSolicitudComponent implements OnInit {
     void this.router.navigate(["/cotizaciones", "solicitudes"]);
   }
 
+  /** Carga el historial de versiones real o de ejemplo. */
+  async cargarVersiones(solicitud: SolicitudDetalle): Promise<void> {
+    if (!solicitud.origenMid) {
+      const versiones = this.solicitudes.listarVersionesEjemplo(solicitud.id);
+      this.versiones.set(versiones);
+      this.versionActualId.set(
+        versiones.find((version) => version.vigente)?.id ?? null,
+      );
+      this.cargandoVersiones.set(false);
+      this.errorVersiones.set("");
+      return;
+    }
+    if (!solicitud.versionId) {
+      return;
+    }
+    if (
+      this.raizVersionesCargada === solicitud.solicitudId &&
+      this.versiones().length > 0
+    ) {
+      return;
+    }
+    this.raizVersionesCargada = solicitud.solicitudId ?? null;
+    const secuencia = ++this.secuenciaVersiones;
+    this.cargandoVersiones.set(true);
+    this.errorVersiones.set("");
+    try {
+      const terceroId = await this.usuario.getPersonaId();
+      if (
+        typeof terceroId !== "number" ||
+        !Number.isSafeInteger(terceroId) ||
+        terceroId <= 0
+      ) {
+        throw new Error(
+          "No fue posible identificar al usuario autenticado para consultar las versiones.",
+        );
+      }
+      const respuesta = await firstValueFrom(
+        this.mid.listarVersiones(solicitud.versionId, terceroId),
+      );
+      if (secuencia !== this.secuenciaVersiones) {
+        return;
+      }
+      this.versiones.set(versionesSolicitudDesdeMid(respuesta));
+      this.versionActualId.set(respuesta.VersionActualId);
+    } catch (error) {
+      if (secuencia !== this.secuenciaVersiones) {
+        return;
+      }
+      this.versiones.set([]);
+      this.versionActualId.set(null);
+      this.raizVersionesCargada = null;
+      this.errorVersiones.set(
+        error instanceof Error
+          ? error.message
+          : "No fue posible consultar las versiones de la solicitud.",
+      );
+    } finally {
+      if (secuencia === this.secuenciaVersiones) {
+        this.cargandoVersiones.set(false);
+      }
+    }
+  }
+
+  /** Abre el panel lateral o reintenta la consulta si había fallado. */
+  abrirPanelVersiones(): void {
+    if (this.cargandoVersiones()) {
+      return;
+    }
+    const solicitud = this.store.solicitud();
+    if (!solicitud) {
+      return;
+    }
+    if (this.errorVersiones() || this.versiones().length === 0) {
+      void this.cargarVersiones(solicitud);
+      return;
+    }
+    const seleccionadaId =
+      solicitud.versionId ??
+      solicitud.id ??
+      this.versionSeleccionada()?.id ??
+      this.versionActualId() ??
+      "";
+    const versionActualId =
+      this.versionActualId() ??
+      this.versionVigente()?.id ??
+      seleccionadaId;
+    this.dialogo
+      .open<
+        PanelVersionesComponent,
+        DatosPanelVersiones,
+        ResultadoPanelVersiones
+      >(PanelVersionesComponent, {
+        data: {
+          versiones: this.versiones(),
+          seleccionadaId,
+          versionActualId,
+        },
+        width: "30rem",
+        maxWidth: "100vw",
+        height: "100dvh",
+        maxHeight: "100dvh",
+        position: { right: "0" },
+        panelClass: "panel-versiones-dialog",
+        autoFocus: "first-tabbable",
+        restoreFocus: true,
+        ariaLabelledBy: "versiones-titulo",
+      })
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((resultado) => {
+        if (!resultado) {
+          return;
+        }
+        if (resultado.tipo === "seleccionar") {
+          this.navegarAVersion(resultado.versionId);
+        } else {
+          this.volverAVersionVigente();
+        }
+      });
+  }
+
+  /** Vuelve a la versión vigente conservando la pestaña activa. */
+  volverAVersionVigente(): void {
+    const solicitud = this.store.solicitud();
+    if (!solicitud) {
+      return;
+    }
+    const vigenteId =
+      this.versionVigente()?.id ??
+      this.versionActualId() ??
+      this.versiones().find((version) => version.vigente)?.id;
+    if (vigenteId) {
+      this.navegarAVersion(vigenteId, true);
+    }
+  }
+
+  /** Navega a una versión conservando la pestaña hija activa. */
+  private navegarAVersion(
+    versionId: number | string,
+    forzar = false,
+  ): void {
+    const solicitud = this.store.solicitud();
+    const destino = String(versionId ?? "").trim();
+    if (!solicitud || !destino) {
+      return;
+    }
+    const actual = String(solicitud.versionId ?? solicitud.id);
+    if (!forzar && destino === actual) {
+      return;
+    }
+    const pestana = this.pestanaActiva();
+    void this.router.navigate([
+      "/cotizaciones",
+      "solicitudes",
+      destino,
+      pestana,
+    ]);
+  }
+
+  /** Identificador de la pestaña hija activa en la URL. */
+  private pestanaActiva(): string {
+    const hija = this.ruta.firstChild;
+    const ruta = hija?.snapshot?.routeConfig?.path?.trim();
+    return ruta || "general";
+  }
+
   /**
    * Reintenta la carga resolviendo de nuevo la solicitud.
    *
    * Se navega a la misma ruta con un parámetro de consulta distinto: al cambiar
-   * la URL, el router vuelve a ejecutar `solicitudResolver` sin tocar la
+   * la URL, el router vuelve a ejecutar `solicitudDetalleResolver` sin tocar la
    * configuración global del router.
    */
   reintentar(): void {

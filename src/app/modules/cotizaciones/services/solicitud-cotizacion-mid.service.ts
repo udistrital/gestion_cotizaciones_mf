@@ -9,14 +9,20 @@ import { environment } from "src/environments/environment";
 import {
   RespuestaMidCotizaciones,
   SolicitudCotizacionActualizacion,
-  SolicitudCotizacionCancelacion,
   SolicitudCotizacionCreacion,
   SolicitudCotizacionData,
   SolicitudCotizacionListadoData,
   SolicitudCotizacionListadoFiltros,
   SolicitudCotizacionListadoItem,
+  SolicitudCotizacionProveedorData,
+  SolicitudCotizacionProveedorFiltros,
+  SolicitudCotizacionProveedorItem,
 } from "../models/solicitud-cotizacion-mid.model";
 import type { SolicitudCotizacionDetalleData } from "../models/solicitud-cotizacion-detalle.model";
+import type {
+  SolicitudVersionMid,
+  SolicitudVersionesMid,
+} from "../models/solicitud-version.model";
 
 /** El MID no está configurado o la respuesta no cumple el contrato. */
 export class SolicitudCotizacionMidError extends Error {
@@ -91,31 +97,6 @@ export class SolicitudCotizacionMidService {
   }
 
   /**
-   * Cancela una versión en estado Borrador. El MID valida que el usuario sea
-   * el creador o el ordenador del gasto.
-   */
-  cancelar(
-    versionId: number,
-    payload: SolicitudCotizacionCancelacion,
-  ): Observable<SolicitudCotizacionData> {
-    const id = this.validarId(versionId, "Id de la versión");
-    return defer(() =>
-      this.http
-        .post<unknown>(`${this.urlBase()}/solicitud/cancelar/${id}`, payload)
-        .pipe(map((respuesta) => this.interpretar(respuesta))),
-    ).pipe(
-      catchError((error: unknown) =>
-        throwError(() =>
-          this.traducir(
-            error,
-            "No fue posible cancelar la solicitud de cotización.",
-          ),
-        ),
-      ),
-    );
-  }
-
-  /**
    * Lista las solicitudes creadas por el tercero, con filtros y paginación
    * base 0. No envía filtros vacíos ni la vigencia "todas" (`undefined`).
    */
@@ -185,6 +166,87 @@ export class SolicitudCotizacionMidService {
   }
 
   /**
+   * Lista las solicitudes invitadas a los proveedores activos del tercero.
+   * El MID resuelve el proveedor por `terceroId` y devuelve el estado de
+   * postulación derivado para cada invitación.
+   */
+  listarProveedor(
+    terceroId: number,
+    filtros: SolicitudCotizacionProveedorFiltros,
+  ): Observable<SolicitudCotizacionProveedorData> {
+    return defer(() => {
+      const tercero = this.validarId(terceroId, "Id del tercero");
+      let params = new HttpParams()
+        .set(
+          "pagina",
+          String(this.validarEntero(filtros.pagina, "pagina", 0)),
+        )
+        .set(
+          "tamanio",
+          String(this.validarEntero(filtros.tamanio, "tamanio", 1, 100)),
+        );
+      if (filtros.vigencia != null) {
+        params = params.set(
+          "vigencia",
+          String(this.validarEntero(filtros.vigencia, "vigencia", 1)),
+        );
+      }
+      if (filtros.unidadEjecutora != null) {
+        params = params.set(
+          "unidadEjecutora",
+          String(
+            this.validarEntero(
+              filtros.unidadEjecutora,
+              "unidadEjecutora",
+              1,
+            ),
+          ),
+        );
+      }
+      if (filtros.dependencia != null) {
+        params = params.set(
+          "dependencia",
+          String(this.validarEntero(filtros.dependencia, "dependencia", 1)),
+        );
+      }
+      const estado = filtros.estado?.trim().toUpperCase();
+      if (estado) {
+        params = params.set("estado", estado);
+      }
+      const tipo = filtros.tipo?.trim().toUpperCase();
+      if (tipo) {
+        params = params.set("tipo", tipo);
+      }
+      const busqueda = filtros.busqueda?.trim();
+      if (busqueda) {
+        params = params.set("busqueda", busqueda);
+      }
+      const grupo = filtros.grupo?.trim().toLowerCase();
+      if (grupo && grupo !== "todas") {
+        params = params.set("grupo", grupo);
+      }
+      if (filtros.orden === "asc" || filtros.orden === "desc") {
+        params = params.set("orden", filtros.orden);
+      }
+      return this.http
+        .get<unknown>(
+          `${this.urlBase()}/solicitudes-cotizacion/proveedor/${tercero}`,
+          { params },
+        )
+        .pipe(map((respuesta) => this.interpretarListadoProveedor(respuesta)));
+    }).pipe(
+      catchError((error: unknown) =>
+        throwError(() =>
+          this.traducir(
+            error,
+            "No fue posible consultar las solicitudes del proveedor.",
+          ),
+        ),
+      ),
+    );
+  }
+
+  /**
    * Consulta el getOne de una versión con su detalle ensamblado. El
    * `terceroId` de la sesión permite al MID validar la visibilidad.
    */
@@ -205,6 +267,33 @@ export class SolicitudCotizacionMidService {
           this.traducir(
             error,
             "No fue posible consultar el detalle de la solicitud.",
+          ),
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Lista todas las versiones activas de la solicitud a la que pertenece la
+   * versión indicada. El `terceroId` aplica la misma visibilidad del detalle.
+   */
+  listarVersiones(
+    versionId: number,
+    terceroId: number,
+  ): Observable<SolicitudVersionesMid> {
+    return defer(() => {
+      const id = this.validarId(versionId, "Id de la versión");
+      const tercero = this.validarId(terceroId, "Id del tercero");
+      const params = new HttpParams().set("terceroId", String(tercero));
+      return this.http
+        .get<unknown>(`${this.urlBase()}/solicitud/versiones/${id}`, { params })
+        .pipe(map((respuesta) => this.interpretarVersiones(respuesta)));
+    }).pipe(
+      catchError((error: unknown) =>
+        throwError(() =>
+          this.traducir(
+            error,
+            "No fue posible consultar las versiones de la solicitud.",
           ),
         ),
       ),
@@ -326,6 +415,101 @@ export class SolicitudCotizacionMidService {
     return item as SolicitudCotizacionListadoItem;
   }
 
+  private interpretarListadoProveedor(
+    respuesta: unknown,
+  ): SolicitudCotizacionProveedorData {
+    if (!respuesta || typeof respuesta !== "object" || Array.isArray(respuesta)) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una respuesta que no corresponde al envelope documentado.",
+        0,
+      );
+    }
+    const envelope = respuesta as RespuestaMidCotizaciones<unknown>;
+    if (
+      typeof envelope.Success !== "boolean" ||
+      typeof envelope.Status !== "string" ||
+      typeof envelope.Message !== "string"
+    ) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene Success, Status y Message válidos.",
+        0,
+      );
+    }
+    if (!envelope.Success || envelope.Status.startsWith("206")) {
+      throw new SolicitudCotizacionMidError(
+        envelope.Message || "El MID no pudo consultar las solicitudes.",
+        Number(envelope.Status) || 0,
+        this.detalleAvisos(envelope),
+      );
+    }
+    const data = envelope.Data;
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene los datos del listado.",
+        0,
+      );
+    }
+    const lista = data as Partial<SolicitudCotizacionProveedorData>;
+    const total = this.validarEnteroNoNegativo(lista.Total, "Total");
+    const pagina = this.validarEnteroNoNegativo(lista.Pagina, "Pagina");
+    const tamanioPagina = this.validarEnteroNoNegativo(
+      lista.TamanioPagina,
+      "TamanioPagina",
+    );
+    if (!Array.isArray(lista.Data)) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene la lista de solicitudes.",
+        0,
+      );
+    }
+    const filas = lista.Data.map((fila) =>
+      this.validarFilaListadoProveedor(fila),
+    );
+    const conteosBrutos =
+      lista.Conteos && typeof lista.Conteos === "object" && !Array.isArray(lista.Conteos)
+        ? lista.Conteos
+        : undefined;
+    const conteos: Record<string, number> = {};
+    if (conteosBrutos) {
+      for (const [clave, valor] of Object.entries(conteosBrutos)) {
+        if (typeof valor === "number" && Number.isFinite(valor) && valor >= 0) {
+          conteos[clave] = valor;
+        }
+      }
+    }
+    return {
+      Total: total,
+      Pagina: pagina,
+      TamanioPagina: tamanioPagina,
+      Conteos: conteos,
+      Data: filas,
+    };
+  }
+
+  private validarFilaListadoProveedor(
+    fila: unknown,
+  ): SolicitudCotizacionProveedorItem {
+    if (!fila || typeof fila !== "object" || Array.isArray(fila)) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una fila inválida en el listado del proveedor.",
+        0,
+      );
+    }
+    const item = fila as Partial<SolicitudCotizacionProveedorItem>;
+    this.validarId(item.Id, "Id de la solicitud");
+    this.validarId(item.SolicitudId, "SolicitudId");
+    if (
+      typeof item.EstadoPostulacion !== "string" ||
+      !item.EstadoPostulacion.trim()
+    ) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una fila sin EstadoPostulacion.",
+        0,
+      );
+    }
+    return item as SolicitudCotizacionProveedorItem;
+  }
+
   private interpretarDetalle(
     respuesta: unknown,
   ): SolicitudCotizacionDetalleData {
@@ -388,6 +572,107 @@ export class SolicitudCotizacionMidService {
       }
     }
     return valor as SolicitudCotizacionDetalleData;
+  }
+
+  private interpretarVersiones(respuesta: unknown): SolicitudVersionesMid {
+    if (!respuesta || typeof respuesta !== "object" || Array.isArray(respuesta)) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una respuesta que no corresponde al envelope documentado.",
+        0,
+      );
+    }
+    const envelope = respuesta as RespuestaMidCotizaciones<unknown>;
+    if (
+      typeof envelope.Success !== "boolean" ||
+      typeof envelope.Status !== "string" ||
+      typeof envelope.Message !== "string"
+    ) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene Success, Status y Message válidos.",
+        0,
+      );
+    }
+    if (!envelope.Success || envelope.Status.startsWith("206")) {
+      throw new SolicitudCotizacionMidError(
+        envelope.Message || "El MID no pudo consultar las versiones.",
+        Number(envelope.Status) || 0,
+        this.detalleAvisos(envelope),
+      );
+    }
+    const data = envelope.Data;
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene las versiones de la solicitud.",
+        0,
+      );
+    }
+    const valor = data as Partial<SolicitudVersionesMid>;
+    const solicitudId = this.validarId(valor.SolicitudId, "SolicitudId");
+    const versionActualId = this.validarId(
+      valor.VersionActualId,
+      "VersionActualId",
+    );
+    const total = this.validarEnteroNoNegativo(valor.Total, "Total");
+    if (!Array.isArray(valor.Versiones) || valor.Versiones.length === 0) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene la lista de versiones.",
+        0,
+      );
+    }
+    const versiones = valor.Versiones.map((version) =>
+      this.validarVersion(version),
+    );
+    if (total !== versiones.length) {
+      throw new SolicitudCotizacionMidError(
+        "El total de versiones no coincide con la lista recibida.",
+        0,
+      );
+    }
+    return {
+      SolicitudId: solicitudId,
+      VersionActualId: versionActualId,
+      Total: total,
+      Versiones: versiones,
+    };
+  }
+
+  private validarVersion(version: unknown): SolicitudVersionMid {
+    if (!version || typeof version !== "object" || Array.isArray(version)) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una versión inválida.",
+        0,
+      );
+    }
+    const valor = version as Partial<SolicitudVersionMid>;
+    return {
+      VersionId: this.validarId(valor.VersionId, "VersionId"),
+      Numero: this.validarId(valor.Numero, "Numero"),
+      EstadoId: this.validarId(valor.EstadoId, "EstadoId"),
+      Estado: typeof valor.Estado === "string" ? valor.Estado : "",
+      EstadoNombre:
+        typeof valor.EstadoNombre === "string" ? valor.EstadoNombre : "",
+      Vigente: valor.Vigente === true,
+      AnteriorId:
+        typeof valor.AnteriorId === "number" &&
+        Number.isSafeInteger(valor.AnteriorId) &&
+        valor.AnteriorId > 0
+          ? valor.AnteriorId
+          : null,
+      FechaCreacion:
+        typeof valor.FechaCreacion === "string" ? valor.FechaCreacion : null,
+      FechaModificacion:
+        typeof valor.FechaModificacion === "string"
+          ? valor.FechaModificacion
+          : null,
+      UsuarioCreacionId:
+        typeof valor.UsuarioCreacionId === "number" &&
+        Number.isSafeInteger(valor.UsuarioCreacionId) &&
+        valor.UsuarioCreacionId > 0
+          ? valor.UsuarioCreacionId
+          : null,
+      UsuarioNombre:
+        typeof valor.UsuarioNombre === "string" ? valor.UsuarioNombre : "",
+    };
   }
 
   private detalleAvisos(envelope: RespuestaMidCotizaciones<unknown>): string {

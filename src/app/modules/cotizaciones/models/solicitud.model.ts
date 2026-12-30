@@ -66,6 +66,8 @@ export interface Solicitud {
   readonly version?: string;
   /** Número de revisión monotónico; arranca en 1. */
   readonly revision?: number;
+  /** Total de versiones activas de la solicitud, cuando el MID lo informa. */
+  readonly totalVersiones?: number;
   /** Última modificación formateada ("14/02/2026 09:12 COT"). */
   readonly ultimaModificacion?: string;
   /** Modificación restringida enviada y aún no aprobada (S-08). */
@@ -95,7 +97,15 @@ export interface Solicitud {
    * `hist_mst_id` que usan los endpoints de ítems. Ausente si la solicitud aún
    * no tiene versión en el MID.
    */
-  readonly mid?: { readonly versionId: number; readonly solicitudId: number };
+  readonly mid?: {
+    readonly versionId: number;
+    readonly solicitudId: number;
+    /**
+     * Id del estado en Parámetros, tal como lo devolvió el MID. El cambio de
+     * estado lo envía como `EstadoActualId`.
+     */
+    readonly estadoId?: number;
+  };
   /** Id de la solicitud raíz (`mst_solicitud_cotizacion.id`) cuando viene del MID. */
   readonly solicitudId?: number;
   /** Id de la versión (`hist_mst_solicitud_cotizacion.id`) cuando viene del MID. */
@@ -275,6 +285,7 @@ export function cierreSolicitudVencido(cierre: string | null): boolean {
 
 /** Estados terminales en los que la solicitud ya no admite participación. */
 const ESTADOS_SOLICITUD_TERMINALES = [
+  "aprobacion-ordenador",
   "adjudicada",
   "observaciones-adjudicacion",
   "adjudicacion-confirmada",
