@@ -116,4 +116,46 @@ describe("detalle-proveedor-mid.mapper", () => {
     // La respuesta no corresponde a la versión vigente: se puede actualizar.
     expect(detalle.invitacion.respuestaVigente?.versionSolicitud).not.toBe(detalle.solicitud.version);
   });
+
+  describe("ajuste pendiente tras una modificación aprobada (12/12)", () => {
+    function estadoCon(codigo: string, fechaEnvio: string, detalle = detalleMid): string {
+      const base = oferta(codigo);
+      return detalleProveedorDesdeMid({
+        detalleMid: detalle,
+        solicitud: solicitud("enviada-con-modificaciones"),
+        oferta: { ...base, Version: { ...base.Version, FechaEnvio: fechaEnvio } },
+      }).invitacion.estado;
+    }
+
+    it("una oferta enviada antes de la aprobación queda pendiente de ajuste", () => {
+      expect(estadoCon("OFERTA_ENVIADA_POST", "2026-12-10T10:00:00-05:00")).toBe("pendiente-ajuste");
+    });
+
+    it("un ajuste confirmado antes de una nueva aprobación vuelve a quedar pendiente", () => {
+      expect(estadoCon("AJUSTE_CONF_POST", "2026-12-11T10:00:00-05:00")).toBe("pendiente-ajuste");
+    });
+
+    it("un ajuste confirmado después de la aprobación se respeta", () => {
+      expect(estadoCon("AJUSTE_CONF_POST", "2026-12-13T10:00:00-05:00")).toBe("ajuste-confirmado");
+    });
+
+    it("sin fecha de aprobación, la oferta enviada se trata como pendiente y el ajuste se respeta", () => {
+      const sinHistorial = { ...detalleMid, Historial: [] } as SolicitudCotizacionDetalleData;
+      expect(estadoCon("OFERTA_ENVIADA_POST", "2026-12-10T10:00:00-05:00", sinHistorial)).toBe("pendiente-ajuste");
+      expect(estadoCon("AJUSTE_CONF_POST", "2026-12-13T10:00:00-05:00", sinHistorial)).toBe("ajuste-confirmado");
+    });
+
+    it("sin modificación aprobada la oferta enviada sigue como enviada", () => {
+      const detalle = detalleProveedorDesdeMid({
+        detalleMid,
+        solicitud: solicitud("enviada-proveedores"),
+        oferta: oferta("OFERTA_ENVIADA_POST"),
+      });
+      expect(detalle.invitacion.estado).toBe("oferta-enviada");
+    });
+
+    it("un borrador no se marca como pendiente de ajuste", () => {
+      expect(estadoCon("APLICANDO_POST", "2026-12-10T10:00:00-05:00")).toBe("aplicando");
+    });
+  });
 });
