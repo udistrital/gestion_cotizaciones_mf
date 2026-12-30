@@ -82,7 +82,12 @@ export interface RequisitoRevision {
   readonly nombre: string;
   readonly clasificacion: string;
   readonly obligatorio: boolean;
+  /** Origen del requisito: norma fija, persistido o pendiente de guardar. */
+  readonly origen?: "norma" | "guardado" | "pendiente";
 }
+
+/** Estado de consistencia de un criterio frente a los datos persistidos. */
+export type EstadoVerificacion = "guardado" | "pendiente" | "incompleto";
 
 /** Un criterio de la lista de verificación institucional. */
 export interface ItemVerificacion {
@@ -90,6 +95,8 @@ export interface ItemVerificacion {
   readonly detalle: string;
   /** true cuando el criterio se cumple (icono verde). */
   readonly cumple: boolean;
+  /** Distingue guardado, pendiente de guardar o incompleto. */
+  readonly estado?: EstadoVerificacion;
 }
 
 /** Resumen que alimenta el modal de confirmación y la pantalla de éxito. */
@@ -97,7 +104,8 @@ export interface ResumenRadicacion {
   readonly numeroCotizacion: string;
   readonly vigencia: string;
   readonly objeto: string;
-  readonly proveedoresNotificados: number;
+  /** Número real de proveedores objetivo que coinciden por CIIU. */
+  readonly proveedoresObjetivo: number | null;
   readonly itemsClasificados: string;
   readonly cierreOfertas: string;
   readonly presupuesto: string;
@@ -108,6 +116,64 @@ export interface ResumenRadicacion {
   readonly plazoRecepcion: string;
   /** Días hábiles restantes para recibir ofertas. */
   readonly diasHabilesRestantes: number;
+  /** Estado real de la solicitud después de procesar (o el persistido). */
+  readonly estado: string;
+  /** Nombre del responsable del cambio de estado o de la solicitud. */
+  readonly responsable: string;
+  /** true cuando hay una versión persistida consultada en el MID. */
+  readonly tieneDetallePersistido?: boolean;
+}
+
+/**
+ * Datos crudos de los pasos 1, 2, 4 y 5 que el asistente entrega al paso 7.
+ * Se pasan ya resueltos (etiquetas legibles incluidas) para que el acordeón no
+ * dependa de los catálogos del resto del asistente.
+ */
+export interface DatosRevision {
+  readonly numeroNecesidad: string;
+  readonly numeroCdp: string;
+  readonly rubro: string;
+  readonly unidadEjecutora: string;
+  readonly valorCdp: string;
+  readonly sede: string;
+  readonly dependenciaSolicitante?: string;
+  readonly dependenciaDestino: string;
+  readonly fechaAperturaLarga: string;
+  readonly fechaCierreLarga: string;
+  readonly diasPlazo: number;
+  readonly criterioSeleccion: string;
+  readonly planAccion: string;
+  readonly tipoContrato: string;
+  readonly medioPago: string;
+  readonly formaPago?: string;
+  readonly areaSnies: string;
+  readonly nucleoSnies: string;
+  readonly archivoMatriz: string;
+}
+
+/** Datos de revisión vacíos (estado inicial del asistente). */
+export function datosRevisionVacios(): DatosRevision {
+  return {
+    numeroNecesidad: "",
+    numeroCdp: "",
+    rubro: "",
+    unidadEjecutora: "",
+    valorCdp: "",
+    sede: "",
+    dependenciaSolicitante: "",
+    dependenciaDestino: "",
+    fechaAperturaLarga: "",
+    fechaCierreLarga: "",
+    diasPlazo: 0,
+    criterioSeleccion: "",
+    planAccion: "",
+    tipoContrato: "",
+    medioPago: "",
+    formaPago: "",
+    areaSnies: "",
+    nucleoSnies: "",
+    archivoMatriz: "",
+  };
 }
 
 // ── Valores de respaldo (mockup aprobado) ───────────────────────────────────

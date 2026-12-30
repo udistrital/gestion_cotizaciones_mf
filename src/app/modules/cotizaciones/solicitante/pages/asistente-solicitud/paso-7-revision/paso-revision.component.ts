@@ -19,15 +19,11 @@ import { formatoFechaCorta } from "../../../../models/datos-generales.model";
 import {
   AcordeonRevision,
   ArchivoRevision,
-  HASH_RADICADO_MOCK,
-  LIBRO_RADICADO_MOCK,
+  DatosRevision,
   RequisitoRevision,
   ResumenRadicacion,
-  contarProveedoresNotificados,
+  datosRevisionVacios,
   formatoFechaHoraRadicacion,
-  hashAbreviado,
-  numeroRadicado,
-  pluralizarOferentes,
   pluralizarProveedores,
 } from "../../../../models/revision.model";
 import type { ItemVerificacion } from "../../../../models/revision.model";
@@ -53,6 +49,9 @@ import {
   etiquetaClasificacion,
 } from "../../../../models/documentos.model";
 import { AlertService } from "src/app/shared/services/alert.service";
+import { ESTADOS_SOLICITUD } from "src/app/core/constants/estados-solicitud.const";
+import { estadoSolicitudDesdeCodigoMid } from "../../../../models/solicitud-cotizacion-listado.mapper";
+import type { CambioEstadoMid } from "../../../../models/cambio-estado-mid.model";
 import { textoPlanoDesdeHtml } from "src/app/shared/utils/texto-plano";
 import {
   justificacionMinima,
@@ -69,9 +68,6 @@ import {
   DialogoConfirmarModificacionComponent,
   type DialogoConfirmarModificacionDatos,
 } from "./components/dialogo-confirmar-modificacion/dialogo-confirmar-modificacion.component";
-
-/** Segundos que tarda la radicación simulada antes de mostrar el éxito. */
-const ESPERA_RADICACION = 1200;
 
 /**
  * Mínimo de caracteres (texto plano) de la justificación de la edición.
@@ -130,6 +126,27 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
 
   /** Validación final calculada por el asistente y compartida con el proceso. */
   @Input() verificacionFinal: readonly ItemVerificacion[] = [];
+
+  /** Proveedores objetivo que coinciden por CIIU (consulta real del MID). */
+  @Input() proveedoresObjetivo: number | null = null;
+
+  /** Identificador visible de la solicitud (número o id raíz). */
+  @Input() identificadorSolicitud = "";
+
+  /** Estado persistido actual de la solicitud. */
+  @Input() estadoSolicitud = "";
+
+  /** Responsable persistido de la solicitud. */
+  @Input() responsableSolicitud = "";
+
+  /** true mientras se recarga el detalle persistido del MID. */
+  @Input() cargandoDetalle = false;
+
+  /** Error al consultar el detalle persistido (vacío = sin error). */
+  @Input() errorDetalle = "";
+
+  /** true cuando hay una versión persistida consultada en el MID. */
+  @Input() tieneDetallePersistido = false;
 
   /**
    * true cuando la solicitud ya fue radicada en una sesión anterior (borrador).
@@ -235,6 +252,12 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
 
   /** Momento en que se radicó la solicitud (para el resumen de éxito). */
   readonly fechaRadicacion = signal<Date | null>(null);
+
+  /** Estado devuelto por el MID tras el envío. */
+  private readonly estadoExitoso = signal("");
+
+  /** Responsable devuelto tras el envío. */
+  private readonly responsableExitoso = signal("");
 
   /*
    * ── Edición de una solicitud existente (S-04) ────────────────────────────
@@ -490,20 +513,27 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
 
   /** Resumen institucional que alimenta el modal y la vista de éxito. */
   readonly radicacion = computed<ResumenRadicacion>(() => ({
-    numeroCotizacion: this.numeroCotizacion,
-    vigencia: this.resumen?.vigencia || "2026",
+    numeroCotizacion:
+      this.identificadorSolicitud ||
+      this.solicitudId ||
+      "Solicitud sin número asignado",
+    vigencia: this.resumen?.vigencia || "—",
     objeto: this.resumen?.objeto || "—",
-    proveedoresNotificados: this.proveedoresNotificados,
+    proveedoresObjetivo: this.proveedoresObjetivo,
     itemsClasificados: `${this.itemsResumen.totalItems} ítems (${this.etiquetaNecesidad})`,
     cierreOfertas: this.cierreCorto || "—",
     presupuesto: this.presupuestoTexto,
     numeroCdp: this.datosRevision.numeroCdp || "—",
     unidadEjecutora: this.resumen?.unidadEjecutora || "—",
-    sede: this.datosRevision.sede || "Sede Aduanilla de Paiba",
+    sede: this.datosRevision.sede || "No disponible",
     plazoRecepcion: this.cierreCorto
       ? `Hasta el ${this.cierreLargo} (17:00 COT)`
       : "Por definir",
     diasHabilesRestantes: this.diasPlazo,
+    estado: this.estadoExitoso() || this.estadoSolicitud || "Borrador",
+    responsable:
+      this.responsableExitoso() || this.responsableSolicitud || "No disponible",
+    tieneDetallePersistido: this.tieneDetallePersistido,
   }));
 
   /** Fecha y hora de radicación ya formateada (vista de éxito). */
@@ -512,21 +542,13 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
     return fecha ? formatoFechaHoraRadicacion(fecha) : "—";
   });
 
-  /** Hash abreviado del certificado de radicación. */
-  readonly hashAbreviado = computed(() => hashAbreviado(HASH_RADICADO_MOCK));
-
-  /** Tomo y folio del Libro Digital Oficial. */
-  readonly libroOficial = LIBRO_RADICADO_MOCK;
-
-  /** Etiqueta "12 proveedores" reutilizable en la vista de éxito. */
-  readonly proveedoresTexto = computed(() =>
-    pluralizarProveedores(this.proveedoresNotificados),
-  );
-
-  /** Etiqueta "12 oferentes" del resumen institucional de radicación. */
-  readonly oferentesTexto = computed(() =>
-    pluralizarOferentes(this.proveedoresNotificados),
-  );
+  /** Etiqueta de proveedores objetivo o aviso de dato no disponible. */
+  readonly proveedoresTexto = computed(() => {
+    const cantidad = this.proveedoresObjetivo;
+    return cantidad == null
+      ? "Proveedores objetivo no disponibles"
+      : pluralizarProveedores(cantidad);
+  });
 
   // ── Acciones ─────────────────────────────────────────────────────────────
 
@@ -540,7 +562,12 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
 
   /** Abre el diálogo de confirmación y, si se acepta, radica la solicitud. */
   procesar(): void {
-    if (this.dialogando() || !this.verificacionCompleta) {
+    if (
+      this.dialogando() ||
+      this.cargandoDetalle ||
+      !!this.errorDetalle ||
+      !this.verificacionCompleta
+    ) {
       return;
     }
     this.dialogando.set(true);
@@ -565,17 +592,19 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
   reiniciarVista(): void {
     this.completado.set(false);
     this.fechaRadicacion.set(null);
+    this.estadoExitoso.set("");
+    this.responsableExitoso.set("");
     this.vistaExitosa.emit(false);
   }
 
-  /** Copia el consecutivo de radicación al portapapeles (con acuse visual). */
+  /** Copia el identificador de la solicitud al portapapeles (con acuse visual). */
   copiarRadicado(): void {
     const numero = this.radicacion().numeroCotizacion;
     const portapapeles = navigator.clipboard;
     if (!portapapeles) {
       this.alerta.showAlert(
         "Copia no disponible",
-        `El navegador no permite copiar automáticamente. Radicado oficial: ${numero}.`,
+        `El navegador no permite copiar automáticamente. Identificador: ${numero}.`,
       );
       return;
     }
@@ -585,35 +614,7 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
     });
   }
 
-  /** Simula la descarga del PDF de la solicitud radicada. */
-  descargarSolicitud(): void {
-    this.alerta.showAlert(
-      "Descarga en preparación",
-      "El PDF de la solicitud se generará cuando el gestor documental institucional esté conectado.",
-    );
-  }
-
-  /** Etiquetas de las coincidencias que se notificaron tras la radicación. */
-  readonly etiquetasNotificacion = computed<readonly string[]>(() => {
-    const etiquetas = this.actividades
-      .slice(0, 2)
-      .map(
-        (actividad) => `CIIU ${actividad.codigo} (${actividad.descripcion})`,
-      );
-    return [...etiquetas, "Certificado RUP vigente"];
-  });
-
   // ── Datos derivados ──────────────────────────────────────────────────────
-
-  private get numeroCotizacion(): string {
-    return numeroRadicado(this.resumen?.numeroCotizacion ?? "");
-  }
-
-  private get proveedoresNotificados(): number {
-    // El banco de proveedores institucional habilita doce empresas; si el
-    // paso 5 no dejó actividades no hay notificación que anunciar.
-    return contarProveedoresNotificados(this.actividades.length);
-  }
 
   private get itemsResumen(): ResumenItems {
     if (this.resumenItems) {
@@ -637,9 +638,7 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
   }
 
   private get presupuestoTexto(): string {
-    return this.datosRevision.valorCdp
-      ? `${this.datosRevision.valorCdp} COP`
-      : "Por definir";
+    return this.datosRevision.valorCdp || "Por definir";
   }
 
   private get cierreCorto(): string {
@@ -658,16 +657,33 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
   private radicar(): void {
     const envio = this.enviarSolicitud;
     if (!envio) {
-      this.radicarSimulada();
+      this.alerta.showAlert(
+        "Envío no disponible",
+        "El servicio para procesar la solicitud no está configurado.",
+      );
       return;
     }
     this.dialogando.set(true);
     envio()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => {
+        next: (respuesta: unknown) => {
           this.dialogando.set(false);
-          this.fechaRadicacion.set(new Date());
+          const cambio = (respuesta ?? {}) as Partial<CambioEstadoMid>;
+          const codigo = (cambio.EstadoNuevo?.Codigo ?? "").trim();
+          const estadoInterno = estadoSolicitudDesdeCodigoMid(codigo);
+          this.estadoExitoso.set(
+            codigo
+              ? ESTADOS_SOLICITUD[estadoInterno]?.etiqueta || codigo
+              : "Enviada a proveedores",
+          );
+          if (cambio.ResponsableTerceroId) {
+            this.responsableExitoso.set(
+              `Tercero #${cambio.ResponsableTerceroId}`,
+            );
+          }
+          const fecha = cambio.Fecha ? new Date(cambio.Fecha) : new Date();
+          this.fechaRadicacion.set(isNaN(fecha.getTime()) ? new Date() : fecha);
           this.completado.set(true);
           this.vistaExitosa.emit(true);
           this.radicada.emit(this.radicacion());
@@ -683,19 +699,6 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
       });
   }
 
-  /** Radicación simulada (sin envío real) y vista de éxito. */
-  private radicarSimulada(): void {
-    const fecha = new Date();
-    this.temporizadores.add(
-      setTimeout(() => {
-        this.fechaRadicacion.set(fecha);
-        this.completado.set(true);
-        this.vistaExitosa.emit(true);
-        this.radicada.emit(this.radicacion());
-      }, ESPERA_RADICACION),
-    );
-  }
-
   // ── Construcción de los acordeones ───────────────────────────────────────
 
   private acordeonPaso1(): AcordeonRevision {
@@ -707,8 +710,8 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
       descripcion:
         "Soporte financiero presupuestal y registro presupuestal unificado",
       chip: {
-        texto: "Verificado SICAPITAL",
-        icono: "check_circle",
+        texto: "Cruce SICAPITAL",
+        icono: "sync",
         tono: "vino",
       },
       campos: [
@@ -750,7 +753,10 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
       campos: [
         {
           etiqueta: "Dependencia solicitante",
-          valor: this.resumen?.dependenciaSolicitante || "—",
+          valor:
+            datos.dependenciaSolicitante ||
+            this.resumen?.dependenciaSolicitante ||
+            "—",
         },
         {
           etiqueta: "Dependencia destino",
@@ -791,7 +797,7 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
       icono: "inventory_2",
       titulo: "Paso 3: Bienes y Servicios a Cotizar",
       descripcion:
-        "Desglose de especificaciones técnicas, cantidades y plantilla validada",
+        "Desglose de especificaciones técnicas, cantidades y unidades",
       chip: {
         texto: `${resumen.totalItems} ítems`,
         icono: "list_alt",
@@ -803,17 +809,18 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
           valor: ETIQUETAS_TIPO_NECESIDAD[resumen.tipo],
           tipo: "destacado",
         },
+        {
+          etiqueta: "Bienes / Servicios",
+          valor: `${resumen.bienes} bienes · ${resumen.servicios} servicios`,
+        },
       ],
-      etiquetas: [
-        `${resumen.bienes} bienes tecnológicos de cómputo`,
-        `${resumen.servicios} servicios conexos (instalación y configuración)`,
-      ],
-      plantilla: this.datosRevision.archivoMatriz
-        ? {
-            nombre: this.datosRevision.archivoMatriz,
-            estado: "Validación exitosa (100% homologado)",
-          }
-        : undefined,
+      etiquetas:
+        this.items.length > 0
+          ? this.items.map(
+              (item) =>
+                `${item.nombre} (${item.unidad || "sin unidad"}) · ${item.cantidad}`,
+            )
+          : ["Sin ítems registrados"],
     };
   }
 
@@ -827,26 +834,34 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
       campos: [
         { etiqueta: "Modalidad de contrato", valor: datos.tipoContrato || "—" },
         { etiqueta: "Medio de pago", valor: datos.medioPago || "—" },
+        ...(datos.formaPago
+          ? [{ etiqueta: "Forma de pago", valor: datos.formaPago }]
+          : []),
       ],
-      desembolsos: this.parametrosPago.map(
-        (parametro, indice) =>
-          `Giro ${indice + 1}: ${parametro.porcentaje}% (${parametro.condicion})`,
-      ),
+      desembolsos: this.parametrosPago.length
+        ? this.parametrosPago.map(
+            (parametro, indice) =>
+              `Giro ${indice + 1}: ${parametro.porcentaje}% (${parametro.condicion})`,
+          )
+        : ["Sin formas de pago registradas"],
     };
   }
 
   private acordeonPaso5(): AcordeonRevision {
-    const nucleo = this.nucleoSnies;
+    const cantidad = this.proveedoresObjetivo;
     return {
       numero: 5,
       icono: "group",
       titulo: "Paso 5: Proveedores Objetivo",
       descripcion:
-        "Clasificación CIIU, áreas SNIES y padrón habilitado para remisión",
+        "Clasificación CIIU, área y núcleo SNIES de la convocatoria",
       chip: {
-        texto: `${this.proveedoresNotificados} habilitados`,
+        texto:
+          cantidad == null
+            ? "Sin cálculo"
+            : `${cantidad} coincidencias`,
         icono: "groups",
-        tono: "vino",
+        tono: cantidad ? "vino" : "neutro",
       },
       campos: [
         {
@@ -854,16 +869,22 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
           valor: this.areaNbcTexto || "—",
         },
         {
-          etiqueta: "Impacto de la convocatoria",
-          valor: this.proveedoresNotificados
-            ? `${this.proveedoresNotificados} empresas notificadas automáticamente vía ÁGORA`
-            : "Sin proveedores por notificar",
+          etiqueta: "Proveedores objetivo (coincidencias CIIU)",
+          valor:
+            cantidad == null
+              ? "No disponible para consultar"
+              : cantidad === 0
+                ? "Sin proveedores coincidentes"
+                : `${cantidad} ${cantidad === 1 ? "proveedor coincide" : "proveedores coinciden"} con las actividades CIIU`,
           tipo: "destacado",
         },
       ],
-      codigos: this.actividades.map(
-        (actividad) => `${actividad.codigo} - ${actividad.descripcion}`,
-      ),
+      codigos:
+        this.actividades.length > 0
+          ? this.actividades.map(
+              (actividad) => `${actividad.codigo} - ${actividad.descripcion}`,
+            )
+          : ["Sin actividades CIIU registradas"],
     };
   }
 
@@ -905,6 +926,11 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
       nombre: documento.nombre,
       clasificacion: etiquetaClasificacion(documento.clasificacion),
       obligatorio: documento.clasificacion === "obligatorio",
+      origen: documento.fijo
+        ? "norma"
+        : documento.documentoId
+          ? "guardado"
+          : "pendiente",
     }));
   }
 
@@ -931,51 +957,4 @@ export class PasoRevisionComponent implements OnInit, OnChanges {
   }
 }
 
-/**
- * Datos crudos de los pasos 1, 2, 4 y 5 que el asistente entrega al paso 7.
- *
- * Se pasan ya resueltos (etiquetas legibles incluidas) para que el acordeón no
- * dependa de los catálogos del resto del asistente.
- */
-export interface DatosRevision {
-  readonly numeroNecesidad: string;
-  readonly numeroCdp: string;
-  readonly rubro: string;
-  readonly unidadEjecutora: string;
-  readonly valorCdp: string;
-  readonly sede: string;
-  readonly dependenciaDestino: string;
-  readonly fechaAperturaLarga: string;
-  readonly fechaCierreLarga: string;
-  readonly diasPlazo: number;
-  readonly criterioSeleccion: string;
-  readonly planAccion: string;
-  readonly tipoContrato: string;
-  readonly medioPago: string;
-  readonly areaSnies: string;
-  readonly nucleoSnies: string;
-  readonly archivoMatriz: string;
-}
 
-/** Datos de revisión vacíos (estado inicial del asistente). */
-export function datosRevisionVacios(): DatosRevision {
-  return {
-    numeroNecesidad: "",
-    numeroCdp: "",
-    rubro: "",
-    unidadEjecutora: "",
-    valorCdp: "",
-    sede: "",
-    dependenciaDestino: "",
-    fechaAperturaLarga: "",
-    fechaCierreLarga: "",
-    diasPlazo: 0,
-    criterioSeleccion: "",
-    planAccion: "",
-    tipoContrato: "",
-    medioPago: "",
-    areaSnies: "",
-    nucleoSnies: "",
-    archivoMatriz: "",
-  };
-}

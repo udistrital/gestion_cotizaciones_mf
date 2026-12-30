@@ -932,6 +932,37 @@ export class PasoDocumentosComponent implements OnInit {
     );
   }
 
+  /**
+   * Espera a que terminen las operaciones documentales en curso antes de
+   * abandonar el paso. Los requeridos y anexos se escriben contra el MID al
+   * momento; esta espera evita que el resumen se consulte con datos a medias.
+   */
+  async asegurarSincronizado(): Promise<boolean> {
+    const inicio = Date.now();
+    while (
+      Date.now() - inicio < 15_000 &&
+      (this.cargandoAnexos() ||
+        this.cargandoRequeridos() ||
+        this.requeridosEnProceso().size > 0 ||
+        this.anexos().some((anexo) => anexo.estado === "subiendo"))
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 75));
+    }
+    const pendientes =
+      this.cargandoAnexos() ||
+      this.cargandoRequeridos() ||
+      this.requeridosEnProceso().size > 0 ||
+      this.anexos().some((anexo) => anexo.estado === "subiendo");
+    if (pendientes) {
+      this.alerta.showAlert(
+        "Sincronización documental en curso",
+        "Espere a que terminen las operaciones documentales antes de continuar.",
+      );
+      return false;
+    }
+    return true;
+  }
+
   // ── Persistencia en el borrador ──────────────────────────────────────────
 
   /**

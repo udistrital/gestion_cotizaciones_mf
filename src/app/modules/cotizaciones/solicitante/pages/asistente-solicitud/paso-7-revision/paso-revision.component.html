@@ -11,19 +11,19 @@
         Solicitud procesada correctamente
       </h2>
       <p class="exito__subtitulo">
-        La solicitud de cotización ha sido formalizada, radicada en el libro
-        digital de contratación y notificada a los oferentes seleccionados.
+        La solicitud de cotización quedó en estado
+        <strong>{{ radicacion().estado }}</strong> y fue enviada a proveedores.
       </p>
 
       <div class="exito__radicado">
         <mat-icon aria-hidden="true">verified</mat-icon>
-        <span>Radicado oficial: {{ radicacion().numeroCotizacion }}</span>
+        <span>Solicitud: {{ radicacion().numeroCotizacion }}</span>
         <span class="exito__separador" aria-hidden="true"></span>
         <button
           class="exito__copiar"
           type="button"
           (click)="copiarRadicado()"
-          aria-label="Copiar el número de radicado"
+          aria-label="Copiar el identificador de la solicitud"
         >
           <mat-icon aria-hidden="true">content_copy</mat-icon>
           <span>Copiar</span>
@@ -32,38 +32,12 @@
 
       @if (copiado()) {
         <span class="exito__aviso-copia" role="status" aria-live="polite">
-          ¡Número de radicado copiado al portapapeles!
+          ¡Identificador copiado al portapapeles!
         </span>
       }
-
-      <div class="exito__timeline">
-        <div class="exito__timeline-bloque">
-          <mat-icon class="exito__timeline-icono" aria-hidden="true">
-            how_to_reg
-          </mat-icon>
-          <div>
-            <span class="exito__timeline-etiqueta">Libro Digital Oficial</span>
-            <span class="exito__timeline-valor">{{ libroOficial }}</span>
-          </div>
-        </div>
-        <span class="exito__timeline-divisor" aria-hidden="true"></span>
-        <div class="exito__timeline-bloque">
-          <mat-icon class="exito__timeline-icono" aria-hidden="true">
-            security
-          </mat-icon>
-          <div>
-            <span class="exito__timeline-etiqueta">
-              Hash criptográfico SHA-256
-            </span>
-            <span class="exito__timeline-valor exito__timeline-valor--codigo">
-              {{ hashAbreviado() }}
-            </span>
-          </div>
-        </div>
-      </div>
     </div>
 
-    <!-- Tarjeta de resumen de la radicación -->
+    <!-- Tarjeta de resumen de la solicitud procesada -->
     <div class="exito__resumen">
       <header class="exito__resumen-cabecera">
         <span class="exito__resumen-titulo-grupo">
@@ -71,22 +45,26 @@
             <mat-icon>receipt_long</mat-icon>
           </span>
           <h3 class="exito__resumen-titulo">
-            Resumen de radicación institucional
+            Resumen de la solicitud
           </h3>
         </span>
-        <span class="chip chip--pendiente">Estado: En convocatoria</span>
+        <span class="chip chip--pendiente">Estado: {{ radicacion().estado }}</span>
       </header>
 
       <dl class="exito__datos">
         <div class="exito__dato">
-          <dt class="exito__dato-etiqueta">N.° de cotización</dt>
+          <dt class="exito__dato-etiqueta">N.° de solicitud</dt>
           <dd class="exito__dato-valor exito__dato-valor--vino">
             {{ radicacion().numeroCotizacion }}
           </dd>
         </div>
         <div class="exito__dato">
-          <dt class="exito__dato-etiqueta">Fecha y hora de radicación</dt>
+          <dt class="exito__dato-etiqueta">Fecha y hora de procesamiento</dt>
           <dd class="exito__dato-valor">{{ fechaRadicacionTexto() }}</dd>
+        </div>
+        <div class="exito__dato">
+          <dt class="exito__dato-etiqueta">Responsable</dt>
+          <dd class="exito__dato-valor">{{ radicacion().responsable }}</dd>
         </div>
         <div class="exito__dato">
           <dt class="exito__dato-etiqueta">Presupuesto oficial</dt>
@@ -104,14 +82,14 @@
           </dd>
         </div>
         <div class="exito__dato exito__dato--ancho">
-          <dt class="exito__dato-etiqueta">Proveedores notificados</dt>
+          <dt class="exito__dato-etiqueta">Proveedores objetivo</dt>
           <dd class="exito__dato-valor">
             <span class="exito__dato-valor--vino">
-              {{ oferentesTexto() }}
+              {{ proveedoresTexto() }}
             </span>
-            <span class="exito__dato-nota">(Habilitados ÁGORA)</span>
           </dd>
-        </div>        <div class="exito__dato exito__dato--ancho exito__plazo">
+        </div>
+        <div class="exito__dato exito__dato--ancho exito__plazo">
           <span class="exito__plazo-texto">
             <mat-icon aria-hidden="true">hourglass_top</mat-icon>
             <span>
@@ -126,53 +104,34 @@
       </dl>
     </div>
 
-    <!-- Tarjeta de notificaciones despachadas -->
+    <!-- Notificaciones: se habilitarán con la implementación posterior -->
     <div class="exito__notificaciones">
       <span class="exito__notificaciones-icono" aria-hidden="true">
         <mat-icon>forward_to_inbox</mat-icon>
       </span>
       <div class="exito__notificaciones-cuerpo">
         <h3 class="exito__notificaciones-titulo">
-          Notificaciones despachadas con éxito
+          Notificación a proveedores
         </h3>
         <p class="exito__notificaciones-texto">
-          Se han enviado correos electrónicos con los pliegos técnicos y el
-          enlace de postulación a los {{ proveedoresTexto() }} que coincidieron
-          con las actividades CIIU y el núcleo SNIES.
+          El envío de correos y notificaciones a los proveedores objetivo se
+          habilitará en una entrega posterior. Los proveedores mostrados
+          corresponden únicamente a las coincidencias por actividad económica
+          CIIU registradas en la solicitud.
         </p>
-        <div class="exito__etiquetas">
-          @for (etiqueta of etiquetasNotificacion(); track etiqueta) {
-            <span class="exito__etiqueta">
-              <mat-icon aria-hidden="true">check</mat-icon>
-              <span>{{ etiqueta }}</span>
-            </span>
-          }
-        </div>
       </div>
     </div>
 
     <!-- Acciones de la vista de éxito -->
     <div class="exito__acciones">
-      <button class="boton-recto boton-recto--vino" type="button" (click)="descargarSolicitud()">
-        <mat-icon aria-hidden="true">picture_as_pdf</mat-icon>
-        <span>Descargar solicitud de cotización (PDF)</span>
-      </button>
       <button class="boton-recto" type="button" (click)="irAMisSolicitudes.emit()">
         <mat-icon aria-hidden="true">list_alt</mat-icon>
         <span>Ir a mis solicitudes</span>
       </button>
       <button class="boton-recto boton-recto--plano" type="button" (click)="reiniciarVista()">
-        <span>Ver expediente completo</span>
+        <span>Volver al resumen</span>
         <mat-icon aria-hidden="true">open_in_new</mat-icon>
       </button>
-    </div>
-
-    <div class="exito__aviso-tecnico" role="note">
-      <mat-icon aria-hidden="true">browser_updated</mat-icon>
-      <p>
-        Si su navegador bloquea la descarga, permita las ventanas emergentes de
-        este sitio.
-      </p>
     </div>
   </section>
 } @else {
@@ -231,14 +190,27 @@
       <ng-container acciones>
         <span class="chip chip--recto">
           <mat-icon aria-hidden="true">verified</mat-icon>
-          <span>RF-015 Cierre y Radicación</span>
+          <span>Estado: {{ radicacion().estado }}</span>
         </span>
         <span class="chip chip--recto">
-          <mat-icon aria-hidden="true">school</mat-icon>
-          <span>Convocatoria Docente &amp; Administrativa</span>
+          <mat-icon aria-hidden="true">event</mat-icon>
+          <span>Vigencia {{ radicacion().vigencia }}</span>
         </span>
       </ng-container>
     </banner-paso>
+  }
+
+  @if (cargandoDetalle) {
+    <p class="revision__aviso-calendario" role="status" aria-live="polite">
+      <mat-icon aria-hidden="true">hourglass_top</mat-icon>
+      <span>Consultando los datos persistidos de la solicitud…</span>
+    </p>
+  }
+  @if (errorDetalle) {
+    <p class="revision__aviso-calendario" role="alert">
+      <mat-icon aria-hidden="true">warning</mat-icon>
+      <span>{{ errorDetalle }}</span>
+    </p>
   }
 
   <!-- Aviso: el plazo se calculó sin el calendario de festivos -->

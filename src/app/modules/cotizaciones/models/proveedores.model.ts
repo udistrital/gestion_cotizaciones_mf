@@ -127,6 +127,8 @@ export interface OpcionSnies {
   readonly etiqueta: string;
   /** Icono Material representativo (clásicos, ya disponibles). */
   readonly icono: string;
+  /** Id del parámetro en Parámetros (solo para núcleos básicos). */
+  readonly parametroId?: number;
 }
 
 /** Códigos tipo_parametro asociados al área tipo SNIES. */

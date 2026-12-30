@@ -1,4 +1,5 @@
 import {
+  ChangeDetectorRef,
   Component,
   DestroyRef,
   EventEmitter,
@@ -77,10 +78,18 @@ import {
 } from "../../../models/documentos.model";
 import { PASOS_SOLICITUD } from "./asistente-solicitud.const";
 import {
+  DatosRevision,
   ResumenRadicacion,
-  contarProveedoresNotificados,
-  pluralizarProveedores,
+  datosRevisionVacios,
 } from "../../../models/revision.model";
+import {
+  actividadesDesdeDetalleMid,
+  anexosDesdeDetalleMid,
+  documentosRequeridosDesdeDetalleMid,
+  itemsDesdeDetalleMid,
+  parametrosPagoDesdeDetalleMid,
+  resumenProveedoresDesdeDetalleMid,
+} from "../../../models/revision-persistida.util";
 import type { ItemVerificacion } from "../../../models/revision.model";
 import {
   EstadoCruce,
@@ -93,10 +102,14 @@ import {
 import { alMenosUnItem } from "./paso-3-items/paso-items.component";
 import { sumaPorcentajes } from "./paso-4-contratacion/paso-contratacion.component";
 import { criteriosProveedores } from "./paso-5-proveedores/paso-proveedores.component";
-import {
-  DatosRevision,
-  PasoRevisionComponent,
-} from "./paso-7-revision/paso-revision.component";
+import { PasoRevisionComponent } from "./paso-7-revision/paso-revision.component";
+import { PasoContratacionComponent } from "./paso-4-contratacion/paso-contratacion.component";
+import { PasoProveedoresComponent } from "./paso-5-proveedores/paso-proveedores.component";
+import { PasoDocumentosComponent } from "./paso-6-documentos/paso-documentos.component";
+import { PasoItemsComponent } from "./paso-3-items/paso-items.component";
+import { ProveedoresObjetivoMidService } from "../../../services/proveedores-objetivo-mid.service";
+import type { SolicitudCotizacionDetalleData } from "../../../models/solicitud-cotizacion-detalle.model";
+import { numeroNecesidadDesdeMid } from "../../../models/edicion-solicitud-mid.mapper";
 
 const PRIMER_PASO = 1;
 const SEGUNDO_PASO = 2;
@@ -155,6 +168,7 @@ export class AsistenteSolicitudComponent implements OnInit {
   private readonly catalogos = inject(RegistroPersonaJuridicaCatalogosService);
   private readonly mid = inject(SolicitudCotizacionMidService);
   private readonly estadoMid = inject(EstadoSolicitudMidService);
+  private readonly proveedoresObjetivo = inject(ProveedoresObjetivoMidService);
 
   /**
    * Envío real del paso 7 ("Procesar solicitud"): pasa la solicitud guardada
@@ -239,6 +253,26 @@ export class AsistenteSolicitudComponent implements OnInit {
   @ViewChild(PasoRevisionComponent)
   private pasoRevision?: PasoRevisionComponent;
 
+  @ViewChild(PasoItemsComponent)
+  private pasoItems?: PasoItemsComponent;
+
+  @ViewChild(PasoContratacionComponent)
+  private pasoContratacion?: PasoContratacionComponent;
+
+  @ViewChild(PasoProveedoresComponent)
+  private pasoProveedores?: PasoProveedoresComponent;
+
+  @ViewChild(PasoDocumentosComponent)
+  private pasoDocumentos?: PasoDocumentosComponent;
+
+  /** Detalle persistido de la versión consultado al entrar al paso 7. */
+  readonly detallePersistido = signal<SolicitudCotizacionDetalleData | null>(
+    null,
+  );
+  readonly cargandoDetalle = signal(false);
+  readonly errorDetalle = signal("");
+  readonly proveedoresCoincidentes = signal<number | null>(null);
+
   /** Textos del bloque de estado de la barra de acciones. */
   readonly estadoMensaje = signal("Borrador sin guardar");
   readonly estadoDetalle = signal(
@@ -253,6 +287,7 @@ export class AsistenteSolicitudComponent implements OnInit {
     private readonly destroyRef: DestroyRef,
     private readonly calendarioFestivos: CalendarioFestivosService,
     private readonly dependenciasService: DependenciasService,
+    private readonly cdr: ChangeDetectorRef,
   ) {
     this.asistenteForm = fb.group({
       // Paso 1 (implementado)
@@ -293,6 +328,9 @@ export class AsistenteSolicitudComponent implements OnInit {
           tipoContrato: ["", Validators.required],
           medioPago: ["", Validators.required],
           formaPago: ["", Validators.required],
+          // Ids de catálogo que viajan al MID (`TipoContratoId`, `MedioPagoId`).
+          tipoContratoId: [null as number | null],
+          medioPagoId: [null as number | null],
           // Arreglo plano de parámetros de pago; el validador de grupo exige
           // que sumen exactamente 100 %.
           parametros: [[]],
@@ -652,6 +690,18 @@ export class AsistenteSolicitudComponent implements OnInit {
       const numero = Number(valor);
       return Number.isSafeInteger(numero) && numero > 0 ? numero : null;
     };
+    const contratacion = this.contratacionForm.getRawValue() as {
+      tipoContratoId?: number | null;
+      medioPagoId?: number | null;
+    };
+    const tipoContratoId = enteroPositivo(contratacion.tipoContratoId);
+    if (tipoContratoId !== null) {
+      campos.TipoContratoId = tipoContratoId;
+    }
+    const medioPagoId = enteroPositivo(contratacion.medioPagoId);
+    if (medioPagoId !== null) {
+      campos.MedioPagoId = medioPagoId;
+    }
     const dependenciaSolicitante = enteroPositivo(
       general.dependenciaSolicitante,
     );
@@ -993,6 +1043,164 @@ export class AsistenteSolicitudComponent implements OnInit {
     };
   }
 
+  // ── Datos persistidos del paso 7 ─────────────────────────────────────────
+
+  get itemsPersistidos(): readonly ItemSolicitud[] {
+    const detalle = this.detallePersistido();
+    return detalle ? itemsDesdeDetalleMid(detalle) : this.itemsRegistrados;
+  }
+
+  get resumenItemsPersistido(): ReturnType<typeof resumirItems> {
+    return resumirItems(this.itemsPersistidos);
+  }
+
+  get parametrosPagoPersistidos(): readonly ParametroPago[] {
+    const detalle = this.detallePersistido();
+    return detalle
+      ? parametrosPagoDesdeDetalleMid(detalle)
+      : this.parametrosPago;
+  }
+
+  get actividadesPersistidas(): readonly ActividadVinculada[] {
+    const detalle = this.detallePersistido();
+    return detalle
+      ? actividadesDesdeDetalleMid(detalle)
+      : this.actividadesVinculadas;
+  }
+
+  get anexosPersistidos(): readonly AnexoSolicitud[] {
+    const detalle = this.detallePersistido();
+    return detalle ? anexosDesdeDetalleMid(detalle) : this.anexosCargados;
+  }
+
+  get documentosRequeridosPersistidos(): readonly DocumentoOferente[] {
+    const detalle = this.detallePersistido();
+    if (!detalle) {
+      return this.documentosRequeridos;
+    }
+    const fijos = DOCUMENTOS_OFERENTE_SEMILLA.filter((doc) => doc.fijo);
+    return [
+      ...fijos,
+      ...documentosRequeridosDesdeDetalleMid(detalle),
+    ];
+  }
+
+  get resumenProveedoresPersistido(): ResumenSolicitudProveedores {
+    const detalle = this.detallePersistido();
+    if (!detalle) {
+      return this.resumenProveedores;
+    }
+    const dependencia = this.etiquetaDependencia(
+      detalle.DependenciaSolicitanteId ?? null,
+    );
+    return resumenProveedoresDesdeDetalleMid(
+      detalle,
+      dependencia,
+      resumirItems(this.itemsPersistidos).tipo,
+    );
+  }
+
+  get datosRevisionPersistidos(): DatosRevision {
+    const detalle = this.detallePersistido();
+    if (!detalle) {
+      return this.datosRevision;
+    }
+    const proveedores = this.proveedoresForm.getRawValue() as {
+      areaSnies?: string;
+    };
+    const cruce = this.resultadoCruce();
+    const disponibilidad = cruce?.presupuesto.disponibilidades[0];
+    const unidad =
+      detalle.UnidadEjecutoraNombre ||
+      this.unidadesEjecutoras().find(
+        (opcion) => opcion.id === detalle.UnidadEjecutoraId,
+      )?.nombre ||
+      (detalle.UnidadEjecutoraId != null
+        ? String(detalle.UnidadEjecutoraId)
+        : "");
+    const nucleos = detalle.NucleosBasicos ?? [];
+    const nucleoTexto = nucleos
+      .map((nucleo) => nucleo.Nombre || nucleo.Codigo || "")
+      .filter(Boolean)
+      .join(", ");
+    const areaTexto = nucleos.length > 0 ? String(proveedores.areaSnies ?? "") : "";
+    const formas = detalle.FormasPago ?? [];
+    const primeraForma = formas[0];
+    const fechaApertura = detalle.FechaApertura ?? "";
+    const fechaCierre = detalle.FechaCierre ?? "";
+    return {
+      numeroNecesidad:
+        numeroNecesidadDesdeMid(detalle) || String(detalle.NumeroSolicitud ?? ""),
+      numeroCdp: disponibilidad?.numeroDisponibilidad ?? "",
+      rubro: disponibilidad
+        ? `${disponibilidad.rubro} - ${disponibilidad.rubroNombre}`
+        : "",
+      unidadEjecutora: unidad,
+      valorCdp: cruce?.presupuesto.valorCdp
+        ? formatoCop(cruce.presupuesto.valorCdp)
+        : "",
+      sede: cruce?.solicitud.sede ?? "",
+      dependenciaSolicitante: this.etiquetaDependencia(
+        detalle.DependenciaSolicitanteId ?? null,
+      ),
+      dependenciaDestino: this.etiquetaDependencia(
+        detalle.DependenciaDestinoId ?? null,
+      ),
+      fechaAperturaLarga: fechaApertura
+        ? formatoFechaLarga(fechaApertura.slice(0, 10))
+        : "",
+      fechaCierreLarga: fechaCierre
+        ? formatoFechaLarga(fechaCierre.slice(0, 10))
+        : "",
+      diasPlazo:
+        fechaApertura && fechaCierre
+          ? diasHabilesEntre(
+              fechaApertura.slice(0, 10),
+              fechaCierre.slice(0, 10),
+              this.calendarioFestivos.fechasFestivas(),
+            )
+          : 0,
+      criterioSeleccion: textoPlanoDesdeHtml(detalle.CriterioSeleccion ?? ""),
+      planAccion: textoPlanoDesdeHtml(detalle.PlanAccion ?? ""),
+      tipoContrato:
+        detalle.TipoContratoNombre || detalle.TipoContrato || "",
+      medioPago: detalle.MedioPagoNombre || detalle.MedioPago || "",
+      formaPago: primeraForma
+        ? primeraForma.TipoFormaPagoNombre || primeraForma.TipoFormaPago || ""
+        : "",
+      areaSnies: areaTexto,
+      nucleoSnies: nucleoTexto,
+      archivoMatriz: "",
+    };
+  }
+
+  get identificadorSolicitud(): string {
+    const detalle = this.detallePersistido();
+    if (detalle) {
+      return (
+        detalle.NumeroSolicitud?.trim() ||
+        `Solicitud #${detalle.SolicitudId}`
+      );
+    }
+    return this.solicitudId() != null
+      ? `Solicitud #${this.solicitudId()}`
+      : "Solicitud sin guardar";
+  }
+
+  get estadoSolicitudPersistido(): string {
+    const detalle = this.detallePersistido();
+    return detalle?.EstadoNombre || detalle?.Estado || "Borrador";
+  }
+
+  get responsableSolicitudPersistido(): string {
+    const detalle = this.detallePersistido();
+    return (
+      detalle?.ResponsableTerceroNombre ||
+      detalle?.UsuarioCreacionNombre ||
+      "No disponible"
+    );
+  }
+
   /** Siguiente componente según el paso activo. */
   get nombrePasoActual(): string {
     return (
@@ -1045,7 +1253,11 @@ export class AsistenteSolicitudComponent implements OnInit {
       return true;
     }
     if (this.pasoActual === SEPTIMO_PASO) {
-      return this.pasoPendienteValidacion === null;
+      return (
+        !this.cargandoDetalle() &&
+        !this.errorDetalle() &&
+        this.pasoPendienteValidacion === null
+      );
     }
     return false;
   }
@@ -1062,13 +1274,420 @@ export class AsistenteSolicitudComponent implements OnInit {
   }
 
   /**
-   * Validación final centralizada. El checklist y el procesamiento usan estos
-   * mismos resultados para evitar que un paso editado quede sin revalidar.
-   *
-   * Con un modo de edición, los pasos fuera del alcance no se evalúan: el
-   * expediente ya los tiene aprobados y el formulario está deshabilitado.
+   * Validación final centralizada. En creación compara el formulario local
+   * contra el detalle persistido del MID y distingue guardado, pendiente de
+   * guardar e incompleto. En edición conserva la validación local de S-04.
    */
   get validacionFinal(): readonly ValidacionPaso[] {
+    if (this.esEdicion) {
+      return this.validacionLocalEdicion();
+    }
+    const detalle = this.detallePersistido();
+    if (!detalle) {
+      const motivo =
+        this.errorDetalle() ||
+        "Guarde la solicitud en el sistema antes de procesarla.";
+      return [
+        this.verificacion(
+          PRIMER_PASO,
+          "Solicitud guardada en el sistema",
+          false,
+          "pendiente",
+          motivo,
+        ),
+      ];
+    }
+
+    const cruce = this.resultadoCruce();
+    const presupuestoValido =
+      this.necesidadForm.valid &&
+      this.estadoCruce() === "cargado" &&
+      !!cruce &&
+      cruce.presupuesto.disponibilidades.length > 0 &&
+      cruce.presupuesto.valorCdp > 0;
+    const datosPaso1 = this.necesidadForm.getRawValue() as {
+      unidadEjecutora?: string;
+      vigencia?: string;
+      numeroNecesidad?: string;
+    };
+    const unidadLocal = this.unidadesEjecutoras().find(
+      (opcion) =>
+        (opcion.codigo ?? String(opcion.id)) ===
+          String(datosPaso1.unidadEjecutora ?? "") ||
+        String(opcion.id) === String(datosPaso1.unidadEjecutora ?? ""),
+    );
+    const paso1Guardado =
+      (detalle.Vigencia ?? 0) > 0 &&
+      (detalle.UnidadEjecutoraId ?? 0) > 0 &&
+      detalle.NumeroNecesidad != null &&
+      !!detalle.Titulo?.trim() &&
+      (detalle.OrdenadorGastoId ?? 0) > 0;
+    const paso1Coincide =
+      unidadLocal?.id === detalle.UnidadEjecutoraId &&
+      Number(datosPaso1.vigencia) === (detalle.Vigencia ?? 0) &&
+      this.mismoNumeroNecesidad(
+        String(datosPaso1.numeroNecesidad ?? ""),
+        detalle.NumeroNecesidad,
+      ) &&
+      this.textoIgual(cruce?.solicitud.titulo, detalle.Titulo) &&
+      this.textoIgual(cruce?.caracteristicas.objetivo, detalle.Objetivo) &&
+      this.textoIgual(cruce?.caracteristicas.requisitos, detalle.Requisitos) &&
+      this.textoIgual(
+        cruce?.caracteristicas.observaciones,
+        detalle.Observaciones,
+      ) &&
+      this.textoIgual(
+        cruce?.caracteristicas.plazoEjecucion,
+        detalle.PlazoEjecucion,
+      ) &&
+      (cruce?.responsable.ordenadorGastoId ?? 0) ===
+        (detalle.OrdenadorGastoId ?? 0);
+    const paso1Completo = presupuestoValido && paso1Guardado;
+
+    const acuerdoMarcoAplica = !!cruce?.acuerdoMarco;
+    const acuerdoOk = !acuerdoMarcoAplica || this.acuerdoAceptado();
+
+    const datosPaso2 = this.datosGeneralesForm.getRawValue() as {
+      dependenciaSolicitante?: number | null;
+      dependenciaDestino?: number | null;
+      fechaApertura?: string;
+      fechaCierre?: string;
+      criterioSeleccion?: string;
+      planAccion?: string;
+    };
+    const paso2Guardado =
+      (detalle.DependenciaSolicitanteId ?? 0) > 0 &&
+      (detalle.DependenciaDestinoId ?? 0) > 0 &&
+      !!detalle.FechaApertura &&
+      !!detalle.FechaCierre &&
+      !!detalle.CriterioSeleccion?.trim() &&
+      this.datosGeneralesForm.valid;
+    const paso2Coincide =
+      Number(datosPaso2.dependenciaSolicitante) ===
+        detalle.DependenciaSolicitanteId &&
+      Number(datosPaso2.dependenciaDestino) ===
+        detalle.DependenciaDestinoId &&
+      this.textoIgual(datosPaso2.fechaApertura, detalle.FechaApertura) &&
+      this.textoIgual(datosPaso2.fechaCierre, detalle.FechaCierre) &&
+      this.textoIgual(datosPaso2.criterioSeleccion, detalle.CriterioSeleccion) &&
+      this.textoIgual(datosPaso2.planAccion, detalle.PlanAccion);
+
+    const itemsPersistidos = this.itemsPersistidos;
+    const itemsLocales = this.itemsRegistrados;
+    const paso3Guardado = itemsPersistidos.length > 0;
+    const paso3Coincide = this.mismosItems(itemsLocales, itemsPersistidos);
+
+    const formasPersistidas = this.parametrosPagoPersistidos;
+    const totalPagos = formasPersistidas.reduce(
+      (total, parametro) => total + Number(parametro.porcentaje ?? 0),
+      0,
+    );
+    const contratacionLocal = this.contratacionForm.getRawValue() as {
+      tipoContrato?: string;
+      medioPago?: string;
+      formaPago?: string;
+    };
+    const paso4Guardado =
+      (detalle.TipoContratoId ?? 0) > 0 &&
+      (detalle.MedioPagoId ?? 0) > 0 &&
+      formasPersistidas.length > 0 &&
+      Math.abs(totalPagos - 100) < 0.0001;
+    const paso4Coincide =
+      this.mismoCodigo(
+        contratacionLocal.tipoContrato,
+        detalle.TipoContrato,
+      ) &&
+      this.mismoCodigo(contratacionLocal.medioPago, detalle.MedioPago) &&
+      this.mismosPagos(this.parametrosPago, formasPersistidas) &&
+      this.formaPagoCoincide(
+        contratacionLocal.formaPago,
+        (detalle.FormasPago ?? [])[0]?.TipoFormaPago,
+      );
+
+    const actividadesPersistidas = this.actividadesPersistidas;
+    const actividadesLocales = this.actividadesVinculadas;
+    const tipoNecesidadPersistido = this.resumenItemsPersistido.tipo;
+    const sniesRequeridoPersistido =
+      tipoNecesidadPersistido === "servicios" ||
+      tipoNecesidadPersistido === "mixta";
+    const nucleosPersistidos = detalle.NucleosBasicos ?? [];
+    const paso5Guardado =
+      actividadesPersistidas.length > 0 &&
+      (!sniesRequeridoPersistido || nucleosPersistidos.length > 0);
+    const proveedoresLocal = this.proveedoresForm.getRawValue() as {
+      areaSnies?: string;
+      nucleoSnies?: string;
+    };
+    const paso5Coincide =
+      this.mismasActividades(actividadesLocales, actividadesPersistidas) &&
+      (sniesRequeridoPersistido
+        ? nucleosPersistidos.some(
+            (nucleo) =>
+              (nucleo.Codigo ?? "").trim() ===
+                String(proveedoresLocal.nucleoSnies ?? "").trim() ||
+              (nucleo.Nombre ?? "").trim() ===
+                String(proveedoresLocal.nucleoSnies ?? "").trim(),
+          )
+        : true);
+
+    const docsPersistidos = detalle.DocumentosRequeridos ?? [];
+    const docsLocales = this.documentosRequeridos.filter(
+      (documento) => !documento.fijo,
+    );
+    const anexosPersistidos = this.anexosPersistidos;
+    const anexosLocales = this.anexosCargados.filter(
+      (anexo) => anexo.estado !== "error",
+    );
+    const paso6Coincide =
+      this.mismosDocs(docsLocales, docsPersistidos) &&
+      anexosLocales.every((anexo) => anexo.documentoId != null) &&
+      anexosLocales.length === anexosPersistidos.length;
+
+    return [
+      this.verificacionPersistida(
+        PRIMER_PASO,
+        "Presupuesto y datos generales persistidos",
+        paso1Completo,
+        paso1Coincide,
+        "Datos del paso 1 guardados y cruce SICAPITAL vigente.",
+        "Faltan datos de la necesidad o el cruce presupuestal en el paso 1.",
+        "Hay cambios del paso 1 sin guardar en el sistema.",
+      ),
+      this.verificacionPersistida(
+        PRIMER_PASO,
+        "Acuerdo marco aceptado",
+        acuerdoOk,
+        true,
+        !acuerdoMarcoAplica
+          ? "No aplica a esta necesidad"
+          : "Acuerdo marco aceptado",
+        "Debe aceptar el acuerdo marco en el paso 1.",
+        "Debe aceptar el acuerdo marco en el paso 1.",
+      ),
+      this.verificacionPersistida(
+        SEGUNDO_PASO,
+        "Datos generales y cronograma persistentes",
+        paso2Guardado,
+        paso2Coincide,
+        "Dependencias, fechas y criterio de selección guardados.",
+        "Complete los campos obligatorios y corrija el cronograma en el paso 2.",
+        "Hay cambios del paso 2 sin guardar en el sistema.",
+      ),
+      this.verificacionPersistida(
+        TERCER_PASO,
+        "Al menos un ítem persistido",
+        paso3Guardado,
+        paso3Coincide,
+        `${itemsPersistidos.length} ítems guardados en la solicitud.`,
+        "Registre al menos un ítem en el paso 3.",
+        "Los ítems del formulario no coinciden con los guardados en el sistema.",
+      ),
+      this.verificacionPersistida(
+        CUARTO_PASO,
+        "Contratación y forma de pago persistentes",
+        paso4Guardado,
+        paso4Coincide,
+        "Contratación y pagos guardados (100 %).",
+        `Complete la contratación y ajuste los pagos al 100 % en el paso 4 (actual: ${totalPagos} %).`,
+        "Hay cambios de contratación o pagos pendientes de guardar.",
+      ),
+      this.verificacionPersistida(
+        QUINTO_PASO,
+        "Proveedores objetivo persistidos",
+        paso5Guardado,
+        paso5Coincide,
+        `${actividadesPersistidas.length} actividades CIIU${sniesRequeridoPersistido ? " y criterio SNIES" : ""} guardados.`,
+        "Complete las actividades CIIU y los criterios SNIES requeridos en el paso 5.",
+        "Las actividades o el núcleo SNIES del formulario no coinciden con los guardados.",
+      ),
+      this.verificacionPersistida(
+        SEXTO_PASO,
+        "Matriz documental sincronizada",
+        true,
+        paso6Coincide,
+        docsPersistidos.length > 0
+          ? `${docsPersistidos.length} documentos requeridos guardados y anexos sincronizados.`
+          : "Matriz mínima de norma y anexos sincronizados.",
+        "Revise la matriz documental del paso 6.",
+        "Hay documentos o anexos locales pendientes de guardar.",
+      ),
+    ];
+  }
+
+  private verificacion(
+    paso: number,
+    titulo: string,
+    cumple: boolean,
+    estado: ItemVerificacion["estado"],
+    detalle: string,
+  ): ValidacionPaso {
+    return { paso, titulo, detalle, cumple, estado };
+  }
+
+  private verificacionPersistida(
+    paso: number,
+    titulo: string,
+    guardadoCompleto: boolean,
+    coincideLocal: boolean,
+    detalleGuardado: string,
+    detalleIncompleto: string,
+    detallePendiente: string,
+  ): ValidacionPaso {
+    if (!guardadoCompleto) {
+      return this.verificacion(
+        paso,
+        titulo,
+        false,
+        "incompleto",
+        detalleIncompleto,
+      );
+    }
+    if (!coincideLocal) {
+      return this.verificacion(
+        paso,
+        titulo,
+        false,
+        "pendiente",
+        detallePendiente,
+      );
+    }
+    return this.verificacion(paso, titulo, true, "guardado", detalleGuardado);
+  }
+
+  private textoIgual(
+    a: string | null | undefined,
+    b: string | null | undefined,
+  ): boolean {
+    return (a ?? "").trim() === (b ?? "").trim();
+  }
+
+  private mismoNumeroNecesidad(
+    local: string,
+    persistido: number | null | undefined,
+  ): boolean {
+    const digitosLocal = (local.match(/\d+/g) ?? []).join("");
+    const persistidoTexto =
+      persistido != null && Number.isFinite(persistido)
+        ? String(Math.trunc(persistido))
+        : "";
+    if (!digitosLocal && !persistidoTexto) {
+      return true;
+    }
+    return (
+      Number(digitosLocal.slice(-5).replace(/^0+/, "") || "0") ===
+      Number(persistidoTexto.replace(/^0+/, "") || "0")
+    );
+  }
+
+  private mismoCodigo(
+    local: string | null | undefined,
+    persistido: string | null | undefined,
+  ): boolean {
+    const a = (local ?? "").trim().toUpperCase();
+    const b = (persistido ?? "").trim().toUpperCase();
+    return a === b || (a === "" && b === "");
+  }
+
+  private formaPagoCoincide(
+    local: string | null | undefined,
+    persistido: string | null | undefined,
+  ): boolean {
+    const normalizar = (valor: string | null | undefined): string =>
+      (valor ?? "")
+        .trim()
+        .toUpperCase()
+        .replace(/_/g, "")
+        .replace("CONTRAENTREGA", "CONTRAENTREGA")
+        .replace("PAGOSPARCIALES", "PAGOSPARCIALES");
+    const a = normalizar(local).replace("PAGOSPARCIALES", "PAGOSPARCIALES");
+    const b = normalizar(persistido);
+    return a === b;
+  }
+
+  private mismasActividades(
+    locales: readonly ActividadVinculada[],
+    persistidas: readonly ActividadVinculada[],
+  ): boolean {
+    if (locales.length !== persistidas.length) {
+      return false;
+    }
+    const claves = new Set(
+      persistidas.map(
+        (actividad) =>
+          `${actividad.parametroId ?? ""}|${(actividad.codigo ?? "").trim()}`,
+      ),
+    );
+    return locales.every((actividad) =>
+      claves.has(
+        `${actividad.parametroId ?? ""}|${(actividad.codigo ?? "").trim()}`,
+      ),
+    );
+  }
+
+  private mismosItems(
+    locales: readonly ItemSolicitud[],
+    persistidos: readonly ItemSolicitud[],
+  ): boolean {
+    if (locales.length !== persistidos.length) {
+      return false;
+    }
+    const clave = (item: ItemSolicitud): string =>
+      `${(item.tipo ?? "").trim()}|${(item.nombre ?? "").trim()}|${Number(item.cantidad || 0)}|${(item.unidad ?? "").trim()}`;
+    const persistidas = new Map<string, number>();
+    for (const item of persistidos) {
+      const k = clave(item);
+      persistidas.set(k, (persistidas.get(k) ?? 0) + 1);
+    }
+    for (const item of locales) {
+      const k = clave(item);
+      const cantidad = persistidas.get(k) ?? 0;
+      if (cantidad <= 0) {
+        return false;
+      }
+      persistidas.set(k, cantidad - 1);
+    }
+    return true;
+  }
+
+  private mismosPagos(
+    locales: readonly ParametroPago[],
+    persistidos: readonly ParametroPago[],
+  ): boolean {
+    return (
+      locales.length === persistidos.length &&
+      locales.every(
+        (local, indice) =>
+          local.condicion.trim() ===
+            (persistidos[indice]?.condicion ?? "").trim() &&
+          Math.abs(
+            Number(local.porcentaje) -
+              Number(persistidos[indice]?.porcentaje ?? 0),
+          ) < 0.0001,
+      )
+    );
+  }
+
+  private mismosDocs(
+    locales: readonly DocumentoOferente[],
+    persistidos: readonly {
+      readonly Descripcion: string;
+      readonly Obligatorio: boolean;
+    }[],
+  ): boolean {
+    if (locales.length !== persistidos.length) {
+      return false;
+    }
+    return locales.every(
+      (local, indice) =>
+        !!local.documentoId &&
+        local.instruccion.trim() ===
+          (persistidos[indice]?.Descripcion ?? "").trim() &&
+        (local.clasificacion === "obligatorio") ===
+          !!persistidos[indice]?.Obligatorio,
+    );
+  }
+
+  private validacionLocalEdicion(): readonly ValidacionPaso[] {
     const cruce = this.resultadoCruce();
     const presupuestoValido =
       this.necesidadForm.valid &&
@@ -1095,6 +1714,7 @@ export class AsistenteSolicitudComponent implements OnInit {
           ? "CDP vigente sincronizado con SICAPITAL"
           : "Revise los datos de la necesidad y el cruce presupuestal en el paso 1.",
         cumple: this.cumplePaso(PRIMER_PASO, presupuestoValido),
+        estado: presupuestoValido ? "guardado" : "incompleto",
       },
       {
         paso: PRIMER_PASO,
@@ -1111,6 +1731,10 @@ export class AsistenteSolicitudComponent implements OnInit {
           PRIMER_PASO,
           !acuerdoMarcoAplica || this.acuerdoAceptado(),
         ),
+        estado:
+          !acuerdoMarcoAplica || this.acuerdoAceptado()
+            ? "guardado"
+            : "incompleto",
       },
       {
         paso: SEGUNDO_PASO,
@@ -1119,6 +1743,7 @@ export class AsistenteSolicitudComponent implements OnInit {
           ? `Plazo mínimo legal cumplido${this.datosRevision.diasPlazo ? ` (${this.datosRevision.diasPlazo} días)` : ""}`
           : "Complete los campos obligatorios y corrija el cronograma en el paso 2.",
         cumple: this.cumplePaso(SEGUNDO_PASO, this.datosGeneralesForm.valid),
+        estado: this.datosGeneralesForm.valid ? "guardado" : "incompleto",
       },
       {
         paso: TERCER_PASO,
@@ -1127,6 +1752,7 @@ export class AsistenteSolicitudComponent implements OnInit {
           ? `${this.resumenItems.totalItems} ítems cargados exitosamente`
           : "Agregue al menos un ítem al pliego en el paso 3.",
         cumple: this.cumplePaso(TERCER_PASO, this.itemsForm.valid),
+        estado: this.itemsForm.valid ? "guardado" : "incompleto",
       },
       {
         paso: CUARTO_PASO,
@@ -1138,6 +1764,7 @@ export class AsistenteSolicitudComponent implements OnInit {
             : `Complete la contratación y ajuste los pagos al 100 % en el paso 4 (actual: ${totalPagos} %).`,
         ),
         cumple: this.cumplePaso(CUARTO_PASO, this.contratacionForm.valid),
+        estado: this.contratacionForm.valid ? "guardado" : "incompleto",
       },
       {
         paso: QUINTO_PASO,
@@ -1149,6 +1776,7 @@ export class AsistenteSolicitudComponent implements OnInit {
             : "Complete las actividades CIIU y los criterios SNIES requeridos en el paso 5.",
         ),
         cumple: this.cumplePaso(QUINTO_PASO, this.proveedoresCompleto),
+        estado: this.proveedoresCompleto ? "guardado" : "incompleto",
       },
       {
         paso: SEXTO_PASO,
@@ -1163,6 +1791,10 @@ export class AsistenteSolicitudComponent implements OnInit {
           SEXTO_PASO,
           this.documentosForm.valid && this.documentosRequeridos.length > 0,
         ),
+        estado:
+          this.documentosForm.valid && this.documentosRequeridos.length > 0
+            ? "guardado"
+            : "incompleto",
       },
     ];
   }
@@ -1175,10 +1807,7 @@ export class AsistenteSolicitudComponent implements OnInit {
     );
   }
 
-  /**
-   * Valida el paso 5: al menos una actividad CIIU y, cuando la solicitud exige
-   * idoneidad técnica (servicios o mixta), el área y el núcleo SNIES.
-   */
+  /** Paso 5: valida CIIU y SNIES cuando el tipo de necesidad lo exige. */
   private get proveedoresCompleto(): boolean {
     if (!this.proveedoresForm.valid) {
       return false;
@@ -1331,12 +1960,22 @@ export class AsistenteSolicitudComponent implements OnInit {
 
   /** Explica qué paso debe corregirse antes de procesar. */
   private ayudaPaso7(): string {
+    if (this.cargandoDetalle()) {
+      return "Consultando los datos persistidos de la solicitud…";
+    }
+    if (this.errorDetalle()) {
+      return this.errorDetalle();
+    }
     const pendiente = this.validacionFinal.find(
       (validacion) => !validacion.cumple,
     );
-    return pendiente
-      ? `Solicitud incompleta: corrija el paso ${pendiente.paso} (${pendiente.titulo}).`
-      : "";
+    if (!pendiente) {
+      return "";
+    }
+    if (pendiente.estado === "pendiente") {
+      return `Hay cambios pendientes de guardar en el paso ${pendiente.paso} (${pendiente.titulo}).`;
+    }
+    return `Solicitud incompleta: corrija el paso ${pendiente.paso} (${pendiente.titulo}).`;
   }
 
   // ── Datos del paso 7 (revisión y procesar) ───────────────────────────────
@@ -1529,9 +2168,24 @@ export class AsistenteSolicitudComponent implements OnInit {
     );
   }
 
+  /**
+   * Fuerza la detección de cambios tras mover `pasoActual`.
+   *
+   * El cambio de paso ocurre después de una espera asíncrona (sincronización
+   * con el MID) y no siempre coincide con una señal; sin esto, el pie y el
+   * cuerpo pueden quedar mostrando el paso anterior hasta la siguiente
+   * interacción.
+   */
+  private refrescarPaso(): void {
+    this.cdr.detectChanges();
+  }
+
   /** Navega a cualquier paso dentro del rango del asistente. */
-  irAlPaso(paso: number): void {
-    if (paso < PRIMER_PASO || paso > ULTIMO_PASO) {
+  async irAlPaso(paso: number): Promise<void> {
+    if (paso < PRIMER_PASO || paso > ULTIMO_PASO || paso === this.pasoActual) {
+      return;
+    }
+    if (this.registrando()) {
       return;
     }
     if (
@@ -1541,12 +2195,135 @@ export class AsistenteSolicitudComponent implements OnInit {
       this.pasoNecesidad?.reabrirAcuerdoPendiente();
       return;
     }
+    if (!this.esEdicion && !(await this.sincronizarPasoActual())) {
+      return;
+    }
     this.pasoActual = paso;
     this.pasoAlcanzado = Math.max(this.pasoAlcanzado, paso);
+    this.refrescarPaso();
 
     /** Avanza al siguiente paso sin bloquear la navegación por validaciones. */
     if (this.esEdicion) {
       this.actualizarDiferencias();
+    } else if (this.pasoActual === SEPTIMO_PASO) {
+      await this.cargarResumenPersistido();
+    }
+  }
+
+  /**
+   * Persiste el paso actual antes de navegar. Los pasos 3 y 6 ya escriben de
+   * forma inmediata contra el MID; aquí se espera su sincronización cuando
+   * existe una operación en curso.
+   */
+  private async sincronizarPasoActual(): Promise<boolean> {
+    if (this.esEdicion) {
+      return true;
+    }
+    switch (this.pasoActual) {
+      case PRIMER_PASO: {
+        if (
+          !this.necesidadForm.valid ||
+          this.estadoCruce() !== "cargado" ||
+          this.opcionesUnidades().length === 0
+        ) {
+          // Sin los mínimos no se puede crear; se permite navegar para que el
+          // resumen señale la información incompleta.
+          return true;
+        }
+        return this.sincronizarPaso1();
+      }
+      case SEGUNDO_PASO: {
+        if (this.versionId() === null) {
+          return true;
+        }
+        if (
+          this.datosGeneralesForm.valid &&
+          this.datosPaso2() !== null
+        ) {
+          return this.sincronizarPaso2();
+        }
+        // Guarda el avance parcial de los campos ya diligenciados.
+        return this.guardarParcialMid(false);
+      }
+      case TERCER_PASO: {
+        const ok = await (this.pasoItems?.asegurarSincronizado() ??
+          Promise.resolve(true));
+        return ok;
+      }
+      case CUARTO_PASO: {
+        await this.esperarOperacionPaso4();
+        if (this.versionId() === null) {
+          return true;
+        }
+        return this.guardarParcialMid(false);
+      }
+      case QUINTO_PASO: {
+        const ok = await (this.pasoProveedores?.asegurarSniesSincronizado() ??
+          Promise.resolve(true));
+        return ok;
+      }
+      case SEXTO_PASO: {
+        const ok = await (this.pasoDocumentos?.asegurarSincronizado() ??
+          Promise.resolve(true));
+        return ok;
+      }
+      default:
+        return true;
+    }
+  }
+
+  private async esperarOperacionPaso4(): Promise<void> {
+    const inicio = Date.now();
+    while (
+      this.pasoContratacion?.operacionRemotaEnCurso() &&
+      Date.now() - inicio < 10_000
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+
+  /**
+   * Consulta el detalle persistido de la versión y los proveedores objetivo
+   * coincidentes por CIIU para construir el resumen del paso 7.
+   */
+  async cargarResumenPersistido(): Promise<void> {
+    const versionId = this.versionId();
+    if (versionId === null || versionId <= 0) {
+      this.detallePersistido.set(null);
+      this.errorDetalle.set(
+        "La solicitud aún no está guardada en el servicio de cotizaciones.",
+      );
+      return;
+    }
+    this.cargandoDetalle.set(true);
+    this.errorDetalle.set("");
+    try {
+      const terceroId = await this.usuario.getPersonaId();
+      const detalle = await firstValueFrom(
+        this.mid.obtenerDetalle(versionId, terceroId),
+      );
+      this.detallePersistido.set(detalle);
+      const raiz = this.solicitudId() ?? detalle.SolicitudId;
+      this.solicitudId.set(raiz);
+      if (raiz > 0) {
+        try {
+          const proveedores = await firstValueFrom(
+            this.proveedoresObjetivo.buscarProveedores(raiz),
+          );
+          this.proveedoresCoincidentes.set(proveedores.length);
+        } catch {
+          this.proveedoresCoincidentes.set(null);
+        }
+      }
+    } catch (error) {
+      this.detallePersistido.set(null);
+      this.errorDetalle.set(
+        error instanceof Error
+          ? error.message
+          : "No fue posible consultar el detalle persistido de la solicitud.",
+      );
+    } finally {
+      this.cargandoDetalle.set(false);
     }
   }
 
@@ -1566,21 +2343,19 @@ export class AsistenteSolicitudComponent implements OnInit {
       return;
     }
     if (!this.esEdicion) {
-      if (this.pasoActual === PRIMER_PASO) {
-        if (!(await this.sincronizarPaso1())) {
-          return;
-        }
-      } else if (this.pasoActual === SEGUNDO_PASO) {
-        if (!(await this.sincronizarPaso2())) {
-          return;
-        }
+      if (!(await this.sincronizarPasoActual())) {
+        return;
       }
     }
     this.pasoActual = Math.min(ULTIMO_PASO, this.pasoActual + 1);
     this.pasoAlcanzado = Math.max(this.pasoAlcanzado, this.pasoActual);
+    this.refrescarPaso();
     if (this.esEdicion) {
       this.actualizarDiferencias();
       return;
+    }
+    if (this.pasoActual === SEPTIMO_PASO) {
+      await this.cargarResumenPersistido();
     }
   }
 
@@ -1774,9 +2549,16 @@ export class AsistenteSolicitudComponent implements OnInit {
   }
 
   /** Vuelve al paso anterior o al listado desde el paso 1. */
-  regresar(): void {
+  async regresar(): Promise<void> {
+    if (this.registrando()) {
+      return;
+    }
     if (this.pasoActual > PRIMER_PASO) {
+      if (!this.esEdicion && !(await this.sincronizarPasoActual())) {
+        return;
+      }
       this.pasoActual -= 1;
+      this.refrescarPaso();
       return;
     }
     if (this.esEdicion) {
@@ -1803,15 +2585,23 @@ export class AsistenteSolicitudComponent implements OnInit {
       const pasoPendiente = this.pasoPendienteValidacion;
       if (pasoPendiente !== null) {
         this.pasoActual = pasoPendiente;
+        this.refrescarPaso();
         this.asistenteForm
           .get(this.grupoFormularioPorPaso(pasoPendiente))
           ?.markAllAsTouched();
         const nombrePaso =
           this.pasos.find((paso) => paso.numero === pasoPendiente)?.nombre ??
           `Paso ${pasoPendiente}`;
+        const pendiente = this.validacionFinal.find(
+          (validacion) => !validacion.cumple,
+        );
         void this.alerta.showAlert(
-          "Solicitud incompleta",
-          `Corrija las validaciones pendientes de ${nombrePaso} antes de procesar.`,
+          pendiente?.estado === "pendiente"
+            ? "Cambios pendientes de guardar"
+            : "Solicitud incompleta",
+          pendiente?.estado === "pendiente"
+            ? `Guarde los cambios pendientes de ${nombrePaso} antes de procesar.`
+            : `Corrija las validaciones pendientes de ${nombrePaso} antes de procesar.`,
         );
         return;
       }
@@ -1840,12 +2630,15 @@ export class AsistenteSolicitudComponent implements OnInit {
     }
   }
 
-  /** Subtítulo del botón "Procesar solicitud" (proveedores a notificar). */
+  /** Subtítulo del botón "Procesar solicitud" (proveedores objetivo reales). */
   get subtituloProcesar(): string {
-    const proveedores = contarProveedoresNotificados(
-      this.actividadesVinculadas.length,
-    );
-    return proveedores ? `Enviar a ${pluralizarProveedores(proveedores)}` : "";
+    const proveedores = this.proveedoresCoincidentes();
+    if (proveedores == null) {
+      return "";
+    }
+    return proveedores === 1
+      ? "1 proveedor objetivo"
+      : `${proveedores} proveedores objetivo`;
   }
 
   /** Marca la solicitud como radicada tras la confirmación del paso 7. */
@@ -1906,6 +2699,12 @@ export class AsistenteSolicitudComponent implements OnInit {
       }
       return;
     }
-    await this.guardarParcialMid(true);
+    await this.esperarOperacionPaso4();
+    await this.pasoProveedores?.asegurarSniesSincronizado();
+    await this.pasoDocumentos?.asegurarSincronizado();
+    const ok = await this.guardarParcialMid(true);
+    if (ok && this.pasoActual === SEPTIMO_PASO) {
+      await this.cargarResumenPersistido();
+    }
   }
 }

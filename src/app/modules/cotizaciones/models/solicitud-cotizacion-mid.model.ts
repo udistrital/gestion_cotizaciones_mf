@@ -54,6 +54,8 @@ export interface CamposParcialesBorrador {
   FechaCierre?: string;
   CriterioSeleccion?: string;
   PlanAccion?: string;
+  TipoContratoId?: number;
+  MedioPagoId?: number;
 }
 
 /** Datos editables del paso 2 que viajan al MID. */

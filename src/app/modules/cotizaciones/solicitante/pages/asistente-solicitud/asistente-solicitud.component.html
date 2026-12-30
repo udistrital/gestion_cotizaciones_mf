@@ -90,7 +90,7 @@
         <div [attr.inert]="pasoBloqueado(4) ? '' : null">
           <paso-contratacion
             [form]="contratacionForm"
-            [numeroSolicitud]="contextoEdicion?.solicitud?.id ?? null"
+            [idSolicitud]="solicitudId()"
           ></paso-contratacion>
         </div>
       } @else if (pasoActual === 5) {
@@ -128,15 +128,22 @@
         </div>
       } @else if (pasoActual === 7) {
         <paso-revision
-          [resumen]="resumenProveedores"
-          [items]="itemsRegistrados"
-          [resumenItems]="resumenItems"
-          [parametrosPago]="parametrosPago"
-          [actividades]="actividadesVinculadas"
-          [anexos]="anexosCargados"
-          [documentos]="documentosRequeridos"
-          [datosRevision]="datosRevision"
+          [resumen]="resumenProveedoresPersistido"
+          [items]="itemsPersistidos"
+          [resumenItems]="resumenItemsPersistido"
+          [parametrosPago]="parametrosPagoPersistidos"
+          [actividades]="actividadesPersistidas"
+          [anexos]="anexosPersistidos"
+          [documentos]="documentosRequeridosPersistidos"
+          [datosRevision]="datosRevisionPersistidos"
           [verificacionFinal]="validacionFinal"
+          [proveedoresObjetivo]="proveedoresCoincidentes()"
+          [identificadorSolicitud]="identificadorSolicitud"
+          [estadoSolicitud]="estadoSolicitudPersistido"
+          [responsableSolicitud]="responsableSolicitudPersistido"
+          [cargandoDetalle]="cargandoDetalle()"
+          [errorDetalle]="errorDetalle()"
+          [tieneDetallePersistido]="detallePersistido() !== null"
           [yaRadicada]="vistaExitosa()"
           [modoEdicion]="modoEdicion"
           [diferencias]="diferencias()"

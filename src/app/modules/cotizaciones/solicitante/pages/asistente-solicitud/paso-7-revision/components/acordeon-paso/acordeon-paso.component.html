@@ -143,6 +143,13 @@
                 </mat-icon>
                 <span>
                   {{ requisito.nombre }} ({{ requisito.clasificacion }})
+                  @if (requisito.origen === "norma") {
+                    · Norma
+                  } @else if (requisito.origen === "guardado") {
+                    · Guardado
+                  } @else if (requisito.origen === "pendiente") {
+                    · Pendiente de guardar
+                  }
                 </span>
               </span>
             }
