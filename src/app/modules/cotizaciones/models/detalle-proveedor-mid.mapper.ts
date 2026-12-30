@@ -65,6 +65,36 @@ function fechaUltimaModificacion(detalleMid: SolicitudCotizacionDetalleData): st
   return ultima ?? null;
 }
 
+/**
+ * Estado de la invitación, con el ajuste pendiente que el MID no guarda.
+ *
+ * Ningún proceso pasa las ofertas a `PEND_AJUSTE_POST` cuando se aprueba una
+ * modificación: el MID permite actualizar una oferta enviada mientras la
+ * solicitud está en `ENVIADA_PROV_MOD_COT` y la versión vigente es anterior
+ * a la última aprobación. Aquí se aplica la misma regla para habilitar P-05.
+ * Si alguna fecha no se puede comparar, una oferta enviada se trata como
+ * pendiente y un ajuste ya confirmado se respeta: el MID decide al guardar.
+ */
+function estadoInvitacionDesdeMid(
+  oferta: OfertaDetalleMid | null,
+  conModificacion: boolean,
+  fechaModificacion: string | null,
+): InvitacionProveedor["estado"] {
+  const estado = estadoPostulacionDesdeMid(oferta);
+  if (!oferta || !conModificacion) {
+    return estado;
+  }
+  if (estado !== "oferta-enviada" && estado !== "ajuste-confirmado") {
+    return estado;
+  }
+  const envio = Date.parse(oferta.Version.FechaEnvio);
+  const aprobacion = fechaModificacion ? Date.parse(fechaModificacion) : NaN;
+  if (Number.isNaN(envio) || Number.isNaN(aprobacion)) {
+    return estado === "oferta-enviada" ? "pendiente-ajuste" : estado;
+  }
+  return envio < aprobacion ? "pendiente-ajuste" : estado;
+}
+
 export interface EntradaDetalleProveedorMid {
   /** Detalle de la versión tal como llegó del MID. */
   readonly detalleMid: SolicitudCotizacionDetalleData;
@@ -107,7 +137,7 @@ export function detalleProveedorDesdeMid(
     // Sin oferta el MID no expone la invitación: se usa un id local estable.
     id: oferta ? String(oferta.InvitacionId) : `inv-${solicitud.id}`,
     solicitudId: solicitud.id,
-    estado: estadoPostulacionDesdeMid(oferta),
+    estado: estadoInvitacionDesdeMid(oferta, conModificacion, fechaModificacion),
     ...(enviada && oferta
       ? {
           fechaRadicacion: oferta.Version.FechaEnvio,
