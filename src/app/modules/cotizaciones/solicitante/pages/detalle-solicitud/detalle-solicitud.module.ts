@@ -11,6 +11,7 @@ import { PestanaItemsComponent } from "./pestanas/items/pestana-items.component"
 import { PestanaPresupuestoComponent } from "./pestanas/presupuesto/pestana-presupuesto.component";
 import { PestanaProveedoresObjetivoComponent } from "./pestanas/proveedores-objetivo/pestana-proveedores-objetivo.component";
 import { DialogoGuardadoComponent } from "./components/dialogo-guardado/dialogo-guardado.component";
+import { PanelVersionesComponent } from "./components/panel-versiones/panel-versiones.component";
 import { SolicitanteComponentsModule } from "../../solicitante-components.module";
 import { DetallePresentacionModule } from "./components/detalle-presentacion.module";
 
@@ -36,6 +37,7 @@ import { DetallePresentacionModule } from "./components/detalle-presentacion.mod
     PestanaDocumentosComponent,
     PestanaHistorialComponent,
     DialogoGuardadoComponent,
+    PanelVersionesComponent,
   ],
   imports: [
     CommonModule,

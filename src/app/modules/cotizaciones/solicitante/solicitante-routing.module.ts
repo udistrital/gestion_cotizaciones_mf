@@ -1,16 +1,17 @@
-import { NgModule } from '@angular/core';
-import { Routes, RouterModule } from '@angular/router';
-import { ListadoSolicitudesComponent } from './pages/listado-solicitudes/listado-solicitudes.component';
-import { AsistenteSolicitudComponent } from './pages/asistente-solicitud/asistente-solicitud.component';
-import { EditarSolicitudComponent } from './pages/editar-solicitud/editar-solicitud.component';
-import { ForoObservacionesPageComponent } from './pages/foro-observaciones/foro-observaciones-page.component';
-import { TableroOferentesComponent } from './pages/tablero-oferentes/tablero-oferentes.component';
-import { ComparadorCotizacionesComponent } from './pages/comparador-cotizaciones/comparador-cotizaciones.component';
-import { DetalleProveedorOfertaComponent } from './pages/detalle-proveedor-oferta/detalle-proveedor-oferta.component';
-import { DecisionCotizacionComponent } from './pages/decision-cotizacion/decision-cotizacion.component';
-import { ConfigurarSubsanacionComponent } from './pages/subsanacion/configurar-subsanacion/configurar-subsanacion.component';
-import { HistorialSubsanacionComponent } from './pages/subsanacion/historial-subsanacion/historial-subsanacion.component';
-import { solicitudDetalleResolver } from '../resolvers/solicitud-detalle.resolver';
+import { NgModule } from "@angular/core";
+import { Routes, RouterModule } from "@angular/router";
+import { ListadoSolicitudesComponent } from "./pages/listado-solicitudes/listado-solicitudes.component";
+import { AsistenteSolicitudComponent } from "./pages/asistente-solicitud/asistente-solicitud.component";
+import { EditarSolicitudComponent } from "./pages/editar-solicitud/editar-solicitud.component";
+import { ForoObservacionesPageComponent } from "./pages/foro-observaciones/foro-observaciones-page.component";
+import { TableroOferentesComponent } from "./pages/tablero-oferentes/tablero-oferentes.component";
+import { ComparadorCotizacionesComponent } from "./pages/comparador-cotizaciones/comparador-cotizaciones.component";
+import { DetalleProveedorOfertaComponent } from "./pages/detalle-proveedor-oferta/detalle-proveedor-oferta.component";
+import { DecisionCotizacionComponent } from "./pages/decision-cotizacion/decision-cotizacion.component";
+import { ConfigurarSubsanacionComponent } from "./pages/subsanacion/configurar-subsanacion/configurar-subsanacion.component";
+import { HistorialSubsanacionComponent } from "./pages/subsanacion/historial-subsanacion/historial-subsanacion.component";
+import { solicitudDetalleResolver } from "../resolvers/solicitud-detalle.resolver";
+import { versionVigenteGuard } from "../guards/version-vigente.guard";
 
 /**
  * Rutas del área solicitante.
@@ -49,6 +50,7 @@ const routes: Routes = [
   {
     path: ':id/observaciones',
     component: ForoObservacionesPageComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
     // El reintento cambia un query param para volver a ejecutar el resolver.
     runGuardsAndResolvers: 'paramsOrQueryParamsChange',
@@ -58,36 +60,42 @@ const routes: Routes = [
   {
     path: ':id/oferentes',
     component: TableroOferentesComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
     title: 'ÁGORA · Tablero de oferentes',
   },
   {
     path: ':id/evaluacion/proveedores/:proveedorId',
     component: DetalleProveedorOfertaComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
     title: 'ÁGORA · Detalle del proveedor y su oferta',
   },
   {
     path: ':id/evaluacion/decision',
     component: DecisionCotizacionComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
     title: 'ÁGORA · Decisión y justificación',
   },
   {
     path: ':id/evaluacion',
     component: ComparadorCotizacionesComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
     title: 'ÁGORA · Comparador de cotizaciones',
   },
   {
     path: ':id/subsanacion/historial',
     component: HistorialSubsanacionComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
     title: 'ÁGORA · Historial de subsanación',
   },
   {
     path: ':id/subsanacion',
     component: ConfigurarSubsanacionComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
     title: 'ÁGORA · Subsanación documental',
   },

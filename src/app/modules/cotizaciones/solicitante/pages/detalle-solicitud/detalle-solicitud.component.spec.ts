@@ -4,11 +4,14 @@ import { MatDialog } from "@angular/material/dialog";
 import { MatMenuModule } from "@angular/material/menu";
 import { ActivatedRoute, Router } from "@angular/router";
 import { RouterTestingModule } from "@angular/router/testing";
-import { BehaviorSubject } from "rxjs";
+import { BehaviorSubject, of } from "rxjs";
 import { PermisosSolicitudService } from "src/app/core/services/permisos-solicitud.service";
+import { UserService } from "src/app/core/services/user.service";
 import { AlertService } from "src/app/shared/services/alert.service";
 import type { ResultadoResolverSolicitud } from "../../../resolvers/solicitud.resolver";
 import type { SolicitudDetalle } from "../../../models/solicitud.model";
+import { SolicitudCotizacionMidService } from "../../../services/solicitud-cotizacion-mid.service";
+import { SolicitudesService } from "../../../services/solicitudes.service";
 import { DetalleSolicitudComponent } from "./detalle-solicitud.component";
 
 describe("DetalleSolicitudComponent · datos reales del MID", () => {
@@ -37,6 +40,9 @@ describe("DetalleSolicitudComponent · datos reales del MID", () => {
   let componente: DetalleSolicitudComponent;
   let datosRuta: BehaviorSubject<Record<string, unknown>>;
   let navegar: jest.SpyInstance;
+  let dialog: { open: jest.Mock };
+  let mid: { listarVersiones: jest.Mock };
+  let solicitudes: { listarVersionesEjemplo: jest.Mock };
   let permisos: {
     accionesPermitidas: jest.Mock;
     puede: jest.Mock;
@@ -57,6 +63,39 @@ describe("DetalleSolicitudComponent · datos reales del MID", () => {
       etiquetaAccion: jest.fn(() => "Modificar"),
       rutaAccion: jest.fn(() => null),
     };
+    dialog = { open: jest.fn() };
+    solicitudes = { listarVersionesEjemplo: jest.fn(() => []) };
+    mid = {
+      listarVersiones: jest.fn(() =>
+        of({
+          SolicitudId: 10,
+          VersionActualId: 20,
+          Total: 2,
+          Versiones: [
+            {
+              VersionId: 20,
+              Numero: 2,
+              EstadoId: 8195,
+              Estado: "ENVIADA_PROV_COT",
+              EstadoNombre: "Enviada a proveedores",
+              Vigente: true,
+              FechaCreacion: "2026-12-10T10:00:00-05:00",
+              UsuarioNombre: "Ana Solicitante",
+            },
+            {
+              VersionId: 19,
+              Numero: 1,
+              EstadoId: 8195,
+              Estado: "ENVIADA_PROV_COT",
+              EstadoNombre: "Enviada a proveedores",
+              Vigente: false,
+              FechaCreacion: "2026-12-01T10:00:00-05:00",
+              UsuarioNombre: "Ana Solicitante",
+            },
+          ],
+        }),
+      ),
+    };
     TestBed.configureTestingModule({
       declarations: [DetalleSolicitudComponent],
       imports: [MatMenuModule, RouterTestingModule],
@@ -67,11 +106,17 @@ describe("DetalleSolicitudComponent · datos reales del MID", () => {
             data: datosRuta.asObservable(),
             snapshot: { data: datosRuta.value },
             paramMap: { get: () => "20" },
+            firstChild: {
+              snapshot: { routeConfig: { path: "items" } },
+            },
           },
         },
         { provide: PermisosSolicitudService, useValue: permisos },
+        { provide: UserService, useValue: { getPersonaId: jest.fn().mockResolvedValue(100) } },
+        { provide: SolicitudCotizacionMidService, useValue: mid },
+        { provide: SolicitudesService, useValue: solicitudes },
         { provide: AlertService, useValue: { showAlert: jest.fn() } },
-        { provide: MatDialog, useValue: { open: jest.fn() } },
+        { provide: MatDialog, useValue: dialog },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     });
@@ -115,6 +160,107 @@ describe("DetalleSolicitudComponent · datos reales del MID", () => {
     fixture.detectChanges();
     expect(componente.vista()).toBe("listo");
     expect(fixture.nativeElement.textContent).toContain("SOL-2026-0015");
+  });
+
+  it("muestra la versión en curso con su etiqueta v2.0 y el total", async () => {
+    montar();
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    const texto = fixture.nativeElement.textContent as string;
+    expect(texto).toContain("Versión v2.0 de 2");
+    expect(mid.listarVersiones).toHaveBeenCalledWith(20, 100);
+  });
+
+  it("abre el panel de versiones y navega conservando la pestaña activa", async () => {
+    montar();
+    await Promise.resolve();
+    await Promise.resolve();
+    dialog.open.mockReturnValue({
+      afterClosed: () => of({ tipo: "seleccionar", versionId: 19 }),
+    });
+    componente.abrirPanelVersiones();
+    expect(dialog.open).toHaveBeenCalled();
+    expect(navegar).toHaveBeenCalledWith([
+      "/cotizaciones",
+      "solicitudes",
+      "19",
+      "items",
+    ]);
+  });
+
+  it("muestra el selector de versiones también en una solicitud mock", () => {
+    montar();
+    solicitudes.listarVersionesEjemplo.mockReturnValue([
+      {
+        id: "SOL-2026-0042-v1",
+        numero: 1,
+        etiqueta: "v1.0",
+        estado: "borrador",
+        estadoCatalogo: { codigo: "BORRADOR_COT", etiqueta: "Borrador" },
+        vigente: false,
+        borradorModificacion: true,
+        anteriorId: null,
+        fecha: "01/12/2026 09:00 COT",
+        fechaIso: "2026-12-01T09:00:00-05:00",
+        usuario: "Usuario de ejemplo",
+      },
+      {
+        id: "SOL-2026-0042",
+        numero: 2,
+        etiqueta: "v2.0",
+        estado: "enviada-con-modificaciones",
+        estadoCatalogo: { codigo: "ENVIADA_PROV_MOD_COT", etiqueta: "Enviada con modificaciones" },
+        vigente: true,
+        borradorModificacion: false,
+        anteriorId: "SOL-2026-0042-v1",
+        fecha: "10/12/2026 10:00 COT",
+        fechaIso: "2026-12-10T10:00:00-05:00",
+        usuario: "Usuario de ejemplo",
+      },
+    ]);
+    datosRuta.next({
+      solicitud: {
+        estado: "ok",
+        solicitud: {
+          ...solicitud,
+          id: "SOL-2026-0042",
+          solicitudId: undefined,
+          versionId: undefined,
+          mid: undefined,
+          origenMid: false,
+          registroActual: true,
+          numeroSolicitud: "SOL-2026-0042",
+        } as unknown as SolicitudDetalle,
+      },
+    });
+    fixture.detectChanges();
+    const texto = fixture.nativeElement.textContent as string;
+    expect(texto).toContain("Versión v2.0 de 2");
+  });
+
+  it("en una versión histórica muestra aviso de solo lectura y oculta acciones", async () => {
+    montar();
+    await Promise.resolve();
+    await Promise.resolve();
+    datosRuta.next({
+      solicitud: {
+        estado: "ok",
+        solicitud: {
+          ...solicitud,
+          id: "19",
+          versionId: 19,
+          registroActual: false,
+        } as SolicitudDetalle,
+      },
+    });
+    fixture.detectChanges();
+    const texto = fixture.nativeElement.textContent as string;
+    expect(texto).toContain("Está consultando una versión histórica");
+    expect(texto).toContain("solo lectura");
+    expect(texto).not.toContain("Más acciones");
+    expect(componente.acciones()).toEqual([]);
+    expect(componente.esVersionHistorica()).toBe(true);
   });
 
   it("el botón de reintentar navega con un query param distinto", () => {

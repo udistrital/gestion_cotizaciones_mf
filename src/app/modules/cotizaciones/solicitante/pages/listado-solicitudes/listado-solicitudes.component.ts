@@ -30,6 +30,7 @@ import { SolicitudCotizacionListadoFiltros } from "../../../models/solicitud-cot
 import { versionSolicitud } from "../../../models/edicion-solicitud.model";
 import { DependenciasService } from "../../../services/dependencias.service";
 import { SolicitudCotizacionMidService } from "../../../services/solicitud-cotizacion-mid.service";
+import { SolicitudesService } from "../../../services/solicitudes.service";
 import { RegistroPersonaJuridicaCatalogosService } from "src/app/modules/cotizaciones/services/catalogos/registro-persona-juridica-catalogos.service";
 import {
   DialogoCancelarSolicitudComponent,
@@ -50,6 +51,7 @@ const CODIGOS_TIPO_MID = new Set(["BIEN", "SERVICIO", "BIENES_SERVICIOS"]);
 export class ListadoSolicitudesComponent implements OnInit {
   constructor(
     private readonly mid: SolicitudCotizacionMidService,
+    private readonly solicitudesMock: SolicitudesService,
     private readonly usuario: UserService,
     private readonly catalogos: RegistroPersonaJuridicaCatalogosService,
     private readonly dependenciasService: DependenciasService,
@@ -357,15 +359,28 @@ export class ListadoSolicitudesComponent implements OnInit {
     this.vista.set("cargando");
     this.mensajeError = "";
 
-    this.cargaActual = this.mid
-      .listarSolicitante(this.terceroId, this.construirFiltrosMid())
+    this.cargaActual = forkJoin({
+      listado: this.mid.listarSolicitante(
+        this.terceroId,
+        this.construirFiltrosMid(),
+      ),
+      // Las solicitudes de ejemplo se agregan al final mientras se completan
+      // las vistas y acciones pendientes del módulo. Se cargan sin filtros
+      // para que todas las vistas y estados sigan disponibles durante las
+      // pruebas, sin importar los criterios aplicados al MID. Un fallo del
+      // mock no oculta el listado real del MID.
+      mock: this.solicitudesMock
+        .listarEjemplos({}, 0, 1000)
+        .pipe(catchError(() => of({ solicitudes: [], total: 0 }))),
+    })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (listado) => {
+        next: ({ listado, mock }) => {
           const catalogos = this.catalogosListado;
-          this.solicitudes = listado.Data.map((fila) =>
+          const reales = listado.Data.map((fila) =>
             mapearSolicitudListadoMid(fila, catalogos),
           );
+          this.solicitudes = [...reales, ...mock.solicitudes];
           this.total = listado.Total;
           this.vista.set("listo");
         },
@@ -480,19 +495,26 @@ export class ListadoSolicitudesComponent implements OnInit {
 
   get filasVisibles(): readonly Solicitud[] {
     const factor = this.ordenNumero === "desc" ? -1 : 1;
-    return [...this.solicitudes].sort((a, b) => {
-      const numeroA = Number(a.id);
-      const numeroB = Number(b.id);
-      if (
-        a.id.trim() !== "" &&
-        b.id.trim() !== "" &&
-        Number.isSafeInteger(numeroA) &&
-        Number.isSafeInteger(numeroB)
-      ) {
-        return factor * (numeroA - numeroB);
-      }
-      return factor * a.id.localeCompare(b.id);
-    });
+    const ordenar = (filas: readonly Solicitud[]): readonly Solicitud[] =>
+      [...filas].sort((a, b) => {
+        const numeroA = Number(a.id);
+        const numeroB = Number(b.id);
+        if (
+          a.id.trim() !== "" &&
+          b.id.trim() !== "" &&
+          Number.isSafeInteger(numeroA) &&
+          Number.isSafeInteger(numeroB)
+        ) {
+          return factor * (numeroA - numeroB);
+        }
+        return factor * a.id.localeCompare(b.id);
+      });
+    // Las solicitudes reales del MID siempre quedan primero; las de ejemplo
+    // se conservan al final para facilitar el acceso a vistas en desarrollo.
+    return [
+      ...ordenar(this.solicitudes.filter((fila) => Boolean(fila.mid))),
+      ...ordenar(this.solicitudes.filter((fila) => !fila.mid)),
+    ];
   }
 
   accionesDe(solicitud: Solicitud): readonly AccionSolicitud[] {

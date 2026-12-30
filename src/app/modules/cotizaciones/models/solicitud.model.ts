@@ -66,6 +66,8 @@ export interface Solicitud {
   readonly version?: string;
   /** Número de revisión monotónico; arranca en 1. */
   readonly revision?: number;
+  /** Total de versiones activas de la solicitud, cuando el MID lo informa. */
+  readonly totalVersiones?: number;
   /** Última modificación formateada ("14/02/2026 09:12 COT"). */
   readonly ultimaModificacion?: string;
   /** Modificación restringida enviada y aún no aprobada (S-08). */
