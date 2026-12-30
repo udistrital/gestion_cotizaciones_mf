@@ -61,6 +61,15 @@ Las variables se definen en `src/environments/`:
 - `environment.development.ts` — ambiente de pruebas
 - `environment.production.ts` — ambiente de producción
 
+`angular.json` sustituye `environment.ts` al compilar en desarrollo o
+producción. En ambos archivos `COTIZACIONES_MID_SERVICE` permanece como
+`PENDIENTE_CONFIGURAR`; la dirección local de `environment.ts` solo aplica al
+ambiente local. La configuración de CI versionada ejecuta los builds y publica
+`dist`, sin una sustitución de esa URL identificada en el repositorio.
+Infraestructura y el equipo responsable del despliegue deben confirmar el valor
+institucional efectivo, incluido `/v1`, y comprobar su incorporación en cada
+ambiente. No se ha verificado la configuración desplegada.
+
 ## Ejecución del Proyecto
 
 Este proyecto es parte de una infraestructura de microfrontend implementada con Single-SPA. Para ejecutarlo se requiere levantar el **Root**, que gestiona el enrutamiento de todos los microfrontends.

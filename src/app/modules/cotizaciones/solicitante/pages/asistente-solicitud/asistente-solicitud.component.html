@@ -122,7 +122,6 @@
         <div [attr.inert]="pasoBloqueado(6) ? '' : null">
           <paso-documentos
             [form]="documentosForm"
-            [numeroSolicitud]="contextoEdicion?.solicitud?.id ?? null"
             [idSolicitud]="solicitudId()"
           ></paso-documentos>
         </div>
