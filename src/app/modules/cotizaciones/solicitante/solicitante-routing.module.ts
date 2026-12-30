@@ -11,6 +11,7 @@ import { DecisionCotizacionComponent } from "./pages/decision-cotizacion/decisio
 import { ConfigurarSubsanacionComponent } from "./pages/subsanacion/configurar-subsanacion/configurar-subsanacion.component";
 import { HistorialSubsanacionComponent } from "./pages/subsanacion/historial-subsanacion/historial-subsanacion.component";
 import { solicitudDetalleResolver } from "../resolvers/solicitud-detalle.resolver";
+import { versionVigenteGuard } from "../guards/version-vigente.guard";
 
 /**
  * Rutas del área solicitante.
@@ -24,77 +25,84 @@ import { solicitudDetalleResolver } from "../resolvers/solicitud-detalle.resolve
  */
 const routes: Routes = [
   {
-    path: "",
+    path: '',
     component: ListadoSolicitudesComponent,
-    title: "ÁGORA · Mis solicitudes",
+    title: 'ÁGORA · Mis solicitudes',
   },
   {
-    path: "nueva",
+    path: 'nueva',
     component: AsistenteSolicitudComponent,
-    title: "ÁGORA · Nueva solicitud de cotización",
-    data: { titulo: "Nueva solicitud de cotización", pantalla: "S-02" },
+    title: 'ÁGORA · Nueva solicitud de cotización',
+    data: { titulo: 'Nueva solicitud de cotización', pantalla: 'S-02' },
   },
   {
-    path: ":id/editar",
+    path: ':id/editar',
     component: EditarSolicitudComponent,
-    title: "ÁGORA · Modificar solicitud",
-    data: { titulo: "Modificar solicitud", pantalla: "S-04" },
+    title: 'ÁGORA · Modificar solicitud',
+    data: { titulo: 'Modificar solicitud', pantalla: 'S-04' },
   },
   {
-    path: ":id/solicitar-modificacion",
+    path: ':id/solicitar-modificacion',
     component: EditarSolicitudComponent,
-    title: "ÁGORA · Solicitar modificación",
-    data: { titulo: "Solicitar modificación", pantalla: "S-04" },
+    title: 'ÁGORA · Solicitar modificación',
+    data: { titulo: 'Solicitar modificación', pantalla: 'S-04' },
   },
   {
-    path: ":id/observaciones",
+    path: ':id/observaciones',
     component: ForoObservacionesPageComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
     // El reintento cambia un query param para volver a ejecutar el resolver.
-    runGuardsAndResolvers: "paramsOrQueryParamsChange",
-    title: "ÁGORA · Foro de observaciones",
-    data: { titulo: "Foro de observaciones", pantalla: "S-06" },
+    runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+    title: 'ÁGORA · Foro de observaciones',
+    data: { titulo: 'Foro de observaciones', pantalla: 'S-06' },
   },
   {
-    path: ":id/oferentes",
+    path: ':id/oferentes',
     component: TableroOferentesComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
-    title: "ÁGORA · Tablero de oferentes",
+    title: 'ÁGORA · Tablero de oferentes',
   },
   {
-    path: ":id/evaluacion/proveedores/:proveedorId",
+    path: ':id/evaluacion/proveedores/:proveedorId',
     component: DetalleProveedorOfertaComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
-    title: "ÁGORA · Detalle del proveedor y su oferta",
+    title: 'ÁGORA · Detalle del proveedor y su oferta',
   },
   {
-    path: ":id/evaluacion/decision",
+    path: ':id/evaluacion/decision',
     component: DecisionCotizacionComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
-    title: "ÁGORA · Decisión y justificación",
+    title: 'ÁGORA · Decisión y justificación',
   },
   {
-    path: ":id/evaluacion",
+    path: ':id/evaluacion',
     component: ComparadorCotizacionesComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
-    title: "ÁGORA · Comparador de cotizaciones",
+    title: 'ÁGORA · Comparador de cotizaciones',
   },
   {
-    path: ":id/subsanacion/historial",
+    path: ':id/subsanacion/historial',
     component: HistorialSubsanacionComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
-    title: "ÁGORA · Historial de subsanación",
+    title: 'ÁGORA · Historial de subsanación',
   },
   {
-    path: ":id/subsanacion",
+    path: ':id/subsanacion',
     component: ConfigurarSubsanacionComponent,
+    canActivate: [versionVigenteGuard],
     resolve: { solicitud: solicitudDetalleResolver },
-    title: "ÁGORA · Subsanación documental",
+    title: 'ÁGORA · Subsanación documental',
   },
   {
-    path: ":id",
+    path: ':id',
     loadChildren: () =>
-      import("./pages/detalle-solicitud/detalle-solicitud.module").then(
+      import('./pages/detalle-solicitud/detalle-solicitud.module').then(
         (m) => m.DetalleSolicitudModule,
       ),
   },

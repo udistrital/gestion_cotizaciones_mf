@@ -1,0 +1,127 @@
+<section class="panel" aria-labelledby="versiones-titulo">
+  <header class="panel__cabecera">
+    <div class="panel__titulos">
+      <span class="panel__icono" aria-hidden="true">
+        <mat-icon>history</mat-icon>
+      </span>
+      <div>
+        <h2 id="versiones-titulo" class="panel__titulo">Versiones de la solicitud</h2>
+        <p class="panel__subtitulo">
+          {{ versiones.length }}
+          {{ versiones.length === 1 ? "versión registrada" : "versiones registradas" }}
+        </p>
+      </div>
+    </div>
+    <button
+      class="panel__cerrar"
+      type="button"
+      aria-label="Cerrar panel de versiones"
+      (click)="cerrar()"
+    >
+      <mat-icon aria-hidden="true">close</mat-icon>
+    </button>
+  </header>
+
+  <div class="panel__cuerpo">
+    @if (vigente; as v) {
+      <section class="vigente" aria-label="Versión vigente">
+        <div class="vigente__cabecera">
+          <span class="vigente__sello">
+            <mat-icon aria-hidden="true">verified</mat-icon>
+            <span>Vigente</span>
+          </span>
+          <span class="vigente__numero">{{ v.etiqueta }}</span>
+        </div>
+        <chip-estado
+          [estado]="v.estado"
+          [etiqueta]="v.estadoCatalogo.etiqueta"
+        ></chip-estado>
+        <p class="vigente__meta">
+          @if (v.fecha) {
+            <span>{{ v.fecha }}</span>
+          }
+          <span>{{ v.usuario }}</span>
+        </p>
+        @if (consultandoHistorica) {
+          <button class="boton-recto boton-recto--vino vigente__accion" type="button" (click)="irAVigente()">
+            <mat-icon aria-hidden="true">restore</mat-icon>
+            <span>Volver a la versión vigente</span>
+          </button>
+        }
+      </section>
+    }
+
+    <div class="lista__encabezado">
+      <h3 class="lista__titulo">Historial</h3>
+      <span class="lista__nota">Más reciente primero</span>
+    </div>
+
+    <ol class="lista" aria-label="Versiones de la solicitud">
+      @for (version of versiones; track version.id) {
+        <li class="lista__item">
+          <button
+            class="version"
+            [class.version--seleccionada]="version.id === seleccionadaId"
+            [class.version--vigente]="version.vigente"
+            type="button"
+            [attr.aria-current]="version.id === seleccionadaId ? 'true' : null"
+            (click)="seleccionar(version)"
+          >
+            <span class="version__marca" aria-hidden="true">
+              <span class="version__punto"></span>
+              @if (version.vigente) {
+                <mat-icon>verified</mat-icon>
+              } @else {
+                <mat-icon>history</mat-icon>
+              }
+            </span>
+            <span class="version__cuerpo">
+              <span class="version__cabecera">
+                <span class="version__numero">{{ version.etiqueta }}</span>
+                <span class="version__etiquetas">
+                  @if (version.vigente) {
+                    <span class="version__chip version__chip--vigente">Vigente</span>
+                  } @else if (version.borradorModificacion) {
+                    <span class="version__chip version__chip--borrador">En edición</span>
+                  } @else {
+                    <span class="version__chip">Histórica</span>
+                  }
+                  @if (version.id === seleccionadaId) {
+                    <span class="version__chip version__chip--consulta">En consulta</span>
+                  }
+                </span>
+              </span>
+
+              <chip-estado
+                [estado]="version.estado"
+                [etiqueta]="version.estadoCatalogo.etiqueta"
+              ></chip-estado>
+
+              <span class="version__meta">
+                @if (version.fecha) {
+                  <span>{{ version.fecha }}</span>
+                }
+                <span>{{ version.usuario }}</span>
+              </span>
+
+              @if (!version.vigente) {
+                <span class="version__solo-lectura">
+                  <mat-icon aria-hidden="true">lock</mat-icon>
+                  <span>Solo consulta</span>
+                </span>
+              }
+            </span>
+          </button>
+        </li>
+      }
+    </ol>
+
+    <p class="panel__aviso" role="note">
+      <mat-icon aria-hidden="true">info</mat-icon>
+      <span>
+        Las versiones históricas se conservan como registro y no se pueden
+        modificar. Está consultando {{ etiquetaSeleccionada }}.
+      </span>
+    </p>
+  </div>
+</section>

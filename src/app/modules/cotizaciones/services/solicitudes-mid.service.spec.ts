@@ -1,4 +1,4 @@
-import { TestBed } from "@angular/core/testing";
+import { TestBed, fakeAsync, tick } from "@angular/core/testing";
 import { firstValueFrom, Observable, of, throwError } from "rxjs";
 import type { CambioEstadoEntradaMid, CambioEstadoMid } from "../models/cambio-estado-mid.model";
 import type { FiltroListadoMid, SolicitudResumenMid } from "../models/solicitud-listado-mid.model";
@@ -62,6 +62,40 @@ describe("SolicitudesServiceMid.listar", () => {
     expect(filtros[0]).toEqual({ vigencia: undefined, estado: "ENVIADA_PROV_COT", busqueda: "papel", limit: 25, offset: 0 });
   });
 
+  it("lista los ejemplos de la capa mock sin consultar el MID", fakeAsync(() => {
+    let resultado: ResultadoListado | undefined;
+    service.listarEjemplos({}, 0, 1000).subscribe((r) => (resultado = r));
+    tick(700);
+
+    expect(filtros).toHaveLength(0);
+    expect(resultado?.solicitudes.length).toBeGreaterThan(4);
+    expect(resultado?.solicitudes.every((s) => !s.mid)).toBe(true);
+    expect(
+      resultado?.solicitudes.some((s) => s.estado === "en-evaluacion"),
+    ).toBe(true);
+    expect(
+      resultado?.solicitudes.some((s) => s.estado === "adjudicada"),
+    ).toBe(true);
+  }));
+
+  it("expone el historial de versiones de ejemplo sin consultar el MID", () => {
+    const versiones = service.listarVersionesEjemplo("SOL-2026-0042");
+    expect(versiones.map((v) => v.etiqueta)).toEqual([
+      "v1.0",
+      "v2.0",
+      "v3.0",
+      "v4.0",
+    ]);
+    expect(versiones.map((v) => v.id)).toEqual([
+      "SOL-2026-0042-v1",
+      "SOL-2026-0042-v2",
+      "SOL-2026-0042-v3",
+      "SOL-2026-0042",
+    ]);
+    expect(versiones.at(-1)?.vigente).toBe(true);
+    expect(filtros).toHaveLength(0);
+  });
+
   it("devuelve una lista vacía sin consultar el MID si el filtro no se puede aplicar", () => {
     const casos = [{ estado: "PUBLICADA" }, { estado: "ABIERTA" }, { unidadEjecutora: "RECTORIA" }, { tipoCotizacion: "bienes" }];
     for (const criterios of casos) {
@@ -114,6 +148,16 @@ describe("SolicitudesServiceMid.obtenerPorId", () => {
     expect(detalle?.titulo).toBe("Solicitud 4");
   });
 
+  it("resuelve el detalle de una versión histórica mock si el MID no la encuentra", fakeAsync(() => {
+    let detalle: SolicitudDetalle | null | undefined;
+    service.obtenerPorId("SOL-2026-0042-v1").subscribe((d) => (detalle = d));
+    tick(700);
+
+    expect(detalle?.id).toBe("SOL-2026-0042-v1");
+    expect(detalle?.version).toBe("v1.0");
+    expect(detalle?.registroActual).toBe(false);
+  }));
+
   it("no interpreta un id entero (el de la versión) como Id de la solicitud", () => {
     respuesta = [{ ...fila(7, "BORRADOR_COT"), NumeroSolicitud: null }];
     let detalle: SolicitudDetalle | null | undefined;
@@ -123,13 +167,14 @@ describe("SolicitudesServiceMid.obtenerPorId", () => {
     expect(filtros).toHaveLength(1);
   });
 
-  it("devuelve null si la solicitud no existe o su estado no se muestra", () => {
+  it("devuelve null si la solicitud no existe o su estado no se muestra", fakeAsync(() => {
     const resultados: (SolicitudDetalle | null)[] = [];
     service.obtenerPorId("SOL-999").subscribe((d) => resultados.push(d));
     respuesta = [fila(9, "VALIDADA")];
     service.obtenerPorId("SOL-9").subscribe((d) => resultados.push(d));
+    tick(700);
     expect(resultados).toEqual([null, null]);
-  });
+  }));
 
   it("arma el detalle con las secciones vacías, sin datos de ejemplo", () => {
     respuesta = [fila(4, "ENVIADA_PROV_COT")];

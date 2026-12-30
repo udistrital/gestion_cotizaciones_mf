@@ -90,6 +90,10 @@ export interface SolicitudCotizacionListadoFiltros {
 export interface SolicitudCotizacionListadoItem {
   Id: number;
   SolicitudId?: number | null;
+  /** Número cronológico de la versión vigente (1 = original). */
+  NumeroVersion?: number | null;
+  /** Total de versiones activas de la solicitud. */
+  CantidadVersiones?: number | null;
   NumeroSolicitud?: string | null;
   Vigencia?: number | null;
   UnidadEjecutoraId?: number | null;

@@ -37,6 +37,8 @@ import {
   fechaCierreSolicitud,
   tipoNecesidad,
 } from "../models/solicitud.model";
+import type { VersionSolicitud } from "../models/solicitud-version.model";
+import { etiquetaVersionSolicitud } from "../models/version-solicitud.util";
 import type {
   DecisionSolicitud,
   EnvioDecision,
@@ -183,6 +185,27 @@ export abstract class SolicitudesService {
     pagina: number,
     porPagina: number,
   ): Observable<ResultadoListado>;
+
+  /**
+   * Listado paginado de solicitudes de ejemplo.
+   *
+   * Es independiente de `listar`: la implementación conectada al MID lo hereda
+   * de la capa simulada para que la tabla pueda mostrar los datos de prueba sin
+   * volver a consultar el MID ni confundirlos con las solicitudes reales.
+   */
+  abstract listarEjemplos(
+    criterios: Partial<FiltroSolicitudes>,
+    pagina: number,
+    porPagina: number,
+  ): Observable<ResultadoListado>;
+
+  /**
+   * Versiones de ejemplo de una solicitud mock.
+   *
+   * Acepta el id vigente o el de una versión histórica sintética y devuelve
+   * todo el historial del grupo. No consulta el MID.
+   */
+  abstract listarVersionesEjemplo(id: string): readonly VersionSolicitud[];
 
   /**
    * Refleja en el listado el borrador registrado en el MID.
@@ -467,6 +490,15 @@ export abstract class SolicitudesService {
 }
 
 /**
+ * Días de vigencia de las fechas futuras de los mocks.
+ *
+ * Se usa un margen amplio para que las solicitudes de demostración no cambien
+ * sus acciones por el simple paso del tiempo mientras se implementan las
+ * vistas pendientes.
+ */
+const DIAS_VIGENCIA_MOCK = 60;
+
+/**
  * Fecha `dd/MM/yyyy` a N días de hoy.
  *
  * Las semillas representan procesos abiertos. Si el cierre queda congelado en
@@ -480,6 +512,136 @@ function fechaCortaRelativa(dias: number): string {
   const dia = String(fecha.getDate()).padStart(2, "0");
   const mes = String(fecha.getMonth() + 1).padStart(2, "0");
   return `${dia}/${mes}/${fecha.getFullYear()}`;
+}
+
+/**
+ * Cantidad de versiones de ejemplo por solicitud mock.
+ *
+ * La mayoría tiene dos versiones para probar la selección y algunas llegan a
+ * tres o cuatro para revisar el panel con historiales más largos.
+ */
+const CANTIDAD_VERSIONES_EJEMPLO: Readonly<Record<string, number>> = {
+  "SOL-2026-0042": 4,
+  "SOL-2026-0039": 4,
+  "SOL-2026-0180": 4,
+  "SOL-2026-0136": 4,
+  "SOL-2026-0170": 3,
+  "SOL-2026-0176": 3,
+  "SOL-2026-0151": 3,
+  "SOL-2026-0015": 3,
+  "SOL-2026-0142": 3,
+};
+
+/** Estados plausibles anteriores a cada estado vigente de una solicitud. */
+const ESTADOS_ANTERIORES_EJEMPLO: Readonly<
+  Record<EstadoSolicitud, readonly EstadoSolicitud[]>
+> = {
+  borrador: ["borrador"],
+  "enviada-proveedores": ["borrador"],
+  "modificando-solicitud": ["enviada-proveedores", "borrador"],
+  "en-revision-ordenador": [
+    "modificando-solicitud",
+    "enviada-proveedores",
+    "borrador",
+  ],
+  "modificacion-rechazada": [
+    "en-revision-ordenador",
+    "modificando-solicitud",
+    "enviada-proveedores",
+  ],
+  "enviada-con-modificaciones": [
+    "modificando-solicitud",
+    "enviada-proveedores",
+    "borrador",
+  ],
+  "en-evaluacion": ["enviada-proveedores", "borrador"],
+  "aprobacion-ordenador": [
+    "en-evaluacion",
+    "enviada-proveedores",
+    "borrador",
+  ],
+  adjudicada: [
+    "aprobacion-ordenador",
+    "en-evaluacion",
+    "enviada-proveedores",
+  ],
+  "observaciones-adjudicacion": [
+    "adjudicada",
+    "en-evaluacion",
+    "enviada-proveedores",
+  ],
+  "adjudicacion-confirmada": [
+    "observaciones-adjudicacion",
+    "adjudicada",
+    "en-evaluacion",
+  ],
+  desierta: ["en-evaluacion", "enviada-proveedores", "borrador"],
+  cancelada: ["enviada-proveedores", "borrador"],
+  desconocido: ["borrador"],
+};
+
+function idBaseVersionEjemplo(id: string): string {
+  return id.replace(/-v\d+$/, "");
+}
+
+function fechaIsoRelativaMock(dias: number): string {
+  const fecha = new Date();
+  fecha.setDate(fecha.getDate() + dias);
+  fecha.setHours(9, 0, 0, 0);
+  return fecha.toISOString();
+}
+
+/**
+ * Construye el historial de versiones de una solicitud mock.
+ *
+ * La versión vigente conserva el id original de la solicitud. Las anteriores
+ * usan ids sintéticos `-v1`, `-v2`, etc., para que puedan abrirse desde el
+ * detalle sin afectar las consultas reales del MID.
+ */
+function versionesEjemploMock(solicitud: Solicitud): readonly VersionSolicitud[] {
+  const total =
+    CANTIDAD_VERSIONES_EJEMPLO[solicitud.id] ??
+    (solicitud.id.startsWith("SOL-2026-") ? 2 : 1);
+  const cadena =
+    ESTADOS_ANTERIORES_EJEMPLO[solicitud.estado] ?? [solicitud.estado];
+  const versiones: VersionSolicitud[] = [];
+  for (let numero = 1; numero <= total; numero += 1) {
+    const vigente = numero === total;
+    const estado = vigente
+      ? solicitud.estado
+      : cadena[Math.min(cadena.length - 1, total - numero - 1)] ??
+        solicitud.estado;
+    const id = vigente ? solicitud.id : `${solicitud.id}-v${numero}`;
+    const fechaVisible = vigente
+      ? solicitud.ultimaModificacion ??
+        `${fechaCortaRelativa(0)} 09:00 COT`
+      : `${fechaCortaRelativa(-(total - numero) * 7)} 09:00 COT`;
+    const estadoCatalogo = estadoCatalogoDe(estado) ?? {
+      codigo: estado.toUpperCase(),
+      etiqueta: ESTADOS_SOLICITUD[estado]?.etiqueta ?? estado,
+    };
+    versiones.push({
+      id,
+      numero,
+      etiqueta: etiquetaVersionSolicitud(numero),
+      estado,
+      estadoCatalogo,
+      vigente,
+      borradorModificacion: !vigente && estado === "borrador",
+      anteriorId:
+        numero === 1
+          ? null
+          : vigente
+            ? `${solicitud.id}-v${numero - 1}`
+            : `${solicitud.id}-v${numero - 1}`,
+      fecha: fechaVisible,
+      fechaIso: vigente
+        ? fechaIsoRelativaMock(0)
+        : fechaIsoRelativaMock(-(total - numero) * 7),
+      usuario: "Usuario de ejemplo",
+    });
+  }
+  return versiones;
 }
 
 /** Límite de observaciones (23:59 -05:00) a N días de hoy. */
@@ -982,14 +1144,14 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     unidadEjecutora: "RECTORIA",
     titulo: "Renovación de licencias de seguridad perimetral",
     apertura: fechaCortaRelativa(-5),
-    cierre: fechaCortaRelativa(12),
+    cierre: fechaCortaRelativa(DIAS_VIGENCIA_MOCK),
     dependencia: "División de TI",
     tipoCotizacion: "SERVICIO",
     estado: "aprobacion-ordenador",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: `${fechaCortaRelativa(-1)} 08:00 COT`,
-    fechaLimiteObservaciones: fechaLimiteRelativa(8),
+    fechaLimiteObservaciones: fechaLimiteRelativa(DIAS_VIGENCIA_MOCK),
     ordenadorGastoId: "ORD-0042",
     decision: decisionEnValidacionSemilla(
       "SOL-2026-0176",
@@ -1067,7 +1229,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     titulo:
       "Adquisición de cableado estructurado y puntos de red para el datacenter Paiba",
     apertura: fechaCortaRelativa(-10),
-    cierre: fechaCortaRelativa(1),
+    cierre: fechaCortaRelativa(DIAS_VIGENCIA_MOCK),
     dependencia: "DIRTEI - División de Recursos Tecnológicos e Informáticos",
     tipoCotizacion: "BIEN",
     estado: "en-revision-ordenador",
@@ -1118,7 +1280,7 @@ const SOLICITUDES_DECISION_MOCK: readonly Solicitud[] = [
     titulo:
       "Licenciamiento de software para simulación estructural de ingeniería",
     apertura: fechaCortaRelativa(-15),
-    cierre: fechaCortaRelativa(6),
+    cierre: fechaCortaRelativa(DIAS_VIGENCIA_MOCK),
     dependencia: "Facultad de Ingeniería",
     tipoCotizacion: "SERVICIO",
     estado: "en-revision-ordenador",
@@ -1156,14 +1318,14 @@ const DATOS_MOCK: readonly Solicitud[] = [
       "Adquisición de equipos de conectividad para el laboratorio de redes",
     // Proceso vigente: sirve para demostrar el bloqueo de RN-29 antes del cierre.
     apertura: fechaCortaRelativa(-4),
-    cierre: fechaCortaRelativa(6),
+    cierre: fechaCortaRelativa(DIAS_VIGENCIA_MOCK),
     dependencia: "Facultad de Ingeniería",
     tipoCotizacion: "BIEN_Y_SERVICIO",
     estado: "enviada-proveedores",
     version: "v1.0",
     revision: 1,
     ultimaModificacion: `${fechaCortaRelativa(0)} 08:30 COT`,
-    fechaLimiteObservaciones: fechaLimiteRelativa(4),
+    fechaLimiteObservaciones: fechaLimiteRelativa(DIAS_VIGENCIA_MOCK),
   },
   {
     id: "SOL-2026-0047",
@@ -1514,7 +1676,7 @@ const MODIFICACIONES_SEMILLA: readonly ModificacionSemilla[] = [
     solicitadaPor: "Ing. Ricardo Forero",
     justificacion:
       "Se solicita ampliar el plazo de recepción de ofertas para permitir la calibración de la matriz de compatibilidad eléctrica de las subestaciones.",
-    cierreIso: fechaIsoDesdeCorta(fechaCortaRelativa(5)),
+    cierreIso: fechaIsoDesdeCorta(fechaCortaRelativa(DIAS_VIGENCIA_MOCK)),
   },
   {
     solicitudId: "SOL-2026-0182",
@@ -1524,7 +1686,7 @@ const MODIFICACIONES_SEMILLA: readonly ModificacionSemilla[] = [
     solicitadaPor: "Dra. Claudia Méndez",
     justificacion:
       "Ajuste de cantidades de reactivos y ampliación del cierre para atender las prácticas de laboratorio del semestre en curso.",
-    cierreIso: fechaIsoDesdeCorta(fechaCortaRelativa(4)),
+    cierreIso: fechaIsoDesdeCorta(fechaCortaRelativa(DIAS_VIGENCIA_MOCK)),
     items: [{ id: "3", cantidad: 6 }],
     resolucion: {
       fecha: `${fechaCortaRelativa(-2)} 10:20 COT`,
@@ -1563,7 +1725,7 @@ const MODIFICACIONES_SEMILLA: readonly ModificacionSemilla[] = [
     solicitadaPor: "Ing. Gloria Esperanza Useche",
     justificacion:
       "Ajuste de la fecha de cierre para completar la recepción de ofertas del mobiliario requerido por la sede Macarena.",
-    cierreIso: fechaIsoDesdeCorta(fechaCortaRelativa(3)),
+    cierreIso: fechaIsoDesdeCorta(fechaCortaRelativa(DIAS_VIGENCIA_MOCK)),
   },
   {
     solicitudId: "SOL-2026-0136",
@@ -1573,7 +1735,7 @@ const MODIFICACIONES_SEMILLA: readonly ModificacionSemilla[] = [
     solicitadaPor: "Jefe de División de Planta Física",
     justificacion:
       "Se amplía el alcance del mantenimiento preventivo y la fecha de cierre para incluir los equipos del bloque B, conforme al inventario actualizado.",
-    cierreIso: fechaIsoDesdeCorta(fechaCortaRelativa(6)),
+    cierreIso: fechaIsoDesdeCorta(fechaCortaRelativa(DIAS_VIGENCIA_MOCK)),
     items: [{ id: "4", cantidad: 55 }],
   },
 ];
@@ -1593,11 +1755,11 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
     // debe poder responder. Las fechas se calculan desde hoy para que la
     // semilla no caduque.
     apertura: fechaCortaRelativa(-5),
-    cierre: fechaCortaRelativa(7),
+    cierre: fechaCortaRelativa(DIAS_VIGENCIA_MOCK),
     dependencia: "DIRTEI (Tecnología)",
     tipoCotizacion: "BIEN",
     estado: "enviada-proveedores",
-    fechaLimiteObservaciones: fechaLimiteRelativa(5),
+    fechaLimiteObservaciones: fechaLimiteRelativa(DIAS_VIGENCIA_MOCK),
   },
   {
     id: "SOL-2026-0143",
@@ -1628,7 +1790,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
     dependencia: "Recursos Educativos",
     tipoCotizacion: "SERVICIO",
     estado: "enviada-con-modificaciones",
-    fechaLimiteObservaciones: fechaLimiteRelativa(1),
+    fechaLimiteObservaciones: fechaLimiteRelativa(DIAS_VIGENCIA_MOCK),
     version: "v1.0",
     revision: 1,
   },
@@ -1669,11 +1831,11 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
     titulo:
       "Servicio de mantenimiento preventivo de equipos de cómputo institucional",
     apertura: fechaCortaRelativa(-5),
-    cierre: fechaCortaRelativa(4),
+    cierre: fechaCortaRelativa(DIAS_VIGENCIA_MOCK),
     dependencia: "División de Planta Física",
     tipoCotizacion: "SERVICIO",
     estado: "en-revision-ordenador",
-    fechaLimiteObservaciones: fechaLimiteRelativa(2),
+    fechaLimiteObservaciones: fechaLimiteRelativa(DIAS_VIGENCIA_MOCK),
     version: "v1.0",
     revision: 1,
     ultimaModificacion: `${fechaCortaRelativa(-1)} 10:10 COT`,
@@ -1728,7 +1890,7 @@ const SOLICITUDES_PROVEEDOR_MOCK: readonly Solicitud[] = [
     dependencia: "Centro de Investigaciones (CIDC)",
     tipoCotizacion: "BIEN",
     estado: "adjudicada",
-    fechaLimiteObservaciones: fechaLimiteRelativa(5),
+    fechaLimiteObservaciones: fechaLimiteRelativa(DIAS_VIGENCIA_MOCK),
   },
   {
     id: "SOL-2026-0084",
@@ -1878,7 +2040,7 @@ const INVITACIONES_PROVEEDOR_MOCK: readonly InvitacionProveedor[] = [
       motivo:
         "Ajuste de cantidades de cableado estructurado y ampliación del plazo técnico.",
       cierreAnterior: fechaCortaRelativa(-1),
-      cierreVigente: fechaCortaRelativa(5),
+      cierreVigente: fechaCortaRelativa(DIAS_VIGENCIA_MOCK),
     },
   },
   {
@@ -4950,6 +5112,14 @@ export class SolicitudesServiceMock extends SolicitudesService {
     pagina: number,
     porPagina: number,
   ): Observable<ResultadoListado> {
+    return this.listarEjemplos(criterios, pagina, porPagina);
+  }
+
+  listarEjemplos(
+    criterios: Partial<FiltroSolicitudes>,
+    pagina: number,
+    porPagina: number,
+  ): Observable<ResultadoListado> {
     const params = new URLSearchParams(window.location.search);
     const modo = params.get("mock");
     const retardo = Number(params.get("mockRetardo")) || 700;
@@ -4969,11 +5139,22 @@ export class SolicitudesServiceMock extends SolicitudesService {
       ...DATOS_MOCK.map(
         (solicitud) => this.filasEditadas.get(solicitud.id) ?? solicitud,
       ),
-    ].map((solicitud): Solicitud => ({
-      ...solicitud,
-      estadoCatalogo:
-        solicitud.estadoCatalogo ?? estadoCatalogoDe(solicitud.estado),
-    }));
+    ].map((solicitud): Solicitud => {
+      const versiones = versionesEjemploMock(solicitud);
+      const vigente = versiones.find((version) => version.vigente);
+      return {
+        ...solicitud,
+        ...(vigente
+          ? {
+              version: vigente.etiqueta,
+              revision: vigente.numero,
+              totalVersiones: versiones.length,
+            }
+          : {}),
+        estadoCatalogo:
+          solicitud.estadoCatalogo ?? estadoCatalogoDe(solicitud.estado),
+      };
+    });
     const filtradas = filas.filter((solicitud) =>
       this.coincide(solicitud, criterios),
     );
@@ -4985,6 +5166,11 @@ export class SolicitudesServiceMock extends SolicitudesService {
       solicitudes: filtradas.slice(desde, hasta),
       total: filtradas.length,
     }).pipe(delay(retardo));
+  }
+
+  listarVersionesEjemplo(id: string): readonly VersionSolicitud[] {
+    const solicitud = this.fila(idBaseVersionEjemplo(id));
+    return solicitud ? versionesEjemploMock(solicitud) : [];
   }
 
   registrarBorradorCreado(solicitud: Solicitud): void {
@@ -5271,12 +5457,32 @@ export class SolicitudesServiceMock extends SolicitudesService {
       ).pipe(delay(retardo));
     }
 
-    const solicitud = this.fila(id);
-    if (!solicitud) {
+    const baseId = idBaseVersionEjemplo(id);
+    const solicitud = this.fila(baseId);
+    const versiones = solicitud ? versionesEjemploMock(solicitud) : [];
+    const version = versiones.find(
+      (item) => String(item.id) === id.trim(),
+    );
+    if (!solicitud || !version) {
       return of(null).pipe(delay(retardo));
     }
 
-    return of(this.construirDetalle(solicitud)).pipe(delay(retardo));
+    const detalle = this.construirDetalle(solicitud);
+    if (version.vigente) {
+      return of(detalle).pipe(delay(retardo));
+    }
+    return of({
+      ...detalle,
+      id: String(version.id),
+      version: version.etiqueta,
+      revision: version.numero,
+      estado: version.estado,
+      estadoCatalogo: version.estadoCatalogo,
+      registroActual: false,
+      totalVersiones: versiones.length,
+      modificacionPendiente: undefined,
+      modificacionesResueltas: undefined,
+    }).pipe(delay(retardo));
   }
 
   /**

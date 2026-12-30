@@ -91,8 +91,14 @@ export class SolicitudesServiceMid extends SolicitudesServiceMock {
    * un entero: ese es el Id de la versión y lo carga `solicitudDetalleResolver`.
    */
   override obtenerPorId(id: string): Observable<SolicitudDetalle | null> {
+    if (/^\d+$/.test(id.trim())) {
+      return of(null);
+    }
     return this.filaPorId(id).pipe(
-      map((fila) => (fila ? detalleDesdeMid(fila) : null)),
+      catchError(() => of(null)),
+      switchMap((fila) =>
+        fila ? of(detalleDesdeMid(fila)) : super.obtenerPorId(id),
+      ),
     );
   }
 
@@ -140,12 +146,28 @@ export class SolicitudesServiceMid extends SolicitudesServiceMock {
     );
   }
 
-  /** Cancela la solicitud en el MID (acción CANCELAR). */
+  /** Cancela la solicitud en el MID o, si es un ejemplo, en la capa mock. */
   override cancelarSolicitud(
     id: string,
     justificacion: string,
   ): Observable<SolicitudDetalle> {
-    return this.cambiarEstado(id, "CANCELAR", justificacion);
+    return this.filaPorId(id).pipe(
+      catchError(() => of(null)),
+      switchMap((fila) => {
+        if (fila) {
+          return this.cambiarEstado(id, "CANCELAR", justificacion);
+        }
+        if (this.listarVersionesEjemplo(id).length === 0) {
+          return throwError(
+            () =>
+              new Error(
+                "La solicitud ya no existe o no está disponible.",
+              ),
+          );
+        }
+        return super.cancelarSolicitud(id, justificacion);
+      }),
+    );
   }
 
   /**

@@ -1,6 +1,7 @@
 import { EstadoSolicitud } from "src/app/core/constants/estados-solicitud.const";
 import { Solicitud, TipoCotizacion } from "./solicitud.model";
 import { SolicitudCotizacionListadoItem } from "./solicitud-cotizacion-mid.model";
+import { etiquetaVersionSolicitud } from "./version-solicitud.util";
 
 /** Datos de catálogo para enriquecer las filas del listado. */
 export interface CatalogosListadoMid {
@@ -143,10 +144,30 @@ export function mapearSolicitudListadoMid(
 
   const solicitudId = item.SolicitudId ?? 0;
   const numeroSolicitud = item.NumeroSolicitud?.trim() || null;
+  const numeroVersion =
+    typeof item.NumeroVersion === "number" &&
+    Number.isSafeInteger(item.NumeroVersion) &&
+    item.NumeroVersion > 0
+      ? item.NumeroVersion
+      : 0;
+  const cantidadVersiones =
+    typeof item.CantidadVersiones === "number" &&
+    Number.isSafeInteger(item.CantidadVersiones) &&
+    item.CantidadVersiones >= numeroVersion
+      ? item.CantidadVersiones
+      : 0;
 
   return {
     id: String(item.Id),
     numeroSolicitud,
+    ...(numeroVersion > 0
+      ? {
+          version: etiquetaVersionSolicitud(numeroVersion),
+          ...(cantidadVersiones > 0
+            ? { totalVersiones: cantidadVersiones }
+            : {}),
+        }
+      : {}),
     vigencia: typeof item.Vigencia === "number" ? item.Vigencia : 0,
     unidadEjecutora: unidad,
     titulo: item.Titulo ?? "",

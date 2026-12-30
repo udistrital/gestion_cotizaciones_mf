@@ -5,16 +5,65 @@
     descripcion="Referencias documentales y documentos exigidos a cada oferente registrados en la solicitud."
   ></encabezado-pestana>
 
+  @if (errorAnexos(); as mensaje) {
+    <div class="alerta-error" role="alert" aria-live="assertive">
+      <mat-icon class="alerta-error__icono" aria-hidden="true">
+        error_outline
+      </mat-icon>
+      <div class="alerta-error__textos">
+        <span class="alerta-error__titulo">
+          No fue posible consultar los anexos informativos
+        </span>
+        <p class="alerta-error__texto">{{ mensaje }}</p>
+      </div>
+      <button
+        class="boton-recto"
+        type="button"
+        aria-label="Cerrar aviso de error"
+        (click)="cerrarError()"
+      >
+        <mat-icon aria-hidden="true">close</mat-icon>
+      </button>
+    </div>
+  }
+  @if (errorDescarga(); as mensaje) {
+    <div class="alerta-error" role="alert" aria-live="assertive">
+      <mat-icon class="alerta-error__icono" aria-hidden="true">
+        error_outline
+      </mat-icon>
+      <div class="alerta-error__textos">
+        <span class="alerta-error__titulo">
+          No fue posible recuperar el archivo
+        </span>
+        <p class="alerta-error__texto">{{ mensaje }}</p>
+      </div>
+      <button
+        class="boton-recto"
+        type="button"
+        aria-label="Cerrar aviso de error"
+        (click)="cerrarError()"
+      >
+        <mat-icon aria-hidden="true">close</mat-icon>
+      </button>
+    </div>
+  }
+  @if (cargandoAnexos()) {
+    <div class="estado-vacio" role="status">
+      <mat-spinner diameter="28"></mat-spinner>
+      <p class="estado-vacio__texto">Consultando anexos informativos...</p>
+    </div>
+  }
+
   <div class="bloque-icono bloque-icono--neutro" role="note">
     <mat-icon class="bloque-icono__icono" aria-hidden="true">info</mat-icon>
     <div class="bloque-icono__texto">
       <span class="bloque-icono__texto--fuerte">
-        Contenido y metadatos de archivos no disponibles
+        Referencias y archivos informativos de la solicitud
       </span>
       <p class="bloque-icono__texto bloque-icono__texto--suave">
-        La consulta actual muestra las referencias y la matriz documental
-        persistidas. La vista previa y descarga de archivos se habilitará cuando
-        el gestor documental esté integrado.
+        La consulta de detalle muestra las referencias y la matriz persistidas.
+        Los archivos informativos asociados pueden verse o descargarse cuando el
+        servicio documental confirma su disponibilidad.
       </p>
     </div>
   </div>
@@ -43,10 +92,14 @@
             <th scope="col" class="tabla-detalle__th">Nombre</th>
             <th scope="col" class="tabla-detalle__th">Fecha de registro</th>
             <th scope="col" class="tabla-detalle__th">Registrado por</th>
+            <th scope="col" class="tabla-detalle__th tabla-detalle__th--numero">
+              Acciones
+            </th>
           </tr>
         </thead>
         <tbody>
           @for (referencia of referencias(); track referencia.id) {
+            @let anexo = anexoPara(referencia.documentoId);
             <tr class="tabla-detalle__fila">
               <td class="tabla-detalle__td">
                 <span class="chip chip--formato">
@@ -55,19 +108,49 @@
                 </span>
               </td>
               <td class="tabla-detalle__td tabla-detalle__celda-titulo">
-                {{ referencia.nombre }}
+                {{ anexo?.nombre ?? referencia.nombre }}
               </td>
               <td class="tabla-detalle__td">{{ referencia.fecha }}</td>
               <td class="tabla-detalle__td">{{ referencia.autor }}</td>
+              <td class="tabla-detalle__td tabla-detalle__td--numero">
+                @if (anexo) {
+                  <div class="acciones">
+                    <button
+                      class="boton-recto"
+                      type="button"
+                      [attr.aria-label]="'Ver ' + anexo.nombre"
+                      [disabled]="descargando() === anexo.id"
+                      (click)="verDocumento(anexo)"
+                    >
+                      <mat-icon aria-hidden="true">visibility</mat-icon>
+                      <span>Ver</span>
+                    </button>
+                    <button
+                      class="boton-recto boton-recto--vino"
+                      type="button"
+                      [attr.aria-label]="'Descargar ' + anexo.nombre"
+                      [disabled]="descargando() === anexo.id"
+                      (click)="descargarDocumento(anexo)"
+                    >
+                      @if (descargando() === anexo.id) {
+                        <mat-spinner diameter="14"></mat-spinner>
+                      } @else {
+                        <mat-icon aria-hidden="true">download</mat-icon>
+                      }
+                      <span>Descargar</span>
+                    </button>
+                  </div>
+                }
+              </td>
             </tr>
           } @empty {
             <tr>
-              <td colspan="4" class="tabla-detalle__vacio">
+              <td colspan="5" class="tabla-detalle__vacio">
                 <mat-icon aria-hidden="true">folder_open</mat-icon>
                 <span>
                   Esta solicitud no tiene referencias documentales registradas.
-                  Los metadatos y el archivo no están disponibles en esta
-                  consulta.
+                  Las acciones de archivo aparecen solo cuando el servicio
+                  documental confirma una referencia informativa activa.
                 </span>
               </td>
             </tr>
