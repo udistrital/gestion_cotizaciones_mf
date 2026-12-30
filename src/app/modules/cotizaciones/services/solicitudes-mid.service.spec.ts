@@ -1,12 +1,14 @@
 import { TestBed, fakeAsync, tick } from "@angular/core/testing";
-import { Observable, of, throwError } from "rxjs";
+import { firstValueFrom, Observable, of, throwError } from "rxjs";
 import type { CambioEstadoEntradaMid, CambioEstadoMid } from "../models/cambio-estado-mid.model";
 import type { FiltroListadoMid, SolicitudResumenMid } from "../models/solicitud-listado-mid.model";
 import type { ResultadoListado, SolicitudDetalle } from "../models/solicitud.model";
 import { SolicitudesListadoMidService } from "./solicitudes-listado-mid.service";
 import { SolicitudesServiceMid } from "./solicitudes-mid.service";
 import { EstadoSolicitudMidService } from "./estado-solicitud-mid.service";
-import { SolicitudCotizacionMidError } from "./solicitud-cotizacion-mid.service";
+import { SolicitudCotizacionMidError, SolicitudCotizacionMidService } from "./solicitud-cotizacion-mid.service";
+import { DependenciasService } from "./dependencias.service";
+import { OfertasMidService } from "./ofertas-mid.service";
 
 function fila(id: number, codigo: string): SolicitudResumenMid {
   return {
@@ -291,5 +293,85 @@ describe("SolicitudesServiceMid.cancelarSolicitud", () => {
     service.cancelarSolicitud("SOL-404", motivo).subscribe({ error: (e) => (error = e) });
     expect(error?.message).toBe("La solicitud ya no existe o no está disponible.");
     expect(envios).toHaveLength(0);
+  });
+});
+
+describe("SolicitudesServiceMid.obtenerDetalleProveedor", () => {
+  let service: SolicitudesServiceMid;
+  let filtros: FiltroListadoMid[];
+  let detalleMid: { obtenerDetalle: jest.Mock };
+  let ofertasMid: { obtenerPropia: jest.Mock };
+
+  /** Detalle de la versión 135 (vigente) de la solicitud 35. */
+  const detalle = {
+    Id: 135,
+    SolicitudId: 35,
+    VersionId: 135,
+    EstadoId: 8195,
+    Estado: "ENVIADA_PROV_COT",
+    Titulo: "Equipos de cómputo",
+    FechaCierre: "2026-12-20",
+    Items: [{ Id: 401, DetSolicitudCotizacionId: 1, Nombre: "Portátil", Cantidad: 10 }],
+    DocumentosRequeridos: [{ Id: 51, TipoDocumentoId: 4, Descripcion: "RUT", Obligatorio: true }],
+  };
+
+  beforeEach(() => {
+    filtros = [];
+    detalleMid = { obtenerDetalle: jest.fn(() => of(detalle)) };
+    ofertasMid = { obtenerPropia: jest.fn(() => of(null)) };
+    TestBed.configureTestingModule({
+      providers: [
+        SolicitudesServiceMid,
+        {
+          provide: SolicitudesListadoMidService,
+          useValue: {
+            listar: (filtro: FiltroListadoMid) => {
+              filtros.push(filtro);
+              return of({ Solicitudes: [fila(35, "ENVIADA_PROV_COT")], Total: 1 });
+            },
+          },
+        },
+        { provide: SolicitudCotizacionMidService, useValue: detalleMid },
+        { provide: OfertasMidService, useValue: ofertasMid },
+        { provide: DependenciasService, useValue: { obtenerDependencias: () => of([]) } },
+      ],
+    });
+    service = TestBed.inject(SolicitudesServiceMid);
+  });
+
+  it("con el id de la versión (el de la URL) arma el contexto y pide la oferta con el id raíz", async () => {
+    const resultado = await firstValueFrom(service.obtenerDetalleProveedor("135"));
+
+    // No pasa por el listado del solicitante.
+    expect(filtros).toEqual([]);
+    expect(detalleMid.obtenerDetalle).toHaveBeenCalledWith(135, null);
+    expect(ofertasMid.obtenerPropia).toHaveBeenCalledWith(35);
+    expect(resultado?.solicitud.id).toBe("135");
+    expect(resultado?.solicitud.estado).toBe("enviada-proveedores");
+    expect(resultado?.solicitud.items.map((item) => item.id)).toEqual(["det-1"]);
+    expect(resultado?.solicitud.documentos?.requeridos.map((documento) => documento.id)).toEqual(["51"]);
+    expect(resultado?.invitacion).toMatchObject({ solicitudId: "135", estado: "aplicando" });
+  });
+
+  it("devuelve null si la solicitud no existe en el MID", async () => {
+    detalleMid.obtenerDetalle.mockReturnValue(
+      throwError(() => new SolicitudCotizacionMidError("Solicitud no encontrada", 404)),
+    );
+    expect(await firstValueFrom(service.obtenerDetalleProveedor("135"))).toBeNull();
+  });
+
+  it("propaga el rechazo del MID si el usuario no es un proveedor invitado", async () => {
+    ofertasMid.obtenerPropia.mockReturnValue(
+      throwError(() => new SolicitudCotizacionMidError("El proveedor no está invitado a la solicitud", 403)),
+    );
+    await expect(firstValueFrom(service.obtenerDetalleProveedor("135"))).rejects.toThrow(
+      "El proveedor no está invitado a la solicitud",
+    );
+  });
+
+  it("las solicitudes de ejemplo (id no numérico) no consultan el MID", async () => {
+    await firstValueFrom(service.obtenerDetalleProveedor("SOL-2026-0041"));
+    expect(filtros).toEqual([]);
+    expect(detalleMid.obtenerDetalle).not.toHaveBeenCalled();
   });
 });

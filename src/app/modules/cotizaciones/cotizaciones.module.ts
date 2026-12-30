@@ -17,10 +17,12 @@ import {
   ModificacionesServiceMock,
 } from "./services/modificaciones.service";
 import { EntradaCotizacionesComponent } from "./pages/entrada-cotizaciones/entrada-cotizaciones.component";
+import { RespuestaProveedorService } from "./services/respuesta-proveedor.service";
+import { RespuestaProveedorServiceMid } from "./services/respuesta-proveedor-mid.service";
 import {
-  RespuestaProveedorService,
-  RespuestaProveedorServiceMock,
-} from "./services/respuesta-proveedor.service";
+  ArchivosOfertaService,
+  ArchivosOfertaServiceSimulado,
+} from "./services/archivos-oferta.service";
 
 /**
  * Módulo raíz del dominio de cotizaciones. Las áreas (solicitante,
@@ -41,10 +43,21 @@ import {
       useClass: ModificacionesServiceMock,
     },
     { provide: ObservacionesService, useClass: ObservacionesServiceMock },
+    /*
+     * Respuesta del proveedor (P-04 a P-06): las solicitudes reales registran,
+     * envían, ajustan y consultan la oferta en el MID; las de ejemplo siguen
+     * simuladas.
+     */
     {
       provide: RespuestaProveedorService,
-      useClass: RespuestaProveedorServiceMock,
+      useClass: RespuestaProveedorServiceMid,
     },
+    /*
+     * TEMPORAL: carga simulada (UUID y enlace inventados) para probar el
+     * registro de la oferta en el MID. Reemplazar por la carga real al gestor
+     * documental, o por ArchivosOfertaServicePendiente si aún no existe.
+     */
+    { provide: ArchivosOfertaService, useClass: ArchivosOfertaServiceSimulado },
     /*
      * Único punto de enlace del tablero de oferentes (S-07), el comparador
      * (S-09), el detalle del proveedor (S-10) y el resultado de la validación

@@ -248,16 +248,23 @@ export class SolicitudCotizacionMidService {
 
   /**
    * Consulta el getOne de una versión con su detalle ensamblado. El
-   * `terceroId` de la sesión permite al MID validar la visibilidad.
+   * `terceroId` de la sesión permite al MID validar la visibilidad de
+   * creador/ordenador. `null` lo omite a propósito: el proveedor invitado no
+   * es ni lo uno ni lo otro, y su acceso lo valida el MID en las ofertas.
    */
   obtenerDetalle(
     versionId: number,
-    terceroId: number,
+    terceroId: number | null,
   ): Observable<SolicitudCotizacionDetalleData> {
     return defer(() => {
       const id = this.validarId(versionId, "Id de la versión");
-      const tercero = this.validarId(terceroId, "Id del tercero");
-      const params = new HttpParams().set("terceroId", String(tercero));
+      const params =
+        terceroId === null
+          ? undefined
+          : new HttpParams().set(
+              "terceroId",
+              String(this.validarId(terceroId, "Id del tercero")),
+            );
       return this.http
         .get<unknown>(`${this.urlBase()}/solicitud/${id}`, { params })
         .pipe(map((respuesta) => this.interpretarDetalle(respuesta)));

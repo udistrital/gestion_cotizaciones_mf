@@ -4,6 +4,12 @@
  *
  * - `GET /v1/solicitud/oferta/{id}` → `ListadoOfertasMid`.
  * - `GET /v1/solicitud/oferta/{id}/{proveedorId}[?version=]` → `OfertaDetalleMid`.
+ * - `GET /v1/solicitud/oferta/proveedor/{id}[?version=]` → `OfertaDetalleMid`
+ *   del proveedor de la sesión, incluido su borrador.
+ * - `POST`/`PUT /v1/solicitud/oferta/{id}` y
+ *   `POST /v1/solicitud/oferta/estado/{id}`: registro, corrección o ajuste y
+ *   envío de la oferta del proveedor de la sesión (ver
+ *   `oferta-proveedor-mid.mapper.ts`).
  *
  * El MID solo devuelve el id del proveedor: su nombre, NIT y ubicación están
  * en `gestion_proveedores_crud`, que aún no se integra. Mientras tanto se
@@ -60,6 +66,9 @@ export interface ResumenOfertaMid {
   readonly ItemsSolicitud: number;
   readonly Documentos: number;
   readonly Totales: TotalesOfertaMid;
+  /** Estado de la postulación (`EST_POST_COT`); ausente en MID anteriores. */
+  readonly EstadoId?: number;
+  readonly EstadoCodigo?: string;
 }
 
 export interface InvitacionOfertaMid {
@@ -95,6 +104,9 @@ export interface VersionOfertaMid {
   readonly Descuentos: string | null;
   readonly Observaciones: string | null;
   readonly SoporteCotizacion: string;
+  /** Estado de la postulación (`EST_POST_COT`): `APLICANDO_POST`, `OFERTA_ENVIADA_POST`… */
+  readonly EstadoId?: number;
+  readonly EstadoCodigo?: string;
 }
 
 export interface ItemOfertaMid {
@@ -122,6 +134,8 @@ export interface DocumentoOfertaMid {
   readonly Obligatorio: boolean;
   readonly DocumentoId: number;
   readonly TipoDocumentoId: number;
+  /** Nombre original del archivo; `null` en documentos anteriores a la 116. */
+  readonly Nombre?: string | null;
   readonly Enlace: string;
   readonly FechaCreacion: string;
 }
@@ -141,6 +155,63 @@ export interface OfertaDetalleMid {
   readonly Items: readonly ItemOfertaMid[];
   readonly Totales: TotalesOfertaMid;
   readonly Documentos: readonly DocumentoOfertaMid[];
+}
+
+/** Ítem cotizado en el cuerpo del registro o la actualización. */
+export interface ItemOfertaRegistroMid {
+  readonly DetSolicitudCotizacionId: number;
+  readonly ValorUnitario: number;
+  /** Tasa entre 0 y 1 (0.19 = 19 %). */
+  readonly Iva: number;
+  readonly FichaTecnica: string;
+}
+
+/** Referencia a un archivo ya cargado en el gestor documental. */
+export interface DocumentoOfertaRegistroMid {
+  readonly DocumentoRequeridoId: number;
+  readonly Enlace: string;
+  readonly Nombre?: string;
+}
+
+/** Cuerpo de `POST /v1/solicitud/oferta/{id}`. El proveedor sale del token. */
+export interface OfertaRegistroMid {
+  /** Último día de validez (AAAA-MM-DD). */
+  readonly FechaVencimiento: string;
+  readonly Descripcion: string | null;
+  readonly InformacionEntrega: string | null;
+  readonly Descuentos: string | null;
+  readonly Observaciones: string | null;
+  /** UUID del soporte en el gestor documental. */
+  readonly SoporteCotizacion: string;
+  readonly Items: readonly ItemOfertaRegistroMid[];
+  readonly Documentos: readonly DocumentoOfertaRegistroMid[];
+}
+
+/**
+ * Cuerpo de `PUT /v1/solicitud/oferta/{id}`: la oferta completa, o solo
+ * `{ Reconfirmar: true }` para mantener la vigente tras una modificación.
+ */
+export type OfertaActualizacionMid =
+  | OfertaRegistroMid
+  | { readonly Reconfirmar: true };
+
+/** Estado de la postulación tal como lo devuelve el cambio de estado. */
+export interface EstadoOfertaMid {
+  readonly Id: number;
+  readonly Codigo: string;
+}
+
+/** Respuesta de `POST /v1/solicitud/oferta/estado/{id}`. */
+export interface CambioEstadoOfertaMid {
+  readonly SolicitudId: number;
+  readonly OfertaId: number;
+  readonly VersionId: number;
+  readonly Accion: string;
+  readonly EstadoAnterior: EstadoOfertaMid;
+  readonly EstadoNuevo: EstadoOfertaMid;
+  readonly ResponsableTerceroId: number;
+  readonly Justificacion: string;
+  readonly FechaEnvio: string;
 }
 
 /* ── Conversión al tablero (S-07) ─────────────────────────────────────────── */
@@ -303,7 +374,8 @@ export function documentosDesdeMid(
   detalle: Pick<OfertaDetalleMid, "Documentos">,
 ): readonly DocumentoOfertaRadicado[] {
   return detalle.Documentos.map((documento) => {
-    const nombreArchivo = nombreArchivoDesdeEnlace(documento.Enlace, documento.Id);
+    const nombreArchivo =
+      documento.Nombre?.trim() || nombreArchivoDesdeEnlace(documento.Enlace, documento.Id);
     const clasificacion = documento.Obligatorio ? "obligatorio" : "complementario";
     return {
       id: String(documento.Id),
