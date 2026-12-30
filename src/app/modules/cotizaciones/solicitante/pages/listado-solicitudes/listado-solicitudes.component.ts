@@ -359,7 +359,7 @@ export class ListadoSolicitudesComponent implements OnInit {
     this.vista.set("cargando");
     this.mensajeError = "";
 
-    forkJoin({
+    this.cargaActual = forkJoin({
       listado: this.mid.listarSolicitante(
         this.terceroId,
         this.construirFiltrosMid(),
