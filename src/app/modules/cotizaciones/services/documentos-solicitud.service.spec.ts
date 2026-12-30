@@ -3,11 +3,7 @@ import {
   HttpTestingController,
   provideHttpClientTesting,
 } from "@angular/common/http/testing";
-import {
-  TestBed,
-  fakeAsync,
-  flushMicrotasks,
-} from "@angular/core/testing";
+import { TestBed } from "@angular/core/testing";
 import { Observable, of, throwError } from "rxjs";
 import { environment } from "src/environments/environment";
 import { RegistroPersonaJuridicaCatalogosService } from "./catalogos/registro-persona-juridica-catalogos.service";
@@ -105,7 +101,7 @@ describe("DocumentosSolicitudService routes", () => {
     );
   });
 
-  it("sends the resolved catalog ID on upload without changing the body contract", fakeAsync(() => {
+  it("sends the resolved catalog ID on upload without changing the body contract", async () => {
     const operacionId = "e72a6e9a-b951-4e51-95bd-68e47f30f308";
     const archivo = new File(["contenido"], "anexo.pdf", {
       type: "application/pdf",
@@ -120,26 +116,29 @@ describe("DocumentosSolicitudService routes", () => {
         this.dispatchEvent(new Event("load"));
       });
     service.cargar(12, archivo, operacionId).subscribe();
-    flushMicrotasks();
 
-    const request = http.expectOne(
-      `${baseUrl}/solicitudes/documentos/12?tipoDocumentoId=${tipoDocumentoInformativoId}`,
-    );
-    expect(request.request.method).toBe("POST");
-    expect(request.request.headers.get("X-Operacion-Id")).toBe(operacionId);
-    expect(request.request.body).toEqual({
-      Nombre: "anexo.pdf",
-      MimeType: "application/pdf",
-      File: btoa("contenido"),
-    });
-    request.flush({
-      Success: true,
-      Message: "",
-      Data: { Id: 7, Nombre: "anexo.pdf" },
-    });
-    flushMicrotasks();
-    lectorArchivo.mockRestore();
-  }));
+    try {
+      await Promise.resolve();
+
+      const request = http.expectOne(
+        `${baseUrl}/solicitudes/documentos/12?tipoDocumentoId=${tipoDocumentoInformativoId}`,
+      );
+      expect(request.request.method).toBe("POST");
+      expect(request.request.headers.get("X-Operacion-Id")).toBe(operacionId);
+      expect(request.request.body).toEqual({
+        Nombre: "anexo.pdf",
+        MimeType: "application/pdf",
+        File: btoa("contenido"),
+      });
+      request.flush({
+        Success: true,
+        Message: "",
+        Data: { Id: 7, Nombre: "anexo.pdf" },
+      });
+    } finally {
+      lectorArchivo.mockRestore();
+    }
+  });
 
   it("uses the resolved catalog ID when retrieving file content", () => {
     service.descargar(12, 7).subscribe();
