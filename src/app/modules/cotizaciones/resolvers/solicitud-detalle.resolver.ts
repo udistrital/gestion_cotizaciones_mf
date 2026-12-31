@@ -14,11 +14,10 @@ import type { ResultadoResolverSolicitud } from "./solicitud.resolver";
 /**
  * Resolver del detalle de una solicitud (S-03).
  *
- * Los Ids numéricos se cargan desde el getOne del MID con el tercero de la
- * sesión para que el MID aplique la visibilidad de creador/ordenador. Los
- * identificadores mockeados que se listan como ejemplos conservan su detalle
- * simulado. Las dependencias de OIKOS se cargan para resolver nombres; si
- * fallan, se muestran los Ids persistidos.
+ * Carga los Ids numéricos desde el MID con el tercero de la sesión para que
+ * aplique la visibilidad de creador/ordenador. Los identificadores de ejemplo
+ * no numéricos conservan su detalle simulado. Las dependencias de OIKOS se
+ * cargan para resolver nombres; si fallan, se muestran los Ids persistidos.
  */
 export const solicitudDetalleResolver: ResolveFn<ResultadoResolverSolicitud> = (
   ruta,
@@ -26,10 +25,8 @@ export const solicitudDetalleResolver: ResolveFn<ResultadoResolverSolicitud> = (
   const idTexto = (ruta.paramMap.get("id") ?? "").trim();
   const esIdVersion = /^[1-9]\d*$/.test(idTexto);
 
-  // Las solicitudes mockeadas que se listan como ejemplos usan identificadores
-  // no numéricos (por ejemplo SOL-2026-0151) y conservan su detalle simulado.
-  // Los identificadores numéricos siempre consultan el MID; nunca hay fallback
-  // de un Id real a los datos mock.
+  // Las solicitudes de ejemplo usan identificadores no numéricos y conservan
+  // su detalle simulado. Los Ids numéricos siempre consultan el MID.
   if (!esIdVersion) {
     if (!idTexto) {
       return of({ estado: "no-encontrada" } as const);

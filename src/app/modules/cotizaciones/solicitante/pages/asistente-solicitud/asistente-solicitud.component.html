@@ -108,6 +108,7 @@
           <paso-proveedores
             [form]="proveedoresForm"
             [resumen]="resumenProveedores"
+            [solicitudId]="solicitudId()"
           ></paso-proveedores>
         </div>
       } @else if (pasoActual === 6) {
@@ -123,7 +124,6 @@
         <div [attr.inert]="pasoBloqueado(6) ? '' : null">
           <paso-documentos
             [form]="documentosForm"
-            [numeroSolicitud]="contextoEdicion?.solicitud?.id ?? null"
             [idSolicitud]="solicitudId()"
           ></paso-documentos>
         </div>

@@ -74,7 +74,7 @@
               <span>Reintentar</span>
             </button>
           </div>
-        } @else if (total === 0) {
+        } @else if (solicitudes.length === 0) {
           <div class="listado__estado">
             <mat-icon class="listado__estado-icono" aria-hidden="true">
               assignment
@@ -144,6 +144,9 @@
                       @if (fila.version || fila.revision) {
                         <span class="listado__version">
                           {{ versionDe(fila) }}
+                          @if (fila.totalVersiones && fila.totalVersiones > 1) {
+                            · {{ fila.totalVersiones }} versiones
+                          }
                           @if (fila.revision) {
                             · Rev. {{ fila.revision }}
                           }

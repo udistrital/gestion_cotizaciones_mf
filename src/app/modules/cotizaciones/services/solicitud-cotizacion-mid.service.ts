@@ -21,6 +21,10 @@ import {
   SolicitudCotizacionProveedorItem,
 } from "../models/solicitud-cotizacion-mid.model";
 import type { SolicitudCotizacionDetalleData } from "../models/solicitud-cotizacion-detalle.model";
+import type {
+  SolicitudVersionMid,
+  SolicitudVersionesMid,
+} from "../models/solicitud-version.model";
 
 /** El MID no está configurado o la respuesta no cumple el contrato. */
 export class SolicitudCotizacionMidError extends Error {
@@ -302,16 +306,23 @@ export class SolicitudCotizacionMidService {
 
   /**
    * Consulta el getOne de una versión con su detalle ensamblado. El
-   * `terceroId` de la sesión permite al MID validar la visibilidad.
+   * `terceroId` de la sesión permite al MID validar la visibilidad de
+   * creador/ordenador. `null` lo omite a propósito: el proveedor invitado no
+   * es ni lo uno ni lo otro, y su acceso lo valida el MID en las ofertas.
    */
   obtenerDetalle(
     versionId: number,
-    terceroId: number,
+    terceroId: number | null,
   ): Observable<SolicitudCotizacionDetalleData> {
     return defer(() => {
       const id = this.validarId(versionId, "Id de la versión");
-      const tercero = this.validarId(terceroId, "Id del tercero");
-      const params = new HttpParams().set("terceroId", String(tercero));
+      const params =
+        terceroId === null
+          ? undefined
+          : new HttpParams().set(
+              "terceroId",
+              String(this.validarId(terceroId, "Id del tercero")),
+            );
       return this.http
         .get<unknown>(`${this.urlBase()}/solicitud/${id}`, { params })
         .pipe(map((respuesta) => this.interpretarDetalle(respuesta)));
@@ -321,6 +332,33 @@ export class SolicitudCotizacionMidService {
           this.traducir(
             error,
             "No fue posible consultar el detalle de la solicitud.",
+          ),
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Lista todas las versiones activas de la solicitud a la que pertenece la
+   * versión indicada. El `terceroId` aplica la misma visibilidad del detalle.
+   */
+  listarVersiones(
+    versionId: number,
+    terceroId: number,
+  ): Observable<SolicitudVersionesMid> {
+    return defer(() => {
+      const id = this.validarId(versionId, "Id de la versión");
+      const tercero = this.validarId(terceroId, "Id del tercero");
+      const params = new HttpParams().set("terceroId", String(tercero));
+      return this.http
+        .get<unknown>(`${this.urlBase()}/solicitud/versiones/${id}`, { params })
+        .pipe(map((respuesta) => this.interpretarVersiones(respuesta)));
+    }).pipe(
+      catchError((error: unknown) =>
+        throwError(() =>
+          this.traducir(
+            error,
+            "No fue posible consultar las versiones de la solicitud.",
           ),
         ),
       ),
@@ -599,6 +637,107 @@ export class SolicitudCotizacionMidService {
       }
     }
     return valor as SolicitudCotizacionDetalleData;
+  }
+
+  private interpretarVersiones(respuesta: unknown): SolicitudVersionesMid {
+    if (!respuesta || typeof respuesta !== "object" || Array.isArray(respuesta)) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una respuesta que no corresponde al envelope documentado.",
+        0,
+      );
+    }
+    const envelope = respuesta as RespuestaMidCotizaciones<unknown>;
+    if (
+      typeof envelope.Success !== "boolean" ||
+      typeof envelope.Status !== "string" ||
+      typeof envelope.Message !== "string"
+    ) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene Success, Status y Message válidos.",
+        0,
+      );
+    }
+    if (!envelope.Success || envelope.Status.startsWith("206")) {
+      throw new SolicitudCotizacionMidError(
+        envelope.Message || "El MID no pudo consultar las versiones.",
+        Number(envelope.Status) || 0,
+        this.detalleAvisos(envelope),
+      );
+    }
+    const data = envelope.Data;
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene las versiones de la solicitud.",
+        0,
+      );
+    }
+    const valor = data as Partial<SolicitudVersionesMid>;
+    const solicitudId = this.validarId(valor.SolicitudId, "SolicitudId");
+    const versionActualId = this.validarId(
+      valor.VersionActualId,
+      "VersionActualId",
+    );
+    const total = this.validarEnteroNoNegativo(valor.Total, "Total");
+    if (!Array.isArray(valor.Versiones) || valor.Versiones.length === 0) {
+      throw new SolicitudCotizacionMidError(
+        "La respuesta del MID no contiene la lista de versiones.",
+        0,
+      );
+    }
+    const versiones = valor.Versiones.map((version) =>
+      this.validarVersion(version),
+    );
+    if (total !== versiones.length) {
+      throw new SolicitudCotizacionMidError(
+        "El total de versiones no coincide con la lista recibida.",
+        0,
+      );
+    }
+    return {
+      SolicitudId: solicitudId,
+      VersionActualId: versionActualId,
+      Total: total,
+      Versiones: versiones,
+    };
+  }
+
+  private validarVersion(version: unknown): SolicitudVersionMid {
+    if (!version || typeof version !== "object" || Array.isArray(version)) {
+      throw new SolicitudCotizacionMidError(
+        "El MID devolvió una versión inválida.",
+        0,
+      );
+    }
+    const valor = version as Partial<SolicitudVersionMid>;
+    return {
+      VersionId: this.validarId(valor.VersionId, "VersionId"),
+      Numero: this.validarId(valor.Numero, "Numero"),
+      EstadoId: this.validarId(valor.EstadoId, "EstadoId"),
+      Estado: typeof valor.Estado === "string" ? valor.Estado : "",
+      EstadoNombre:
+        typeof valor.EstadoNombre === "string" ? valor.EstadoNombre : "",
+      Vigente: valor.Vigente === true,
+      AnteriorId:
+        typeof valor.AnteriorId === "number" &&
+        Number.isSafeInteger(valor.AnteriorId) &&
+        valor.AnteriorId > 0
+          ? valor.AnteriorId
+          : null,
+      FechaCreacion:
+        typeof valor.FechaCreacion === "string" ? valor.FechaCreacion : null,
+      FechaModificacion:
+        typeof valor.FechaModificacion === "string"
+          ? valor.FechaModificacion
+          : null,
+      UsuarioCreacionId:
+        typeof valor.UsuarioCreacionId === "number" &&
+        Number.isSafeInteger(valor.UsuarioCreacionId) &&
+        valor.UsuarioCreacionId > 0
+          ? valor.UsuarioCreacionId
+          : null,
+      UsuarioNombre:
+        typeof valor.UsuarioNombre === "string" ? valor.UsuarioNombre : "",
+    };
   }
 
   private detalleAvisos(envelope: RespuestaMidCotizaciones<unknown>): string {

@@ -1,5 +1,5 @@
 import { Injectable, inject } from "@angular/core";
-import { catchError, map, Observable, of, switchMap, throwError } from "rxjs";
+import { catchError, forkJoin, map, Observable, of, switchMap, throwError } from "rxjs";
 import { textoPlanoDesdeHtml } from "src/app/shared/utils/texto-plano";
 import { MIN_CARACTERES_JUSTIFICACION } from "src/app/shared/validators/justificacion.validator";
 import type { AccionEstadoMid, CambioEstadoMid } from "../models/cambio-estado-mid.model";
@@ -12,7 +12,13 @@ import type {
 import { codigoMidParaFiltro, estadoDesdeCodigoMid } from "../models/estado-solicitud-mid.mapper";
 import { detalleDesdeMid } from "../models/solicitud-detalle-mid.model";
 import { solicitudDesdeMid } from "../models/solicitud-listado-mid.model";
-import { SolicitudesServiceMock } from "./solicitudes.service";
+import type { DetalleInvitacionProveedor } from "../models/invitacion-proveedor.model";
+import { detalleProveedorDesdeMid } from "../models/detalle-proveedor-mid.mapper";
+import { mapearSolicitudDetalleMid } from "../models/solicitud-cotizacion-detalle.mapper";
+import { proyectarSolicitudProveedor, SolicitudesServiceMock } from "./solicitudes.service";
+import { DependenciasService } from "./dependencias.service";
+import { OfertasMidService } from "./ofertas-mid.service";
+import { SolicitudCotizacionMidService } from "./solicitud-cotizacion-mid.service";
 import { EstadoSolicitudMidService } from "./estado-solicitud-mid.service";
 import { SolicitudCotizacionMidError } from "./solicitud-cotizacion-mid.service";
 import { SolicitudesListadoMidService } from "./solicitudes-listado-mid.service";
@@ -23,9 +29,10 @@ const MAXIMO_POR_PAGINA_MID = 100;
 /**
  * `SolicitudesService` conectado al MID.
  *
- * El listado del solicitante (`listar`), el detalle (`obtenerPorId`) y la
- * cancelación (`cancelarSolicitud`) usan solo las solicitudes que existen en
- * la base de datos. Los demás métodos
+ * El listado del solicitante (`listar`), el detalle (`obtenerPorId`), la
+ * cancelación (`cancelarSolicitud`) y el contexto del proveedor invitado
+ * (`obtenerDetalleProveedor`) usan solo las solicitudes que existen en la
+ * base de datos. Los demás métodos
  * siguen en la capa simulada (`SolicitudesServiceMock`) hasta que el MID
  * publique sus operaciones.
  */
@@ -33,6 +40,9 @@ const MAXIMO_POR_PAGINA_MID = 100;
 export class SolicitudesServiceMid extends SolicitudesServiceMock {
   private readonly listadoMid = inject(SolicitudesListadoMidService);
   private readonly estadoMid = inject(EstadoSolicitudMidService);
+  private readonly solicitudMid = inject(SolicitudCotizacionMidService);
+  private readonly ofertasMid = inject(OfertasMidService);
+  private readonly dependencias = inject(DependenciasService);
 
   /**
    * Filas del último listado, por id de la URL. Evita consultar de nuevo el
@@ -81,17 +91,83 @@ export class SolicitudesServiceMid extends SolicitudesServiceMock {
    * un entero: ese es el Id de la versión y lo carga `solicitudDetalleResolver`.
    */
   override obtenerPorId(id: string): Observable<SolicitudDetalle | null> {
+    if (/^\d+$/.test(id.trim())) {
+      return of(null);
+    }
     return this.filaPorId(id).pipe(
-      map((fila) => (fila ? detalleDesdeMid(fila) : null)),
+      catchError(() => of(null)),
+      switchMap((fila) =>
+        fila ? of(detalleDesdeMid(fila)) : super.obtenerPorId(id),
+      ),
     );
   }
 
-  /** Cancela la solicitud en el MID (acción CANCELAR). */
+  /**
+   * Contexto del proveedor invitado (P-02 a P-06) desde el MID.
+   *
+   * El id de la URL es el id de la versión de la solicitud, el mismo que usa
+   * la bandeja del proveedor; la oferta se consulta con el id raíz que trae
+   * el detalle. Los ids no numéricos son las solicitudes de ejemplo y
+   * conservan el contexto simulado. Devuelve `null` si la solicitud no
+   * existe; si el usuario no es un proveedor invitado, el error del MID llega
+   * con su mensaje.
+   */
+  override obtenerDetalleProveedor(id: string): Observable<DetalleInvitacionProveedor | null> {
+    const clave = id.trim();
+    if (!/^[1-9]\d*$/.test(clave)) {
+      return super.obtenerDetalleProveedor(clave);
+    }
+    return forkJoin({
+      detalleMid: this.solicitudMid.obtenerDetalle(Number(clave), null),
+      dependencias: this.dependencias.obtenerDependencias().pipe(catchError(() => of([]))),
+    }).pipe(
+      switchMap(({ detalleMid, dependencias }) =>
+        this.ofertasMid.obtenerPropia(detalleMid.SolicitudId).pipe(
+          map((oferta) =>
+            detalleProveedorDesdeMid({
+              detalleMid,
+              oferta,
+              solicitud: proyectarSolicitudProveedor(
+                mapearSolicitudDetalleMid(detalleMid, {
+                  dependenciasPorId: new Map(
+                    dependencias.map((dependencia) => [Number(dependencia.valor), dependencia.etiqueta]),
+                  ),
+                }),
+              ),
+            }),
+          ),
+        ),
+      ),
+      catchError((error: unknown) =>
+        error instanceof SolicitudCotizacionMidError && error.status === 404
+          ? of(null)
+          : throwError(() => error),
+      ),
+    );
+  }
+
+  /** Cancela la solicitud en el MID o, si es un ejemplo, en la capa mock. */
   override cancelarSolicitud(
     id: string,
     justificacion: string,
   ): Observable<SolicitudDetalle> {
-    return this.cambiarEstado(id, "CANCELAR", justificacion);
+    return this.filaPorId(id).pipe(
+      catchError(() => of(null)),
+      switchMap((fila) => {
+        if (fila) {
+          return this.cambiarEstado(id, "CANCELAR", justificacion);
+        }
+        if (this.listarVersionesEjemplo(id).length === 0) {
+          return throwError(
+            () =>
+              new Error(
+                "La solicitud ya no existe o no está disponible.",
+              ),
+          );
+        }
+        return super.cancelarSolicitud(id, justificacion);
+      }),
+    );
   }
 
   /**

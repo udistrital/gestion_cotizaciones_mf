@@ -439,12 +439,26 @@
     <div class="muestra">
       <div class="muestra__cabecera">
         <span class="muestra__titulo">
-          Muestra de proponentes habilitados para notificación automática
+          Proveedores coincidentes por actividad económica
         </span>
         <span class="muestra__meta">
           Mostrando {{ muestraProveedores().length }} de
           {{ proveedores().length }} empresas registradas
         </span>
+        <button
+          class="boton-recto"
+          type="button"
+          [disabled]="descargandoArchivo() || proveedores().length === 0"
+          (click)="descargarArchivoProveedores()"
+          aria-label="Descargar listado de proveedores coincidentes en Excel"
+        >
+          <mat-icon aria-hidden="true">
+            {{ descargandoArchivo() ? "hourglass_top" : "download" }}
+          </mat-icon>
+          <span>
+            {{ descargandoArchivo() ? "Generando Excel..." : "Descargar Excel" }}
+          </span>
+        </button>
       </div>
 
       <button
@@ -472,7 +486,7 @@
 
       @if (mostrarProveedores()) {
         <div class="proveedores-grid">
-          @for (proveedor of muestraProveedores(); track proveedor.id) {
+          @for (proveedor of muestraProveedores(); track proveedor.ProveedorId) {
             <tarjeta-proveedor [proveedor]="proveedor"></tarjeta-proveedor>
           }
         </div>

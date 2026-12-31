@@ -74,6 +74,18 @@ describe("SolicitudCotizacionMidService · detalle", () => {
     expect(resultado).toEqual(detalle);
   });
 
+  it("sin terceroId (proveedor) consulta sin el parámetro de visibilidad", () => {
+    service.obtenerDetalle(20, null).subscribe();
+    const request = http.expectOne(`${baseUrl}/solicitud/20`);
+    expect(request.request.params.has("terceroId")).toBe(false);
+    request.flush({
+      Success: true,
+      Status: "200",
+      Message: "Solicitud de cotización consultada",
+      Data: { Id: 20, SolicitudId: 10, VersionId: 20, EstadoId: 8195, Detalle: detalle },
+    });
+  });
+
   it("rechaza localmente IDs inválidos sin hacer la petición", () => {
     for (const [version, tercero] of [
       [0, 100],

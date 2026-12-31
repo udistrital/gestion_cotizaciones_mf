@@ -71,6 +71,15 @@ describe("solicitud-cotizacion-listado.mapper", () => {
     });
   });
 
+  it("muestra la versión vigente y la cantidad de versiones informadas por el MID", () => {
+    const solicitud = mapearSolicitudListadoMid(
+      { ...itemBase, NumeroVersion: 2, CantidadVersiones: 3 },
+      catalogos,
+    );
+    expect(solicitud.version).toBe("v2.0");
+    expect(solicitud.totalVersiones).toBe(3);
+  });
+
   it("mapea los 13 códigos canónicos del catálogo EST_SOL_COT", () => {
     const casos: [string, string][] = [
       ["BORRADOR_COT", "borrador"],

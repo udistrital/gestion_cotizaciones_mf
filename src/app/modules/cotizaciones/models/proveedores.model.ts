@@ -16,6 +16,8 @@ import { ETIQUETAS_TIPO_NECESIDAD, TipoNecesidadSolicitud } from "./items.model"
 
 /** Actividad económica del catálogo CIIU (Revisión 4 A.C. — DANE). */
 export interface ActividadCiiu {
+  /** Identificador del parámetro CIIU en el catálogo institucional. */
+  readonly parametroId?: number;
   readonly codigo: string;
   readonly descripcion: string;
   /** Sector macroeconómico que resume la actividad ("TIC Software"). */
@@ -93,6 +95,8 @@ export const ACTIVIDADES_CIIU: readonly ActividadCiiu[] = [
 export interface ActividadVinculada extends ActividadCiiu {
   /** Identificador interno (seguimiento de la tabla). */
   readonly id: string;
+  /** Identificador de la asociación persistida en el MID. */
+  readonly idRemoto?: number;
 }
 
 /**
