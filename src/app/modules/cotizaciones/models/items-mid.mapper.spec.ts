@@ -73,7 +73,7 @@ describe("items-mid.mapper", () => {
   });
 
   describe("mapeo de unidadId a UnidadMedidaId", () => {
-    it("envía el id del catálogo U_COMERCIO como UnidadMedidaId", () => {
+    it("envía el id del catálogo UND_MED_COT como UnidadMedidaId", () => {
       const cuerpo = construirCreacionItemMid(
         { ...entradaValida, unidadId: 77 },
         1,

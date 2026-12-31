@@ -53,6 +53,7 @@ import {
   prepararCargue,
 } from "src/app/modules/cotizaciones/services/cargue-masivo-plantilla";
 import { ResultadoCargueMasivo } from "src/app/modules/cotizaciones/models/cargue-masivo.model";
+import type { ModoEdicionSolicitud } from "src/app/modules/cotizaciones/models/edicion-solicitud.model";
 import { filasRechazadas, rechazosDesdeLote } from "./rechazos-cargue";
 import { environment } from "src/environments/environment";
 import {
@@ -170,6 +171,9 @@ export class PasoItemsComponent implements OnInit {
   /** Subgrupo `items` del `FormGroup` raíz del asistente. */
   @Input({ required: true }) form!: FormGroup;
 
+  /** Modo de edición del asistente: restringido oculta el cargue masivo. */
+  @Input() modoEdicion: ModoEdicionSolicitud | null = null;
+
   /**
    * Identificador de la versión en el MID (`hist_mst_id`). Null mientras el
    * borrador no se ha guardado en el MID: en ese caso las acciones de ítems no
@@ -270,7 +274,7 @@ export class PasoItemsComponent implements OnInit {
       .subscribe((valor) => this.nombreActual.set(String(valor ?? "")));
 
     this.catalogos
-      .obtenerCatalogoParametro("U_COMERCIO")
+      .obtenerCatalogoParametro("UND_MED_COT")
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (opciones) => {
@@ -346,7 +350,12 @@ export class PasoItemsComponent implements OnInit {
 
     // Un borrador guardado en modo masivo vuelve al registro individual.
     const modo = this.controlOpcional("modo");
-    if (modo?.value === "masivo") {
+    if (
+      modo &&
+      (modo.value === "masivo" ||
+      this.modoEdicion === "restringida"
+      )
+    ) {
       modo.setValue("individual", { emitEvent: false });
     }
     modo?.valueChanges

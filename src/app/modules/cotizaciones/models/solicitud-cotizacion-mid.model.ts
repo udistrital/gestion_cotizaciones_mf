@@ -56,6 +56,17 @@ export interface CamposParcialesBorrador {
   PlanAccion?: string;
 }
 
+/** Cuerpo de `POST /v1/solicitud/cancelar/:id`. */
+export interface SolicitudCotizacionCancelacion {
+  UsuarioModificacionId: number;
+  Justificacion: string;
+}
+
+/** Cuerpo de `POST /v1/solicitud/modificar/:idMst`. */
+export interface SolicitudCotizacionModificacion {
+  UsuarioCreacionId: number;
+}
+
 /** Datos editables del paso 2 que viajan al MID. */
 export interface DatosPaso2Mid {
   dependenciaSolicitanteId: number;

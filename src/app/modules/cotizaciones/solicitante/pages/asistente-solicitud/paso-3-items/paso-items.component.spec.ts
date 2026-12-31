@@ -69,6 +69,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       versionId?: number | null;
       registros?: ItemSolicitud[];
       modo?: string;
+      modoEdicion?: "restringida" | "completa" | null;
     } = {},
   ): void {
     form = new FormGroup({
@@ -79,6 +80,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
     });
     fixture = TestBed.createComponent(PasoItemsComponent);
     componente = fixture.componentInstance;
+    componente.modoEdicion = opciones.modoEdicion ?? null;
     componente.form = form;
     componente.versionId =
       opciones.versionId === undefined ? VERSION_ID : opciones.versionId;
@@ -115,7 +117,7 @@ describe("PasoItemsComponent · escritura en el MID", () => {
     catalogos = {
       obtenerCatalogoParametro: jest.fn((tipo: string) =>
         of(
-          tipo === "U_COMERCIO"
+          tipo === "UND_MED_COT"
             ? unidades
             : [{ id: 9, codigo: "6201", nombre: "Desarrollo de software" }],
         ),
@@ -139,6 +141,17 @@ describe("PasoItemsComponent · escritura en el MID", () => {
       ],
       schemas: [NO_ERRORS_SCHEMA],
     });
+  });
+
+  it("oculta el cargue masivo en modo restringido y lo vuelve individual", () => {
+    montar({ modo: "masivo", modoEdicion: "restringida" });
+
+    expect(form.get("modo")?.value).toBe("individual");
+    expect(fixture.nativeElement.querySelector(".modos")).toBeNull();
+    expect(fixture.nativeElement.querySelector(".panel-masivo")).toBeNull();
+
+    montar({ modo: "individual", modoEdicion: "completa" });
+    expect(fixture.nativeElement.querySelector(".modos")).not.toBeNull();
   });
 
   describe("al entrar al paso con versión", () => {
@@ -967,12 +980,12 @@ describe("PasoItemsComponent · escritura en el MID", () => {
     });
   });
 
-  describe("catálogo U_COMERCIO", () => {
+  describe("catálogo UND_MED_COT", () => {
     it("consume el catálogo directo de Parámetros", async () => {
       montar();
 
       expect(catalogos.obtenerCatalogoParametro).toHaveBeenCalledWith(
-        "U_COMERCIO",
+        "UND_MED_COT",
       );
     });
 

@@ -9,11 +9,13 @@ import { environment } from "src/environments/environment";
 import {
   RespuestaMidCotizaciones,
   SolicitudCotizacionActualizacion,
+  SolicitudCotizacionCancelacion,
   SolicitudCotizacionCreacion,
   SolicitudCotizacionData,
   SolicitudCotizacionListadoData,
   SolicitudCotizacionListadoFiltros,
   SolicitudCotizacionListadoItem,
+  SolicitudCotizacionModificacion,
   SolicitudCotizacionProveedorData,
   SolicitudCotizacionProveedorFiltros,
   SolicitudCotizacionProveedorItem,
@@ -94,6 +96,62 @@ export class SolicitudCotizacionMidService {
         .put<unknown>(`${this.urlBase()}/solicitud/${id}`, payload)
         .pipe(map((respuesta) => this.interpretar(respuesta))),
     ).pipe(catchError((error: unknown) => throwError(() => this.traducir(error))));
+  }
+
+  /**
+   * Abre una modificación real a partir del maestro de la solicitud.
+   *
+   * @param idMst Identificador `mst_solicitud_cotizacion.id`.
+   * @param payload Auditoría con el tercero identificado en la sesión.
+   * @returns Nueva versión de modificación devuelta por el MID.
+   */
+  modificar(
+    idMst: number,
+    payload: SolicitudCotizacionModificacion,
+  ): Observable<SolicitudCotizacionData> {
+    const id = this.validarId(idMst, "Id del maestro");
+    return defer(() =>
+      this.http
+        .post<unknown>(
+          `${this.urlBase()}/solicitud/modificar/${id}`,
+          payload,
+        )
+        .pipe(map((respuesta) => this.interpretar(respuesta))),
+    ).pipe(
+      catchError((error: unknown) =>
+        throwError(() =>
+          this.traducir(
+            error,
+            "No fue posible iniciar la modificación de la solicitud.",
+          ),
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Cancela una versión en estado Borrador. El MID valida que el usuario sea
+   * el creador o el ordenador del gasto.
+   */
+  cancelar(
+    versionId: number,
+    payload: SolicitudCotizacionCancelacion,
+  ): Observable<SolicitudCotizacionData> {
+    const id = this.validarId(versionId, "Id de la versión");
+    return defer(() =>
+      this.http
+        .post<unknown>(`${this.urlBase()}/solicitud/cancelar/${id}`, payload)
+        .pipe(map((respuesta) => this.interpretar(respuesta))),
+    ).pipe(
+      catchError((error: unknown) =>
+        throwError(() =>
+          this.traducir(
+            error,
+            "No fue posible cancelar la solicitud de cotización.",
+          ),
+        ),
+      ),
+    );
   }
 
   /**

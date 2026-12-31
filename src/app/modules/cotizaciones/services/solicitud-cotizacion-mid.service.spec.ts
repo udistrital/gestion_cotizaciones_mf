@@ -177,6 +177,93 @@ describe("SolicitudCotizacionMidService · listado", () => {
     expect(error?.message).toContain("No fue posible conectar");
   });
 
+  it("abre una modificación con POST /solicitud/modificar/:idMst", () => {
+    let resultado:
+      | { Id: number; SolicitudId: number; Estado: string }
+      | undefined;
+    service
+      .modificar(1588, { UsuarioCreacionId: 6635 })
+      .subscribe((data) => (resultado = data));
+
+    const request = http.expectOne(`${baseUrl}/solicitud/modificar/1588`);
+    expect(request.request.method).toBe("POST");
+    expect(request.request.body).toEqual({ UsuarioCreacionId: 6635 });
+    request.flush({
+      Success: true,
+      Status: "201",
+      Message: "Solicitud modificada",
+      Data: {
+        Id: 391,
+        SolicitudId: 1588,
+        VersionId: 391,
+        EstadoId: 8194,
+        Estado: "BORRADOR_COT",
+      },
+    });
+
+    expect(resultado).toMatchObject({
+      Id: 391,
+      SolicitudId: 1588,
+      Estado: "BORRADOR_COT",
+    });
+  });
+
+  it("propaga el mensaje del MID cuando ya existe una modificación", () => {
+    let error: SolicitudCotizacionMidError | undefined;
+    service.modificar(1588, { UsuarioCreacionId: 6635 }).subscribe({
+      error: (e: SolicitudCotizacionMidError) => (error = e),
+    });
+
+    http
+      .expectOne(`${baseUrl}/solicitud/modificar/1588`)
+      .flush({
+        Success: false,
+        Status: "409",
+        Message: "Ya existe una modificación abierta",
+        Data: null,
+      });
+
+    expect(error?.status).toBe(409);
+    expect(error?.message).toBe("Ya existe una modificación abierta");
+  });
+
+  it("cancela una versión en Borrador con POST /solicitud/cancelar/:id", () => {
+    let resultado:
+      | { Id: number; SolicitudId: number; Estado: string }
+      | undefined;
+    service
+      .cancelar(20, {
+        UsuarioModificacionId: 100,
+        Justificacion: "Ya no se requiere",
+      })
+      .subscribe((data) => (resultado = data));
+
+    const request = http.expectOne(`${baseUrl}/solicitud/cancelar/20`);
+    expect(request.request.method).toBe("POST");
+    expect(request.request.body).toEqual({
+      UsuarioModificacionId: 100,
+      Justificacion: "Ya no se requiere",
+    });
+    request.flush({
+      Success: true,
+      Status: "200",
+      Message: "Solicitud de cotización cancelada",
+      Data: {
+        Id: 20,
+        SolicitudId: 10,
+        VersionId: 20,
+        EstadoId: 8196,
+        Estado: "CANCELADA_COT",
+      },
+    });
+
+    expect(resultado).toMatchObject({
+      Id: 20,
+      SolicitudId: 10,
+      Estado: "CANCELADA_COT",
+    });
+  });
+
   it("construye un PUT parcial solo con los campos diligenciados", () => {
     const payload = construirActualizacionParcialMid(100, {
       Vigencia: 2026,

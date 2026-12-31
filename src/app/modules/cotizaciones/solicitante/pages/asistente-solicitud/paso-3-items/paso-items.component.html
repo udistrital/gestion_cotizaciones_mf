@@ -27,37 +27,39 @@
       Tipo de registro <b aria-hidden="true">*</b>
     </span>
 
-    <!-- Selector de modo: dos tarjetas de radio -->
-    <div class="modos" role="radiogroup" aria-labelledby="modo-registro-etiqueta">
-      @for (modo of modos; track modo.valor) {
-        <button
-          type="button"
-          class="modo"
-          [class.modo--activo]="this.modo() === modo.valor"
-          [class.modo--deshabilitado]="!modo.disponible"
-          role="radio"
-          [attr.aria-checked]="this.modo() === modo.valor"
-          [disabled]="!modo.disponible"
-          (click)="seleccionarModo(modo.valor)"
-        >
-          <span class="modo__cabecera">
-            <span class="modo__icono" aria-hidden="true">
-              <mat-icon>{{ modo.icono }}</mat-icon>
+    <!-- El cargue masivo no está disponible en modificaciones restringidas. -->
+    @if (modoEdicion !== "restringida") {
+      <div class="modos" role="radiogroup" aria-labelledby="modo-registro-etiqueta">
+        @for (modo of modos; track modo.valor) {
+          <button
+            type="button"
+            class="modo"
+            [class.modo--activo]="this.modo() === modo.valor"
+            [class.modo--deshabilitado]="!modo.disponible"
+            role="radio"
+            [attr.aria-checked]="this.modo() === modo.valor"
+            [disabled]="!modo.disponible"
+            (click)="seleccionarModo(modo.valor)"
+          >
+            <span class="modo__cabecera">
+              <span class="modo__icono" aria-hidden="true">
+                <mat-icon>{{ modo.icono }}</mat-icon>
+              </span>
+              <span class="modo__radio" aria-hidden="true">
+                @if (this.modo() === modo.valor) {
+                  <span class="modo__punto"></span>
+                }
+              </span>
             </span>
-            <span class="modo__radio" aria-hidden="true">
-              @if (this.modo() === modo.valor) {
-                <span class="modo__punto"></span>
-              }
-            </span>
-          </span>
-          <span class="modo__titulo">{{ modo.titulo }}</span>
-          <p class="modo__texto">{{ modo.descripcion }}</p>
-          @if (!modo.disponible) {
-            <span class="modo__aviso">Disponible en una entrega posterior</span>
-          }
-        </button>
-      }
-    </div>
+            <span class="modo__titulo">{{ modo.titulo }}</span>
+            <p class="modo__texto">{{ modo.descripcion }}</p>
+            @if (!modo.disponible) {
+              <span class="modo__aviso">Disponible en una entrega posterior</span>
+            }
+          </button>
+        }
+      </div>
+    }
   </div>
 
   <!-- ── Vista individual: formulario de un elemento ── -->
@@ -214,7 +216,7 @@
   }
 
   <!-- ── Vista masiva: parámetros y archivo de cargue ── -->
-  @if (this.modo() === "masivo" && !hayResultado) {
+  @if (modoEdicion !== "restringida" && this.modo() === "masivo" && !hayResultado) {
     <div class="panel-masivo">
       <div class="panel-masivo__cabecera">
         <div class="panel-masivo__titulo">
@@ -378,7 +380,7 @@
   }
 
   <!-- ── Vista resultado: balance del cargue masivo ── -->
-  @if (this.modo() === "masivo" && hayResultado) {
+  @if (modoEdicion !== "restringida" && this.modo() === "masivo" && hayResultado) {
     <div class="panel-resultado">
       <div class="resultado-cabecera">
         <div class="resultado-cabecera__titulo">

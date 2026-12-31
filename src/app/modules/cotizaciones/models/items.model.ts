@@ -25,7 +25,7 @@ export interface ItemSolicitud {
   /** Descripción y ficha técnica (texto plano). */
   readonly descripcion: string;
   readonly unidad: string;
-  /** Identificador numérico de U_COMERCIO, cuando la unidad viene del catálogo. */
+  /** Identificador numérico de UND_MED_COT, cuando la unidad viene del catálogo. */
   readonly unidadId?: number;
   readonly cantidad: number;
   /** DetSolicitudCotizacionId: identificador del ítem dentro de la solicitud, que ve el usuario. */
